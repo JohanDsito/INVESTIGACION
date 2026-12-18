@@ -25,3 +25,33 @@ def respuestas_pdf() -> Path:
 @pytest.fixture(scope="session")
 def oficio_pdf() -> Path:
     return _require(OFICIO_PDF)
+
+
+# Páginas de Respuestas que se convierten en imagen para simular un escaneo.
+IMAGE_ONLY_SOURCE_PAGES = (40, 41, 100)
+
+
+@pytest.fixture(scope="session")
+def image_only_pdf(respuestas_pdf, tmp_path_factory) -> Path:
+    """PDF sin capa de texto: cada página es solo una imagen (300 ppp) de una página de Respuestas."""
+    import pypdfium2 as pdfium
+
+    out = tmp_path_factory.mktemp("escaneo") / "solo_imagen.pdf"
+    src = pdfium.PdfDocument(str(respuestas_pdf))
+    new = pdfium.PdfDocument.new()
+    try:
+        for n in IMAGE_ONLY_SOURCE_PAGES:
+            page = src[n - 1]
+            width, height = page.get_size()
+            bitmap = page.render(scale=300 / 72)
+            new_page = new.new_page(width, height)
+            image = pdfium.PdfImage.new(new)
+            image.set_bitmap(bitmap)
+            image.set_matrix(pdfium.PdfMatrix().scale(width, height))
+            new_page.insert_obj(image)
+            new_page.gen_content()
+        new.save(str(out))
+    finally:
+        new.close()
+        src.close()
+    return out
