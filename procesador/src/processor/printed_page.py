@@ -11,6 +11,8 @@ Algoritmo:
    del mismo estilo con el mismo desfase (printed - pdf_page).
 3. Monotonía: de los candidatos apoyados se conserva la secuencia estrictamente creciente más larga
    (como máximo uno por página). Así se descartan notas al pie y números mal leídos.
+   Confianza alta solo si la lectura es limpia; si hubo que corregir caracteres ("13 O", "I 33",
+   "12 2"), la página queda inferida aunque la secuencia la confirme (R2: el investigador debe saberlo).
 4. Inferencia: una página sin ancla recibe un número solo si está entre dos anclas con el MISMO
    desfase y estilo, a distancia <= MAX_INTERPOLATION_GAP. Nunca se extrapola antes de la primera
    ni después de la última ancla.
@@ -45,8 +47,10 @@ _OCR_DIGITS = str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1"})
 
 
 class Confidence(str, Enum):
-    HIGH = "high"  # número visible en la página y confirmado por la secuencia
-    INFERRED = "inferred"  # deducido entre dos páginas confirmadas con el mismo desfase
+    HIGH = "high"  # lectura limpia del número en la página, confirmada por la secuencia
+    # Hubo que corregir caracteres ("13 O" → 130, "12 2" → 122) aunque la secuencia lo confirme,
+    # o el número se dedujo solo de las páginas vecinas.
+    INFERRED = "inferred"
     MANUAL = "manual"  # fijado por el ajuste manual del documento
     NONE = "none"  # no se pudo determinar
 
@@ -56,6 +60,7 @@ class Candidate:
     value: int
     style: Style
     raw: str
+    clean: bool = True  # False si hubo que convertir letras en dígitos o unir grupos separados
     uppercase: bool = False  # solo para romanos
     line_index: int | None = None
     is_topmost_line: bool = False
@@ -117,9 +122,9 @@ def roman_to_int(text: str) -> int | None:
 # ---------------------------------------------------------------- candidatos
 
 
-def _arabic_from_tokens(tokens: list[str]) -> list[tuple[int, str]]:
-    """tokens: los del borde, empezando por el más externo. Devuelve (valor, texto crudo)."""
-    found: list[tuple[int, str]] = []
+def _arabic_from_tokens(tokens: list[str]) -> list[tuple[int, str, bool]]:
+    """tokens: los del borde, empezando por el más externo. Devuelve (valor, texto crudo, limpio)."""
+    found: list[tuple[int, str, bool]] = []
     if not tokens:
         return found
     edge = tokens[0]
@@ -133,12 +138,12 @@ def _arabic_from_tokens(tokens: list[str]) -> list[tuple[int, str]]:
     if digitlike(edge):
         core = edge.rstrip(".,")
         if any(ch.isdigit() for ch in core):
-            found.append((int(core.translate(_OCR_DIGITS)), edge))
+            found.append((int(core.translate(_OCR_DIGITS)), edge, core.isdigit()))
         if len(tokens) > 1 and digitlike(tokens[1]):
             # tokens[1] está más hacia dentro de la línea: "19 9" → "19" + "9"
             joined = tokens[1].rstrip(".,") + core
             if any(ch.isdigit() for ch in joined) and len(joined) <= 4:
-                found.append((int(joined.translate(_OCR_DIGITS)), f"{tokens[1]} {edge}"))
+                found.append((int(joined.translate(_OCR_DIGITS)), f"{tokens[1]} {edge}", False))
     return found
 
 
@@ -151,22 +156,28 @@ def edge_candidates(text: str) -> list[Candidate]:
 
     # Final de la línea: tokens desde el último hacia dentro.
     end_tokens = list(reversed(tokens[-2:]))
-    for value, raw in _arabic_from_tokens(end_tokens):
-        out.append(Candidate(value, "arabic", raw))
+    for value, raw, clean in _arabic_from_tokens(end_tokens):
+        out.append(Candidate(value, "arabic", raw, clean=clean))
     # Inicio de la línea: el orden de unión es el natural ("12 2" → 122).
     if len(tokens) > 1:
         start = tokens[:2]
         if _DIGITLIKE.match(start[0]):
             core0 = start[0].rstrip(".,")
             if any(ch.isdigit() for ch in core0):
-                out.append(Candidate(int(core0.translate(_OCR_DIGITS)), "arabic", start[0]))
+                out.append(
+                    Candidate(int(core0.translate(_OCR_DIGITS)), "arabic", start[0], clean=core0.isdigit())
+                )
             if _DIGITLIKE.match(start[1]):
                 core1 = start[1].rstrip(".,")
                 joined = core0 + core1
                 if (len(core1) == 1 or any(ch.isdigit() for ch in core1)) and any(
                     ch.isdigit() for ch in joined
                 ) and len(joined) <= 4:
-                    out.append(Candidate(int(joined.translate(_OCR_DIGITS)), "arabic", f"{start[0]} {start[1]}"))
+                    out.append(
+                        Candidate(
+                            int(joined.translate(_OCR_DIGITS)), "arabic", f"{start[0]} {start[1]}", clean=False
+                        )
+                    )
 
     # Números pegados a letras.
     m = _GLUED_START.match(tokens[0])
@@ -184,17 +195,15 @@ def edge_candidates(text: str) -> list[Candidate]:
             if value is not None and value <= MAX_ROMAN:
                 out.append(Candidate(value, "roman", tok, uppercase=core.isupper()))
 
-    # Filtrar rangos y duplicados.
-    seen: set[tuple[int, str]] = set()
-    unique: list[Candidate] = []
+    # Filtrar rangos y duplicados (ante un mismo valor, se prefiere la lectura limpia).
+    unique: dict[tuple[int, str], Candidate] = {}
     for c in out:
         if c.style == "arabic" and not 1 <= c.value <= MAX_ARABIC:
             continue
-        if (c.value, c.style) in seen:
-            continue
-        seen.add((c.value, c.style))
-        unique.append(c)
-    return unique
+        key = (c.value, c.style)
+        if key not in unique or (c.clean and not unique[key].clean):
+            unique[key] = c
+    return list(unique.values())
 
 
 def _page_candidates(page: PageText) -> list[Candidate]:
@@ -206,9 +215,22 @@ def _page_candidates(page: PageText) -> list[Candidate]:
     for i in edge:
         for c in edge_candidates(page.lines[i].text):
             out.append(
-                Candidate(c.value, c.style, c.raw, c.uppercase, line_index=i, is_topmost_line=(i == order[0]))
+                Candidate(
+                    c.value, c.style, c.raw, c.clean, c.uppercase,
+                    line_index=i, is_topmost_line=(i == order[0]),
+                )  # fmt: skip
             )
     return out
+
+
+def _prefer_clean(chosen: Candidate, options: list[Candidate]) -> Candidate:
+    """Entre candidatos de la misma página con el mismo valor, la lectura limpia."""
+    same = [c for c in options if c.style == chosen.style and c.value == chosen.value]
+    return next((c for c in same if c.clean), chosen)
+
+
+def _reading_confidence(c: Candidate) -> Confidence:
+    return Confidence.HIGH if c.clean else Confidence.INFERRED
 
 
 # ---------------------------------------------------------------- detección
@@ -284,9 +306,9 @@ def detect_printed_pages(
                 supported.append((n, c))
 
     # 3. Monotonía.
-    anchors = {n: c for n, c in _longest_increasing(supported)}
+    anchors = {n: _prefer_clean(c, candidates[n]) for n, c in _longest_increasing(supported)}
 
-    # 4. Anclas e inferencia.
+    # 4. Anclas e inferencia. Alta solo si la lectura es limpia.
     results: dict[int, PrintedPage] = {}
     anchor_pages = sorted(anchors)
     for p in pages:
@@ -295,7 +317,7 @@ def detect_printed_pages(
             c = anchors[n]
             results[n] = PrintedPage(
                 n, _label(c.value, c.style, c.uppercase), c.value, c.style,
-                Confidence.HIGH, False, c.line_index, c.raw,
+                _reading_confidence(c), False, c.line_index, c.raw,
             )  # fmt: skip
             continue
         before = [a for a in anchor_pages if a < n]
@@ -308,10 +330,10 @@ def detect_printed_pages(
                 value = a.value + (n - before[-1])
                 own = [c for c in candidates[n] if c.style == a.style and c.value == value]
                 if own:
-                    c = own[0]
+                    c = _prefer_clean(own[0], own)
                     inferred = PrintedPage(
                         n, _label(value, c.style, a.uppercase), value, c.style,
-                        Confidence.HIGH, False, c.line_index, c.raw,
+                        _reading_confidence(c), False, c.line_index, c.raw,
                     )  # fmt: skip
                 else:
                     contradicts = any(c.is_topmost_line for c in candidates[n])

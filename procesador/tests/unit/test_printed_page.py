@@ -88,6 +88,23 @@ def test_edge_candidates_ignore_non_page_numbers(line):
     assert [c for c in edge_candidates(line) if c.style == "arabic"] == []
 
 
+@pytest.mark.parametrize(
+    "line, value, clean",
+    [
+        ("44 RESPUESTAS", 44, True),
+        ("HABITUS, ILLUSIO Y RACIONALIDAD 91.", 91, True),  # solo se quita el punto
+        ("72RESPUESTAS", 72, True),  # dígitos leídos juntos, pegados al título
+        ("13 O RESPUESTAS", 130, False),  # letra O convertida en 0
+        ("PARA UNA REALPOLITIK DE LA RAZÓN I 33", 133, False),  # letra I convertida en 1
+        ("12 2 RESPUESTAS", 122, False),  # dígitos separados unidos
+        ("LA RUPTURA 19 9", 199, False),
+    ],
+)
+def test_edge_candidates_mark_clean_readings(line, value, clean):
+    matches = [c for c in edge_candidates(line) if c.style == "arabic" and c.value == value]
+    assert matches and matches[0].clean is clean
+
+
 def test_edge_candidates_roman():
     assert {c.value for c in edge_candidates("xii") if c.style == "roman"} == {12}
     assert {c.value for c in edge_candidates("PRÓLOGO xiv") if c.style == "roman"} == {14}
@@ -183,6 +200,36 @@ def test_repeated_wrong_number_on_distant_pages_is_rejected():
     for n in (10, 20, 24, 36):
         assert result[n].printed_page == str(n - 1)
         assert result[n].confidence is Confidence.INFERRED
+
+
+@pytest.mark.parametrize("header", ["13 O RESPUESTAS", "1 3O RESPUESTAS"])
+def test_corrected_characters_give_inferred_not_high(header):
+    """Alta = lectura limpia. Si hubo que convertir letras en dígitos, queda inferida (R2)."""
+    pages = book({n: 120 for n in range(1, 21)}, 20)
+    pages[9] = page(10, header=header)
+    result = result_map(pages)
+    assert result[10].printed_page == "130"
+    assert result[10].confidence is Confidence.INFERRED
+    assert result[10].raw == header.replace(" RESPUESTAS", "")
+    assert result[10].source_line == 0  # la línea sigue siendo el encabezado
+    assert result[10].needs_review is False  # el número es correcto y lo confirma la secuencia
+
+
+def test_joined_digit_groups_give_inferred():
+    pages = book({n: 112 for n in range(1, 21)}, 20)
+    pages[9] = page(10, header="12 2 RESPUESTAS")
+    result = result_map(pages)
+    assert result[10].printed_page == "122"
+    assert result[10].confidence is Confidence.INFERRED
+    assert result[10].raw == "12 2"
+
+
+def test_glued_number_is_clean_and_high():
+    pages = book({n: 62 for n in range(1, 21)}, 20)
+    pages[9] = page(10, header="72RESPUESTAS")
+    result = result_map(pages)
+    assert result[10].printed_page == "72"
+    assert result[10].confidence is Confidence.HIGH
 
 
 def test_number_matching_the_sequence_at_the_foot_is_high():

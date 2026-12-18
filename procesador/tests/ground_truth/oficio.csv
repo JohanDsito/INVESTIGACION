@@ -1,16 +1,16 @@
 pdf_page,printed_page,numero_en_capa_texto,caso,estado,metodo_verificacion
-1,,,"Portada; sin número",verificada,
+1,,,"Portada; sin número",verificada,imagen
 6,5,,"Primera página del índice, sin número; antes del primer número visible",no_verificada,
-7,6,6,"Índice; número visible",verificada,
-9,8,6,"TRAMPA: el encabezado dice 6 (debería ser 8) por error de OCR",verificada,
-10,9,,"Prefacio, sin número; entre dos páginas numeradas",verificada,
+7,6,6,"Índice; '6' visible",verificada,imagen
+9,8,6,"TRAMPA: la imagen muestra '8'; la capa de texto dice 6 por error de OCR",verificada,imagen
+10,9,,"Prefacio sin número, entre la 8 (PDF 9) y la 10 (PDF 11)",verificada,vecinas
 27,26,,"Página sin texto (en blanco) dentro de la secuencia",no_verificada,
 130,129,,"Inicio del cap. 1, sin número",no_verificada,
-148,147,150,"TRAMPA: el encabezado dice 150 por error de OCR",verificada,
+148,147,150,"TRAMPA: la imagen muestra '147'; la capa de texto dice 150 por error de OCR",verificada,imagen
 200,199,19 9,"Dígitos separados: '19 9'",no_verificada,
-208,207,22 7,"TRAMPA: el encabezado dice '22 7' (se repite en otras páginas)",verificada,
-284,283,286,"TRAMPA: el encabezado dice 286 por error de OCR",verificada,
+208,207,22 7,"TRAMPA: la imagen muestra '207'; la capa de texto dice '22 7' (se repite en otras páginas)",verificada,imagen
+284,283,286,"TRAMPA: inicio de capítulo sin número visible, entre la 282 (PDF 283) y la 284 (PDF 285); la capa de texto dice 286",verificada,vecinas
 345,344,,"Página sin texto dentro de la secuencia",no_verificada,
-352,351,354,"TRAMPA: el encabezado dice 354 por error de OCR",verificada,
-369,368,371,"TRAMPA: el encabezado dice 371 por error de OCR",verificada,
+352,351,354,"TRAMPA: inicio del índice temático sin número visible; PDF 350 = 349 visible, PDF 351 en blanco (sería la 350), PDF 353 = 352; la capa de texto dice 354",verificada,vecinas
+369,368,371,"TRAMPA: el encabezado muestra el título pero no el número; entre la 367 (PDF 368) y la 369 (PDF 370); la capa de texto dice 371",verificada,vecinas
 373,372,372,"Última página; el número está en la segunda línea",no_verificada,

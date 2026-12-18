@@ -95,7 +95,8 @@ class _HeaderMatcher:
 
 def _removed_lines(page: PageText, info: PrintedPage, is_header) -> dict[int, str]:
     removed: dict[int, str] = {}
-    if info.confidence is Confidence.HIGH and info.source_line is not None:
+    # Línea del número de página: alta o inferida con lectura corregida ("13 O"); la manual no trae línea.
+    if info.source_line is not None:
         removed[info.source_line] = "page_number_line"
     for i in _top_order(page)[:EDGE_LINES]:
         if i in removed:

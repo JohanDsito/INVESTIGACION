@@ -41,8 +41,9 @@ def test_ground_truth_files_are_well_formed(name):
         assert r["printed_page"] == "" or r["printed_page"].isdigit(), r
 
 
-def test_respuestas_verified_rows_declare_their_method():
-    assert all(r["metodo_verificacion"] in METHODS for r in verified("respuestas"))
+@pytest.mark.parametrize("name", ["respuestas", "oficio"])
+def test_verified_rows_declare_their_method(name):
+    assert all(r["metodo_verificacion"] in METHODS for r in verified(name))
 
 
 def check_book(path, name):
@@ -59,6 +60,7 @@ def check_book(path, name):
             assert got.printed_page in (expected, None), (name, n, got)
         if got.confidence is Confidence.HIGH:
             assert got.printed_page == expected, (name, n, got)
+            assert got.raw is not None and expected in got.raw, (name, n, got)  # lectura limpia
         # La secuencia pesa más que el número leído: un número de la capa de texto que
         # contradice la referencia nunca se devuelve.
         seen = row["numero_en_capa_texto"].replace(" ", "")
@@ -72,6 +74,11 @@ def test_respuestas_verified_pages(respuestas_pdf):
     # Dato verificado de CLAUDE.md
     assert results[40].printed_page == "44" and results[40].confidence is Confidence.HIGH
     assert results[41].printed_page == "45" and results[41].confidence is Confidence.HIGH
+    # Correcto, pero hubo que corregir caracteres: inferida, con el texto leído a la vista (R2).
+    for n, value, raw in ((115, "130", "13 O"), (118, "133", "I 33")):
+        assert results[n].printed_page == value
+        assert results[n].confidence is Confidence.INFERRED
+        assert results[n].raw == raw
 
 
 def test_oficio_verified_pages(oficio_pdf):

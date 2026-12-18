@@ -189,6 +189,11 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
 - Los encabezados y pies repetidos (ej.: "44 RESPUESTAS") se usan para detectar la página, pero **se quitan del texto de los fragmentos**.
 - Ajuste manual de páginas: por ahora, un archivo de configuración por documento.
 - Tabla de referencia de páginas (`procesador/tests/ground_truth/`): la arma Claude; el desarrollador verifica una muestra y anota el método (`imagen` o `vecinas`). Solo las filas `verificada` se usan en las pruebas. Un valor "probable" se anota en `caso` como dato informativo, nunca como respuesta esperada.
+- **Niveles de confianza de `printed_page`** (decisión del 18 dic. 2026, por R2):
+  - **Alta (`high`):** lectura limpia del número y consistente con las páginas vecinas.
+  - **Inferida (`inferred`):** hubo que corregir caracteres ("13 O" → 130, "I 33" → 133, "12 2" → 122) o el número se dedujo solo de las vecinas. Se muestra el número con una marca distinta y, si hubo lectura, el texto leído (`raw`).
+  - **Nula (`none`):** ninguna de las anteriores. Además existe `manual`, fijada por el ajuste manual.
+  - Unir dígitos separados ("12 2") cuenta como corrección. Un número pegado al título ("72RESPUESTAS") o con punto final ("91.") cuenta como lectura limpia.
 - **En PDFs reconstruidos desde OCR, la consistencia de la secuencia entre páginas vecinas pesa más que el número leído en una sola página.** El detector solo acepta un número leído si lo confirma la secuencia; si no, lo infiere de las vecinas o lo deja nulo.
 
 **Fragmentos**

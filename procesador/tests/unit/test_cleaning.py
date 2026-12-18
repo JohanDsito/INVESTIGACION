@@ -45,6 +45,16 @@ def test_detected_header_line_is_removed_and_raw_page_kept():
     assert pages[1].lines[0].text == "42 RESPUESTAS"  # el texto original no se modifica
 
 
+def test_page_number_line_of_inferred_page_is_removed():
+    """Página inferida porque hubo que corregir caracteres ('13 O'): su línea de número también se quita."""
+    pages, info = running_book()
+    pages[2] = mkpage(3, ["13 O RESPUESTAS", "texto de la página tres."])
+    info[2] = PrintedPage(3, "130", 130, "arabic", Confidence.INFERRED, False, 0, "13 O")
+    cleaned = clean_pages(pages, info)
+    assert texts(cleaned[2]) == ["texto de la página tres."]
+    assert cleaned[2].removed == ((0, "page_number_line"),)
+
+
 def test_running_header_on_inferred_page_is_removed():
     pages, info = running_book()
     pages[2] = mkpage(3, ["19 RESPUESTAS", "texto de la página tres.", "fin."])  # número mal leído
