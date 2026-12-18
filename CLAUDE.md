@@ -109,7 +109,7 @@ La cita en la tesis usa la **página impresa del libro**, no la del archivo.
 
 Nombres reales de los archivos (no renombrar los archivos del cliente):
 
-- `1. C. Bourdieu_respuestas_por_una_antropologia.pdf` (*Respuestas*): 176 páginas, con capa de texto (producida con Ghostscript). Caso de prueba del desfase de página.
+- `1. C. Bourdieu_respuestas_por_una_antropologia.pdf` (*Respuestas*): 176 páginas, con capa de texto (producida con Ghostscript). Caso de prueba del desfase de página. **Es un PDF reconstruido desde OCR:** la imagen renderizada muestra los mismos errores que el texto ("19", "13 9", "199"), así que sus páginas se verifican por las vecinas, no mirando la imagen (excepción: el encabezado de la PDF 14 es una imagen real). Tiene 10 tramos con desfases distintos (+3 … +20).
 - `El_oficio_de_sociologo_Bourdieu_Passeron.pdf` (*El oficio de sociólogo*): 373 páginas, OCR de ABBYY con errores (ej.: "nunliiative" en lugar de "Quantitative"). Caso de prueba de la búsqueda aproximada. **Se conserva su OCR de ABBYY; no se rehace.**
 - `Matriz Maestra Codificacion Bourdieu Integrada V7.xlsx`: la matriz del cliente.
 - `Proyecto de investigación sobre la Calidad Educacion Colombia Nov2026.docx`: proyecto de tesis. **Material de contexto, no caso de prueba**: sirve para entender temas, períodos y posibles sinónimos. No se procesa en el Paso 1; el soporte de .docx queda para después.
@@ -188,7 +188,8 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
 - **Regla "mejor nulo que equivocado"** (regla del proyecto): si la detección duda, `printed_page` queda en nulo y la página o el documento se marca "por verificar". Nunca mostrar un número dudoso como si fuera seguro.
 - Los encabezados y pies repetidos (ej.: "44 RESPUESTAS") se usan para detectar la página, pero **se quitan del texto de los fragmentos**.
 - Ajuste manual de páginas: por ahora, un archivo de configuración por documento.
-- Tabla de referencia de páginas: la arma Claude para los dos libros (10–15 páginas cada uno: inicio con romanos, medio, final y páginas sin número). Queda marcada "no verificada" hasta que el desarrollador revise una muestra contra el PDF y la confirme. Solo después se usa en las pruebas.
+- Tabla de referencia de páginas (`procesador/tests/ground_truth/`): la arma Claude; el desarrollador verifica una muestra y anota el método (`imagen` o `vecinas`). Solo las filas `verificada` se usan en las pruebas. Un valor "probable" se anota en `caso` como dato informativo, nunca como respuesta esperada.
+- **En PDFs reconstruidos desde OCR, la consistencia de la secuencia entre páginas vecinas pesa más que el número leído en una sola página.** El detector solo acepta un número leído si lo confirma la secuencia; si no, lo infiere de las vecinas o lo deja nulo.
 
 **Fragmentos**
 - Unos 1.000 caracteres, cortados por párrafos, con solapamiento; todo configurable.

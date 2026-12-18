@@ -1,16 +1,16 @@
-pdf_page,printed_page,numero_en_capa_texto,caso,estado
-1,,,"Portada; sin número",no_verificada
-6,5,,"Primera página del índice, sin número; antes del primer número visible",no_verificada
-7,6,6,"Índice; número visible",no_verificada
-9,8,6,"TRAMPA: el encabezado dice 6 (debería ser 8) por error de OCR",no_verificada
-10,9,,"Prefacio, sin número; entre dos páginas numeradas",no_verificada
-27,26,,"Página sin texto (en blanco) dentro de la secuencia",no_verificada
-130,129,,"Inicio del cap. 1, sin número",no_verificada
-148,147,150,"TRAMPA: el encabezado dice 150 por error de OCR",no_verificada
-200,199,19 9,"Dígitos separados: '19 9'",no_verificada
-208,207,22 7,"TRAMPA: el encabezado dice '22 7' (se repite en otras páginas)",no_verificada
-284,283,286,"TRAMPA: el encabezado dice 286 por error de OCR",no_verificada
-345,344,,"Página sin texto dentro de la secuencia",no_verificada
-352,351,354,"TRAMPA: el encabezado dice 354 por error de OCR",no_verificada
-369,368,371,"TRAMPA: el encabezado dice 371 por error de OCR",no_verificada
-373,372,372,"Última página; el número está en la segunda línea",no_verificada
+pdf_page,printed_page,numero_en_capa_texto,caso,estado,metodo_verificacion
+1,,,"Portada; sin número",verificada,
+6,5,,"Primera página del índice, sin número; antes del primer número visible",no_verificada,
+7,6,6,"Índice; número visible",verificada,
+9,8,6,"TRAMPA: el encabezado dice 6 (debería ser 8) por error de OCR",verificada,
+10,9,,"Prefacio, sin número; entre dos páginas numeradas",verificada,
+27,26,,"Página sin texto (en blanco) dentro de la secuencia",no_verificada,
+130,129,,"Inicio del cap. 1, sin número",no_verificada,
+148,147,150,"TRAMPA: el encabezado dice 150 por error de OCR",verificada,
+200,199,19 9,"Dígitos separados: '19 9'",no_verificada,
+208,207,22 7,"TRAMPA: el encabezado dice '22 7' (se repite en otras páginas)",verificada,
+284,283,286,"TRAMPA: el encabezado dice 286 por error de OCR",verificada,
+345,344,,"Página sin texto dentro de la secuencia",no_verificada,
+352,351,354,"TRAMPA: el encabezado dice 354 por error de OCR",verificada,
+369,368,371,"TRAMPA: el encabezado dice 371 por error de OCR",verificada,
+373,372,372,"Última página; el número está en la segunda línea",no_verificada,
