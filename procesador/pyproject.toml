@@ -7,7 +7,9 @@ name = "processor"
 version = "0.1.0"
 description = "Procesador local: texto por página, OCR, página impresa y fragmentos."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pypdfium2>=5,<6",  # BSD-3-Clause / Apache-2.0
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
