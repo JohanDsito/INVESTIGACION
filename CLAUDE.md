@@ -199,6 +199,8 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
 **Fragmentos**
 - Unos 1.000 caracteres, cortados por párrafos, con solapamiento; todo configurable.
 - Cada fragmento guarda su **página inicial y su página final, tanto impresa como del PDF**, para que una cita que cruza de página se pueda referenciar bien.
+- Implementación (tarea 6): los párrafos se deducen de la geometría (sangría, línea corta con punto final, espacio vertical, página vacía). Corte preferente: fin de párrafo > fin de oración > fin de palabra. El solapamiento empieza en un inicio de oración. Cada fragmento guarda `page_spans` (qué parte de cada página cubre), para que la búsqueda pueda dar la página exacta de una coincidencia dentro de un fragmento que cruza de página.
+- Limitación conocida: las notas al pie no se separan del cuerpo; PDFium a veces las intercala y un párrafo puede quedar partido alrededor de la nota.
 
 **Entregable del Paso 1**
 - Un archivo JSON local por documento. La subida a la base de datos y a R2 queda para los Pasos 2 y 3.
