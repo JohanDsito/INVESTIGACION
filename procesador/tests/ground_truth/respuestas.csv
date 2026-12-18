@@ -1,0 +1,16 @@
+pdf_page,printed_page,numero_en_capa_texto,caso,estado
+4,,,"Página de créditos sin número; no determinable",no_verificada
+8,11,11,"Inicio de Presentación; número al pie",no_verificada
+9,12,19,"TRAMPA: el encabezado dice 19 por error de OCR",no_verificada
+14,17,,"Encabezado ausente en la capa de texto; se infiere entre vecinas",no_verificada
+36,,,"'Primera parte', sin número; podría ser 39 o 40 (no determinable)",no_verificada
+37,41,41,"Inicio del cap. 1; número al pie; el desfase pasa de +3 a +4",no_verificada
+40,44,44,"Dato verificado en CLAUDE.md",no_verificada
+41,45,45,"Dato verificado en CLAUDE.md",no_verificada
+65,72,72,"Número pegado al título: '72RESPUESTAS'",no_verificada
+100,112,112,"Mitad del libro; desfase +12",no_verificada
+110,122,12 2,"Dígitos separados: '12 2'",no_verificada
+114,129,199,"TRAMPA: inicio del cap. 5; el pie dice 199 por error de OCR; el desfase pasa de +12 a +15",no_verificada
+117,132,13 9,"TRAMPA: el encabezado dice '13 9' por error de OCR",no_verificada
+142,,,"'Segunda parte', sin número; podría ser 158, 159 o 160 (no determinable)",no_verificada
+176,196,196,"Última página",no_verificada
