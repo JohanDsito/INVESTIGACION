@@ -18,3 +18,16 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -e "procesador[dev]"
 .venv\Scripts\python -m pytest procesador
 ```
+
+## Procesador: uso
+
+```powershell
+.venv\Scripts\python -m processor procesar "ruta\al\libro.pdf" --salida salida --doc-id DOC-001
+```
+
+Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng+fra`, `--dpi 300`,
+`--tamano 1000` y `--solapamiento 200` (fragmentos, en caracteres).
+
+- Genera `salida/<nombre del PDF>.json`. Esquema: [docs/esquema_json.md](docs/esquema_json.md).
+- Si se interrumpe (Ctrl+C, apagón), repetir el mismo comando continúa donde quedó.
+- El OCR necesita Tesseract y los datos de idioma (ver CLAUDE.md §12).

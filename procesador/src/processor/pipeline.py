@@ -1,0 +1,244 @@
+"""Proceso completo de un PDF → un JSON por documento.
+
+Etapa por página (la cara: OCR), con caché para poder reanudar:
+    extracción → ¿necesita OCR? → OCR si hace falta
+    Cada página terminada se guarda en <salida>/.trabajo/<sha256[:16]>-<clave de configuración>/.
+    Al repetir el proceso, las páginas guardadas se reutilizan. Un cambio en el archivo o en la
+    configuración de la etapa por página usa otra carpeta de trabajo.
+Etapas del documento completo (rápidas, se rehacen siempre):
+    página impresa → limpieza → fragmentos → JSON validado.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pypdfium2 as pdfium
+
+from processor import __version__
+from processor.chunking import ChunkConfig, chunk_pages
+from processor.cleaning import clean_pages
+from processor.extract import extract_page
+from processor.ocr import DEFAULT_DPI, DEFAULT_LANG, ocr_pdf_page
+from processor.ocr_check import DEFAULT_MIN_CHARS, DEFAULT_MIN_WORD_RATIO, check_page
+from processor.output import (
+    SCHEMA_VERSION,
+    check_to_dict,
+    chunk_to_dict,
+    clean_to_dict,
+    line_to_dict,
+    page_text_from_record,
+    printed_summary,
+    printed_to_dict,
+    rule_to_dict,
+    validate_document,
+    write_json_atomic,
+)
+from processor.printed_page import detect_printed_pages, load_manual_rules
+
+PAGE_CACHE_VERSION = 1
+WORK_DIR_NAME = ".trabajo"
+
+
+class InvalidPdfError(RuntimeError):
+    """El archivo no se puede abrir como PDF."""
+
+
+@dataclass(frozen=True)
+class ProcessConfig:
+    ocr_lang: str = DEFAULT_LANG
+    ocr_dpi: int = DEFAULT_DPI
+    min_chars: int = DEFAULT_MIN_CHARS
+    min_word_ratio: float = DEFAULT_MIN_WORD_RATIO
+    chunk: ChunkConfig = field(default_factory=ChunkConfig)
+
+    def page_stage_key(self) -> str:
+        """Huella de lo que afecta a la etapa por página (si cambia, no se reutiliza la caché)."""
+        payload = json.dumps(
+            {"cache": PAGE_CACHE_VERSION, "processor": __version__, "lang": self.ocr_lang, "dpi": self.ocr_dpi,
+             "min_chars": self.min_chars, "min_word_ratio": self.min_word_ratio},
+            sort_keys=True,
+        )  # fmt: skip
+        return hashlib.sha256(payload.encode()).hexdigest()[:12]
+
+
+@dataclass(frozen=True)
+class ProgressEvent:
+    done: int
+    total: int
+    pdf_page: int
+    reused: bool  # la página venía de un proceso anterior
+    ocr: bool  # la página pasó por OCR
+
+
+@dataclass(frozen=True)
+class ProcessResult:
+    output_path: Path
+    page_count: int
+    pages_processed: int
+    pages_reused: int
+    pages_ocr: int
+    printed_summary: dict
+    chunk_count: int
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _process_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig) -> dict:
+    text = extract_page(page, n)
+    check = check_page(text, min_chars=config.min_chars, min_word_ratio=config.min_word_ratio)
+    record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": check_to_dict(check)}
+    if check.needs_ocr:
+        result = ocr_pdf_page(pdf_path, n, lang=config.ocr_lang, dpi=config.ocr_dpi)
+        text = result.page
+        record["text_source"] = "ocr"
+        record["ocr"] = {
+            "lang": result.lang,
+            "dpi": result.dpi,
+            "image_width": result.image_width,
+            "image_height": result.image_height,
+            "words": [
+                {"text": w.text, "conf": w.conf, "left": w.left, "top": w.top, "width": w.width,
+                 "height": w.height, "block": w.block, "paragraph": w.paragraph, "line": w.line}
+                for w in result.words
+            ],
+        }  # fmt: skip
+    else:
+        record["text_source"] = "pdf_text_layer"
+        record["ocr"] = None
+    record.update(
+        pdf_page=n, width=text.width, height=text.height, char_count=text.char_count,
+        lines=[line_to_dict(line) for line in text.lines],
+    )  # fmt: skip
+    return record
+
+
+_RECORD_KEYS = {"cache_version", "pdf_page", "width", "height", "char_count", "lines", "text_layer", "text_source", "ocr"}
+
+
+def _load_cached(path: Path, n: int) -> dict | None:
+    """Página guardada por un proceso anterior; None si no existe o está dañada."""
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or not _RECORD_KEYS <= record.keys():
+        return None
+    if record["cache_version"] != PAGE_CACHE_VERSION or record["pdf_page"] != n:
+        return None
+    return record
+
+
+def process_pdf(
+    pdf_path: str | Path,
+    out_dir: str | Path,
+    config: ProcessConfig | None = None,
+    doc_id: str | None = None,
+    manual_rules_path: str | Path | None = None,
+    on_progress: Callable[[ProgressEvent], None] | None = None,
+) -> ProcessResult:
+    pdf_path, out_dir = Path(pdf_path), Path(out_dir)
+    config = config or ProcessConfig()
+    if not pdf_path.is_file():
+        raise FileNotFoundError(pdf_path)
+    rules = load_manual_rules(manual_rules_path) if manual_rules_path else []
+    sha = file_sha256(pdf_path)
+    work = out_dir / WORK_DIR_NAME / f"{sha[:16]}-{config.page_stage_key()}"
+    work.mkdir(parents=True, exist_ok=True)
+
+    try:
+        pdf = pdfium.PdfDocument(str(pdf_path))
+    except pdfium.PdfiumError as exc:
+        raise InvalidPdfError(f"{pdf_path.name}: {exc}") from exc
+
+    records: list[dict] = []
+    processed = reused = ocr_pages = 0
+    try:
+        total = len(pdf)
+        for n in range(1, total + 1):
+            cache_file = work / f"pagina_{n:05d}.json"
+            record = _load_cached(cache_file, n)
+            was_cached = record is not None
+            if record is None:
+                page = pdf[n - 1]
+                try:
+                    record = _process_page(pdf_path, page, n, config)
+                finally:
+                    page.close()
+                write_json_atomic(cache_file, record)
+                processed += 1
+            else:
+                reused += 1
+            records.append(record)
+            is_ocr = record["text_source"] == "ocr"
+            ocr_pages += is_ocr
+            if on_progress:
+                on_progress(ProgressEvent(n, total, n, was_cached, is_ocr))
+    finally:
+        pdf.close()
+
+    pages = [page_text_from_record(r) for r in records]
+    printed = detect_printed_pages(pages, manual_rules=rules)
+    clean = clean_pages(pages, printed)
+    chunks = chunk_pages(clean, printed, config.chunk, doc_id=doc_id or sha[:12])
+
+    summary = printed_summary(printed)
+    data = {
+        "schema_version": SCHEMA_VERSION,
+        "processor_version": __version__,
+        "document": {
+            "doc_id": doc_id,
+            "source_file": pdf_path.name,
+            "sha256": sha,
+            "page_count": len(pages),
+            "printed_page_summary": summary,
+        },
+        "config": {
+            "ocr_lang": config.ocr_lang,
+            "ocr_dpi": config.ocr_dpi,
+            "min_chars": config.min_chars,
+            "min_word_ratio": config.min_word_ratio,
+            "chunk_target_chars": config.chunk.target_chars,
+            "chunk_overlap_chars": config.chunk.overlap_chars,
+        },
+        "manual_rules": [rule_to_dict(r) for r in rules],
+        "pages": [
+            {
+                "pdf_page": r["pdf_page"],
+                "width": r["width"],
+                "height": r["height"],
+                "text_layer": r["text_layer"],
+                "text_source": r["text_source"],
+                "lines": r["lines"],
+                "ocr": r["ocr"],
+                "printed": printed_to_dict(p),
+                "clean": clean_to_dict(c),
+            }
+            for r, p, c in zip(records, printed, clean)
+        ],
+        "chunks": [chunk_to_dict(c) for c in chunks],
+    }
+    errors = validate_document(data)
+    if errors:  # error de programación: no escribir un JSON inválido
+        raise RuntimeError("El JSON generado no es válido:\n" + "\n".join(errors[:20]))
+    output_path = out_dir / f"{pdf_path.stem}.json"
+    write_json_atomic(output_path, data)
+    return ProcessResult(
+        output_path=output_path,
+        page_count=len(pages),
+        pages_processed=processed,
+        pages_reused=reused,
+        pages_ocr=ocr_pages,
+        printed_summary=summary,
+        chunk_count=len(chunks),
+    )

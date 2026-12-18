@@ -56,7 +56,8 @@ def _clamp(value: float) -> float:
     return min(1.0, max(0.0, value))
 
 
-def _extract_page(page: pdfium.PdfPage, pdf_page: int) -> PageText:
+def extract_page(page: pdfium.PdfPage, pdf_page: int) -> PageText:
+    """Extrae una página ya abierta (pdf_page es 1-based)."""
     left, bottom, right, top = page.get_bbox()
     width, height = right - left, top - bottom
     textpage = page.get_textpage()
@@ -104,7 +105,7 @@ def iter_pages(path: str | Path) -> Iterator[PageText]:
         for index in range(len(pdf)):
             page = pdf[index]
             try:
-                yield _extract_page(page, index + 1)
+                yield extract_page(page, index + 1)
             finally:
                 page.close()
     finally:
