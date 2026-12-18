@@ -32,6 +32,11 @@ IMAGE_ONLY_SOURCE_PAGES = (40, 41, 100)
 
 
 @pytest.fixture(scope="session")
+def image_only_source_pages() -> tuple[int, ...]:
+    return IMAGE_ONLY_SOURCE_PAGES
+
+
+@pytest.fixture(scope="session")
 def image_only_pdf(respuestas_pdf, tmp_path_factory) -> Path:
     """PDF sin capa de texto: cada página es solo una imagen (300 ppp) de una página de Respuestas."""
     import pypdfium2 as pdfium

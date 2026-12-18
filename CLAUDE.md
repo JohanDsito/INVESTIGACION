@@ -179,7 +179,7 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
 - PDF con capa de texto: el texto se extrae directamente con `pypdfium2`, sin OCR.
 - PDF escaneado: `pypdfium2` (página → imagen) + `pytesseract` (Tesseract). **Sin ocrmypdf y sin Ghostscript.**
 - Idiomas de OCR: `spa+eng+fra` por defecto, configurable.
-- Tesseract se instala en el PC de desarrollo con `winget install UB-Mannheim.TesseractOCR` (lo instala Claude en la tarea 3).
+- Tesseract se instala en el PC de desarrollo con `winget install UB-Mannheim.TesseractOCR` (instalado: 5.4.0). La instalación silenciosa solo trae `eng`; los datos de idioma (`tessdata_fast`: spa, eng, fra, osd) viven en `%LOCALAPPDATA%\processor\tessdata`, que el procesador usa por defecto (o `TESSDATA_PREFIX` si está definido). No requiere permisos de administrador.
 - Cuando se hace OCR se guardan también las **coordenadas de cada palabra** (`image_to_data` de Tesseract), para poder resaltar más adelante sobre la imagen de la página sin generar un PDF buscable.
 - En la Fase 1 el visor no resalta dentro del PDF: basta con el texto del fragmento y su página.
 - *El oficio de sociólogo* conserva su OCR de ABBYY (caso de prueba de la búsqueda aproximada).

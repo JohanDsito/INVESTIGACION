@@ -10,8 +10,8 @@ Cada fila indica dónde se verificó y cuándo. Volver a verificar al actualizar
 | pypdfium2 | 5.15.2 | BSD-3-Clause o Apache-2.0 (+ licencias de dependencias: PDFium y terceros, incluidas en el paquete) | Metadatos de PyPI (`pypi.org/pypi/pypdfium2/json`) | 2026-12-18 |
 | pytesseract | 0.3.13 | Apache-2.0 | Metadatos de PyPI | 2026-12-18 |
 | Pillow (dependencia de pytesseract) | 13.0.0 | MIT-CMU | Metadatos de PyPI (`license_expression`) | 2026-12-18 |
-| Tesseract OCR (programa) | — | Apache-2.0 | GitHub `tesseract-ocr/tesseract`, archivo LICENSE | 2026-12-18 |
-| Datos de idioma `tessdata` / `tessdata_fast` | — | Apache-2.0 | GitHub `tesseract-ocr/tessdata*`, archivo LICENSE | 2026-12-18 |
+| Tesseract OCR (programa) | 5.4.0.20240606 (instalado con winget, build UB Mannheim) | Apache-2.0 | GitHub `tesseract-ocr/tesseract`, archivo LICENSE | 2026-12-18 |
+| Datos de idioma `tessdata_fast` (spa, eng, fra, osd) | rama `main` | Apache-2.0 | GitHub `tesseract-ocr/tessdata*`, archivo LICENSE | 2026-12-18 |
 | Instalador de Tesseract para Windows (UB Mannheim) | — | Apache-2.0 | GitHub `UB-Mannheim/tesseract`, archivo LICENSE | 2026-12-18 |
 | pytest (solo desarrollo, no se distribuye) | 9.2.0 | MIT | Metadatos de PyPI | 2026-12-18 |
 | setuptools (solo construcción) | — | MIT | — (pendiente de anotar la versión al empaquetar) | — |
