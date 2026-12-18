@@ -1,0 +1,27 @@
+# Secretos
+.env
+
+# Material del cliente y con derechos de autor: nunca versionar
+fixtures/
+*.pdf
+*.docx
+*.xlsx
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Salidas y carpetas de trabajo del procesador
+salida/
+procesador/salida/
+
+# Editor / sistema
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

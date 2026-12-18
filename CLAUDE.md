@@ -1,0 +1,203 @@
+# CLAUDE.md — Sistema de apoyo a la investigación doctoral
+
+Este archivo da el contexto completo del proyecto. Léelo entero antes de proponer o escribir código.
+
+## 1. Qué es y para quién
+
+Sistema para un investigador doctoral cuya tesis trata sobre **la calidad de la educación en Colombia**. Trabaja con la metodología de Pierre Bourdieu y lleva su análisis en una matriz de Excel propia (**Matriz Maestra V7**).
+
+Su mayor costo de tiempo es **buscar y leer**. Ejemplo real: necesitaba un fragmento pequeño de un documento de 800 páginas y no tenía forma de encontrarlo sin leerlo completo.
+
+El sistema tiene tres propósitos:
+
+1. **Encontrar** documentos nuevos en internet: académicos, institucionales, organismos internacionales, gratuitos y de pago.
+2. **Buscar dentro** de los documentos que el investigador ya tiene, devolviendo fragmentos con **número de página impresa**.
+3. **Llevar a la matriz** cada hallazgo con cita, página, DOC_ID y localizador, listo para pegar en su Excel.
+
+Usuario final: una sola persona, el investigador. No es técnico. Usa **Windows**.
+Desarrollador: estudiante de Ingeniería de Software por graduarse. Presupuesto de infraestructura: **cero** (solo planes gratuitos).
+
+## 2. Reglas del método que el software DEBE respetar
+
+Vienen del propio manual de codificación del investigador (hoja "00 Manual Uso" de la matriz).
+
+- **P1 / R1 — Ruptura:** ningún código teórico se asigna porque una palabra aparezca en el texto. El sistema **solo sugiere** códigos; nunca codifica solo. Toda asignación la confirma el investigador.
+- **R2 — Trazabilidad:** toda afirmación debe poder rastrearse a documento + página. Nada de resúmenes sin cita. Si algo no se puede verificar, se marca como no verificado.
+- **Coaparición ≠ relación** (Libro de Códigos, código REL): si dos agentes aparecen juntos, se muestra como "pista", nunca como relación.
+- **P6 — Contraste:** la evidencia negativa importa tanto como la favorable. Debe existir búsqueda de contraevidencia (Fase 3).
+- **Umbrales probatorios:** cada código del "02 Libro Codigos" tiene "Evidencia mínima", "Codificar cuando…" y "No codificar cuando…". El sugeridor muestra esos textos y avisa cuando no se cumple el umbral.
+
+## 3. La matriz de Excel (fuente de verdad del investigador)
+
+Archivo: `Matriz Maestra Codificacion Bourdieu Integrada V7.xlsx` (copia en `fixtures/`, no se versiona).
+
+**Reglas duras sobre el Excel:**
+- **Nunca escribir en el archivo original.** Al abrirlo, openpyxl advierte que no soporta las extensiones de formato condicional y validación de datos, y las elimina al guardar. El sistema **exporta filas** (CSV/TSV o un .xlsx aparte) para que el investigador las pegue.
+- **No cambiar ni quitar colores de celdas.** Son marcas de revisión del investigador.
+- Algunas columnas son fórmulas (ej.: "Documento" en 09 usa VLOOKUP por DOC_ID). La exportación debe dejar esas columnas vacías o fuera, para no pisar la fórmula.
+- **Problema conocido:** en "01 Matriz Maestra", las listas desplegables parecen corridas una columna. Por ejemplo, la lista de "Estado de codificación" está aplicada a la columna M (PPEA) y no a la N. Está pendiente de revisar con el cliente. No asumir que las validaciones están bien alineadas.
+
+**Hojas:** 00 Manual Uso · 01 Matriz Maestra (una fila por documento, 63 documentos hoy) · 02 Libro Codigos · 03 Control Hipotesis · 04 Estados Campo · 05 Comprobacion Campo · 06_Bitacora Reflexiva · 07 Resumen · 08 Codificacion Teorica · 09 Registro Evidencias (vacía hoy) · 10 Agentes Posiciones · 11 Relaciones Agentes · 12 Listas Validacion.
+
+**01 Matriz Maestra (fila de encabezados = fila 3; datos desde fila 4):**
+DOC_ID | Categoría del corpus | N° categoría | Documento | Autor(es) / institución | AG_ID productor | Año / período | Tipo de fuente | Organismo / institución / revista | Enfoque teórico-metodológico | Fuente / tabla del Estado del Arte | Aporte preliminar del Estado del Arte | PPEA — posición preliminar del Estado del Arte | Estado de codificación | Fuente primaria consultada | Naturaleza de la fuente | Estatuto principal de evidencia | … (columnas analíticas) … | Avance de codificación (%) (fórmula)
+
+**09 Registro Evidencias (encabezados fila 3; datos desde fila 4) — destino principal de la Fase 1:**
+EVID_ID | DOC_ID | Documento (FÓRMULA, no escribir) | Fecha de registro | Estatuto de evidencia | Fuente primaria consultada | Cita / extracto probatorio | Página / párrafo | Afirmación que sustenta u objeta | Código teórico relacionado | Hipótesis relacionada | DOC_ID de contraste | Estatus de verificación | Fuerza de sustentación | Riesgo epistemológico | Localizador / URL / archivo | Observaciones
+
+**Listas de valores (hoja 12):**
+- Estatuto de evidencia: ED, ES, EC, IR, HP, EN, NA
+- Estado de codificación: No iniciado, En curso, Codificado, Revisado
+- Fuente primaria consultada: No, Parcial, Sí
+- Estatus de verificación: Pendiente, Verificada, Contrastada, Refutada
+- Fuerza de sustentación: E1 — Directa, E2 — Convergente, E3 — Inferencia relacional, E4 — Hipótesis abierta
+- Hipótesis: HP-G, HP-01 … HP-05
+
+Leer el Excel siempre en modo lectura (`openpyxl.load_workbook(..., read_only=True)` o pandas). Los ID (DOC-001, EVID-001…) siguen el formato existente.
+
+## 4. Arquitectura acordada
+
+| Pieza | Dónde corre | Tecnología |
+|---|---|---|
+| **Procesador** | PC Windows del investigador | Python. Extrae texto por página con `pypdfium2`; si la página es escaneo, hace OCR con `pypdfium2` (imagen) + `pytesseract` (Tesseract, `spa+eng+fra`), **sin ocrmypdf ni Ghostscript**. Detecta la página impresa y divide en fragmentos. En el Paso 1 entrega un JSON local por documento; la subida llega en los Pasos 2 y 3. Se empaqueta como instalador de un clic (a confirmar: PyInstaller + instalador). Ver §12. |
+| **Backend / API** | Render (plan gratis) | Python + FastAPI |
+| **Base de datos** | Supabase (plan gratis) | PostgreSQL: texto completo en español, `pg_trgm` (búsqueda aproximada), `pgvector` (semántica, Fase 1 opcional) |
+| **Archivos PDF** | Cloudflare R2 (plan gratis) | Almacenamiento compatible con S3 |
+| **Frontend** | Hosting estático gratis (a confirmar: Cloudflare Pages) | A confirmar: React + Vite + TypeScript. Interfaz en español. |
+
+**Por qué el OCR va en el PC del cliente:** el OCR de 800 páginas no cabe en la memoria de un servidor gratuito.
+
+**Límites de los planes gratuitos** (verificados en dic. 2026; volver a verificar antes de depender de ellos):
+- **Supabase:** 0,5 GB de base de datos por proyecto, 1 GB de archivos, 5 GB de transferencia. **Pausa el proyecto tras 7 días sin consultas**: hace falta un ping programado.
+- **Render:** el servicio se apaga tras 15 min sin tráfico y tarda ~1 min en despertar. **El disco es efímero**: nada se guarda en disco local. Su Postgres gratis vence; no usarlo.
+- **Cloudflare R2:** 10 GB/mes gratis y sin costo de descarga.
+- **Gemini (embeddings):** hay reportes de cuotas inestables en el plan gratis. No depender solo de eso. La búsqueda por palabras funciona sin IA.
+
+## 5. Cómo busca el sistema
+
+**Dentro de la biblioteca (Fase 1):**
+1. **Texto completo** en español (`to_tsvector('spanish', …)` + `unaccent`) con ranking.
+2. **Búsqueda aproximada** con `pg_trgm`, para el verificador de citas y para tolerar errores de OCR.
+3. **Semántica** con embeddings + pgvector (puede quedar para el final de la Fase 1 o para la Fase 2).
+4. **Fusión** de resultados (Reciprocal Rank Fusion).
+5. **Expansión de consulta** con sinónimos históricos que define el investigador (ej.: calidad / eficiencia interna / rendimiento escolar).
+6. **Resúmenes solo con los fragmentos recuperados**, cada frase con su página. Nunca inventar.
+
+**Fuera, en internet (Fase 2):** búsqueda federada en paralelo, deduplicación por DOI o título normalizado, y etiqueta de acceso (Gratis / Versión gratuita legal / De pago / Solo físico). Fuentes:
+- OpenAlex (API key gratis, $1/día)
+- CORE (API key gratis, texto completo)
+- Banco Mundial Documents & Reports (`search.worldbank.org/api/v3/wds`)
+- Repositorios universitarios vía OAI-PMH / LA Referencia
+- Tavily para web general (1.000 créditos/mes gratis)
+- Unpaywall para versiones gratuitas legales
+- Wayback Machine para páginas antiguas
+
+**Google Scholar** (no tiene API oficial):
+- Camino 1: importar lo que el investigador exporte (Zotero / BibTeX / RIS).
+- Camino 2 (opcional): SerpApi con su plan gratis (250 búsquedas/mes).
+- **No** usar scraping con la librería `scholarly`: provoca bloqueos de IP y va contra las condiciones de uso.
+
+## 6. Página impresa vs. página del PDF (requisito crítico)
+
+La cita en la tesis usa la **página impresa del libro**, no la del archivo.
+- Ejemplo verificado: en *Respuestas* (Bourdieu y Wacquant, 1995), la **página 40 del PDF es la 44 impresa**. El encabezado de esa página dice "44 RESPUESTAS" y la página 41 termina su encabezado en "45".
+- El desfase puede cambiar dentro de un mismo libro: páginas sin número, láminas, prólogos en romanos.
+- Guardar siempre: `pdf_page`, `printed_page` (puede ser nulo), `printed_page_confidence` y un ajuste manual por documento.
+- Detección sugerida: buscar números en las primeras y últimas líneas de cada página y validar que formen una secuencia consistente entre páginas vecinas.
+
+## 7. Datos de prueba (`fixtures/`, NO versionar: material con derechos de autor)
+
+Nombres reales de los archivos (no renombrar los archivos del cliente):
+
+- `1. C. Bourdieu_respuestas_por_una_antropologia.pdf` (*Respuestas*): 176 páginas, con capa de texto (producida con Ghostscript). Caso de prueba del desfase de página.
+- `El_oficio_de_sociologo_Bourdieu_Passeron.pdf` (*El oficio de sociólogo*): 373 páginas, OCR de ABBYY con errores (ej.: "nunliiative" en lugar de "Quantitative"). Caso de prueba de la búsqueda aproximada. **Se conserva su OCR de ABBYY; no se rehace.**
+- `Matriz Maestra Codificacion Bourdieu Integrada V7.xlsx`: la matriz del cliente.
+- `Proyecto de investigación sobre la Calidad Educacion Colombia Nov2026.docx`: proyecto de tesis. **Material de contexto, no caso de prueba**: sirve para entender temas, períodos y posibles sinónimos. No se procesa en el Paso 1; el soporte de .docx queda para después.
+- Pendiente: 3 a 5 documentos reales del cliente, incluido el de 800 páginas.
+
+## 8. Fases
+
+**Fase 1 — Núcleo (≈120–160 h).** Orden pensado para atacar primero lo más arriesgado:
+1. **Procesador local:** texto por página, OCR si hace falta, página impresa, fragmentos. Probar primero con los dos PDF de `fixtures/`.
+2. **Modelo de datos:** documentos, páginas, fragmentos, evidencias, sinónimos. DOC_ID y EVID_ID compatibles con la matriz.
+3. **Búsqueda:** texto completo + aproximada (+ semántica si alcanza) y verificador de citas.
+4. **Interfaz web:** biblioteca, buscador, fragmento con página, botón "Guardar como evidencia".
+5. **Exportar filas** para "09 Registro Evidencias" (y fichas nuevas para "01 Matriz Maestra").
+6. **Prueba con el cliente** y ajustes.
+
+**Criterios de aceptación de la Fase 1:**
+- Buscar una frase conocida de *Respuestas* devuelve el fragmento con la página impresa correcta.
+- Una cita con errores de OCR de *El oficio de sociólogo* se encuentra con el verificador.
+- La fila exportada se pega en la hoja 09 sin romper fórmulas, colores ni listas.
+
+**Fase 2 — Búsqueda profunda:** fuentes externas una por una, bandeja con tipo de acceso, sinónimos e idiomas, "dónde está la copia física", alertas.
+
+**Fase 3 — Análisis:** sugeridor de códigos con umbrales, registro único de agentes, panel de hipótesis, línea de tiempo (con dos fechas: publicación y período al que se refiere), medidor de saturación, bitácora, Zotero y Drive.
+
+## 9. Forma de trabajar (obligatoria)
+
+- **Ir con calma.** Hacer solo lo que se pide en cada paso. No adelantar fases ni agregar funciones no pedidas.
+- **Antes de cada paso, proponer un plan corto y esperar aprobación.** Lo mismo antes de instalar dependencias o elegir librerías nuevas.
+- Si falta información o algo no está claro, **preguntar antes** de crear archivos.
+- **Pruebas primero** para la lógica central: detección de página impresa, fragmentación, búsqueda y exportación.
+- Al reportar, separar lo **verificado** (probado o comprobado) de lo **no verificado**. No afirmar que algo funciona sin haberlo ejecutado.
+- **Licencias:** el software se entrega a un cliente. Preferir licencias permisivas (MIT, BSD, Apache). **No usar PyMuPDF ni Ghostscript** (AGPL; se verifica y documenta en la tarea 0 del Paso 1). Revisar la licencia de toda librería antes de adoptarla.
+- **Secretos:** claves en `.env`, nunca en el repositorio. `.gitignore` incluye `.env`, `fixtures/`, `*.pdf`, `*.docx` y `*.xlsx`.
+- **Código e identificadores en inglés; interfaz y documentación para el cliente en español** (decisión a confirmar).
+
+## 10. Pendiente de confirmar con el cliente
+
+- Acceso institucional a Scopus, JSTOR o EBSCO por su universidad.
+- Formato real de sus documentos y dónde los guarda (PC, Google Drive…).
+- Lista de sinónimos históricos.
+- Si usa Zotero.
+- Corrección de las listas desplegables corridas en la hoja 01.
+- Si la línea de tiempo debe usar la fecha de publicación, la del período al que se refiere el documento, o ambas.
+
+## 11. Material de referencia (fuera del repo)
+
+- Documento de funcionamiento y alcances: https://claude.ai/artifact/5Excq3xSR4AFFdNFLa3yBB
+- Maqueta de pantallas (4 pantallas: Buscar fuentes, Mi biblioteca, Guardar evidencia, Panel de hipótesis): https://claude.ai/artifact/Hf79pjtWcghvgPoj7rbhWu
+- Guion de exposición: https://claude.ai/artifact/Ez3UmXANJnA8AaiNwbSp3Z
+
+## 12. Decisiones tomadas
+
+Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Repositorio**
+- Git local, iniciado como primera tarea del Paso 1. Remoto: repositorio privado `https://github.com/JohanDsito/INVESTIGACION.git`.
+- Claude hace los commits, **sin** línea `Co-Authored-By` ni ninguna atribución a Claude.
+- Entorno virtual en `.venv/` en la raíz del repositorio (Python 3.12).
+- `.gitignore` incluye: `.env`, `fixtures/`, `*.pdf`, `*.docx`, `*.xlsx`.
+- Carpetas: `procesador/`, `backend/`, `frontend/`, `db/`, `docs/`. El paquete Python del procesador se llama `processor`.
+
+**Archivos de prueba**
+- Se usan con sus nombres reales (ver §7). Los archivos del cliente no se renombran.
+- El .docx del proyecto de tesis es material de contexto, no caso de prueba. No se procesa en el Paso 1.
+
+**Extracción y OCR**
+- PDF con capa de texto: el texto se extrae directamente con `pypdfium2`, sin OCR.
+- PDF escaneado: `pypdfium2` (página → imagen) + `pytesseract` (Tesseract). **Sin ocrmypdf y sin Ghostscript.**
+- Idiomas de OCR: `spa+eng+fra` por defecto, configurable.
+- Tesseract se instala en el PC de desarrollo con `winget install UB-Mannheim.TesseractOCR` (lo instala Claude en la tarea 3).
+- Cuando se hace OCR se guardan también las **coordenadas de cada palabra** (`image_to_data` de Tesseract), para poder resaltar más adelante sobre la imagen de la página sin generar un PDF buscable.
+- En la Fase 1 el visor no resalta dentro del PDF: basta con el texto del fragmento y su página.
+- *El oficio de sociólogo* conserva su OCR de ABBYY (caso de prueba de la búsqueda aproximada).
+
+**Página impresa**
+- **Regla "mejor nulo que equivocado"** (regla del proyecto): si la detección duda, `printed_page` queda en nulo y la página o el documento se marca "por verificar". Nunca mostrar un número dudoso como si fuera seguro.
+- Los encabezados y pies repetidos (ej.: "44 RESPUESTAS") se usan para detectar la página, pero **se quitan del texto de los fragmentos**.
+- Ajuste manual de páginas: por ahora, un archivo de configuración por documento.
+- Tabla de referencia de páginas: la arma Claude para los dos libros (10–15 páginas cada uno: inicio con romanos, medio, final y páginas sin número). Queda marcada "no verificada" hasta que el desarrollador revise una muestra contra el PDF y la confirme. Solo después se usa en las pruebas.
+
+**Fragmentos**
+- Unos 1.000 caracteres, cortados por párrafos, con solapamiento; todo configurable.
+- Cada fragmento guarda su **página inicial y su página final, tanto impresa como del PDF**, para que una cita que cruza de página se pueda referenciar bien.
+
+**Entregable del Paso 1**
+- Un archivo JSON local por documento. La subida a la base de datos y a R2 queda para los Pasos 2 y 3.
+- El esquema del JSON se documenta en `docs/` para mapearlo luego al modelo de datos. En las pruebas se valida **a mano**, sin la librería `jsonschema`.
+- Barra de progreso y posibilidad de reanudar un procesamiento interrumpido (pensado para el documento de 800 páginas).
+
+**Licencias**
+- No usar PyMuPDF ni Ghostscript (ambos AGPL-3.0, verificado el 18 dic. 2026). Detalle y fuentes en `docs/licencias.md`.
