@@ -317,3 +317,50 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 6. Búsqueda básica sin tildes y con variantes de palabra (`es_tsvector`/`es_tsquery`, tabla de pares sin fallos inesperados); el índice de trigramas existe y responde.
 7. Tamaño medido con los dos libros y proyección a 15.000 páginas por debajo del 80 % de 0,5 GB; el aviso del 80 % se dispara en una prueba con límite reducido.
 8. RLS activo en todas las tablas; `processor` no depende de psycopg.
+
+## 14. Paso 3 — Búsqueda y verificador de citas (plan aprobado el 20 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance**
+- Solo el **motor de búsqueda y el verificador de citas**, probados en local (clúster de prueba con los dos libros). Nada se publica.
+- **Fuera de este paso, cada uno con su propio plan:**
+  - **Paso API** (antes de la interfaz): FastAPI, inicio de sesión, subida del procesador por la API, Cloudflare R2 y publicación en Render. **Exige autenticación desde el principio**: la API expone textos con derechos de autor.
+  - **Paso de búsqueda semántica** ("buscar por idea"): aplazada, **no descartada**, porque se le prometió al cliente. Debe medir el espacio real y el costo de cargar el modelo de consulta en el plan gratis de Render. Estimación del desarrollador (no verificada): con 4,4 fragmentos por página, unos 66.000 fragmentos a 15.000 páginas; con 384 dimensiones en `halfvec`, unos 50 MB más el índice.
+  - **Resúmenes** solo con los fragmentos recuperados: fuera (necesitan un modelo de IA).
+- Sin dependencias nuevas. Si `difflib` resulta lento, se propone `rapidfuzz` (MIT) antes de instalarla.
+
+**Dónde vive**: paquete `api.search` en el backend; migración `0007_search.sql` (orden y resaltado; sin EXECUTE para PUBLIC, regla de §13); comandos `buscar` y `verificar` de `python -m api.db` para probar a mano (con los libros, solo en una base local: los libros no van a Supabase).
+
+**Sintaxis de consulta** (aprobada): palabras sueltas en AND; `"frase exacta"` entre comillas; `-palabra` excluye. Sin operador "O" (los sinónimos cubren ese caso). En una frase, las palabras vacías ("de", "la") cuentan como hueco de una posición.
+
+**Decisiones técnicas**
+1. **Relevancia sin inflar** (prueba obligatoria): dos textos con las mismas apariciones quedan empatados aunque en uno coincidan las dos raíces de una palabra y en el otro solo una. La prueba se escribe primero; si `ts_rank`/`ts_rank_cd` inflan, se usa un orden propio en SQL: cada palabra de la consulta cuenta una vez por posición, con saturación y normalización por longitud.
+2. **Página exacta**: el texto del fragmento no guarda posiciones propias; `page_spans` apunta al `clean_text` de cada página. Se busca la coincidencia dentro de cada tramo de página; una frase que cruza de página da las dos ("pp. 44–45"). La confianza se muestra siempre: una página `inferred` o `none` nunca aparece como segura.
+3. **Resaltado propio** con las dos formas (`ts_headline` solo acepta una configuración), calculado solo para los resultados que se muestran.
+4. **Solapamiento**: si dos fragmentos seguidos del mismo documento salen solo por el tramo compartido, se muestra el mejor.
+5. **Aproximada + fusión**: trigramas (`word_similarity` con el índice existente) y Reciprocal Rank Fusion con la búsqueda por palabras. Cada resultado dice de dónde salió ("coincidencia exacta" / "aproximada").
+6. **Sinónimos**: **activos por defecto**, mostrando qué se añadió ("también se buscó: eficiencia interna") y con opción de desactivarlos. Un término de varias palabras se busca como frase. **Excepciones:** siempre desactivados en el verificador de citas; el menos excluye **solo la palabra escrita**, no sus sinónimos.
+7. **Verificador de citas**: candidatos por trigramas; alineación con **`difflib.SequenceMatcher(autojunk=False)`** sobre el texto de las páginas; resultado con documento, páginas, pasaje real y parecido (0–100 %). Las citas más largas que un fragmento se parten en trozos. Veredictos iniciales: ≥ 95 % "coincide"; 75–95 % "coincide en parte: revisar"; < 75 % "no encontrada: no verificada" (R2). **Los umbrales se calibran también con citas bien escritas contra pasajes con errores de OCR**, para que un pasaje correcto no salga "no encontrada" por culpa del OCR.
+8. **Rendimiento**: `es_tsvector` no se guarda (decisión de espacio del Paso 2), así que se recalcula al ordenar. Se mide el tiempo de respuesta con unas 15.000 páginas simuladas (copias de los libros) en local; si es lento, se proponen palancas (p. ej. columna `tsvector` guardada, con su costo medido) antes de cambiar nada.
+
+**Tareas**
+0. Plan en este archivo (§14).
+1. Prueba de relevancia + orden sin inflar (`0007_search.sql`).
+2. Intérprete de consultas (palabras, frases, exclusiones) + pares de prueba de frases.
+3. Búsqueda por palabras completa: orden, filtro por documento, página exacta, confianza, resaltado, solapamiento.
+4. Trigramas + fusión (RRF), probados con los errores de OCR de *El oficio*.
+5. Expansión con sinónimos.
+6. Verificador de citas + calibración de umbrales (incluidas citas bien escritas contra pasajes con OCR dañado).
+7. Medición del tiempo de respuesta con unas 15.000 páginas simuladas.
+8. Comandos `buscar` y `verificar`, `docs/busqueda.md` y README.
+
+**Criterios de aceptación del Paso 3**
+1. Una frase conocida de *Respuestas* devuelve su fragmento con la página impresa correcta (PDF 40 → 44, alta). Las frases se toman del JSON al ejecutar: el repositorio no guarda texto de los libros.
+2. Una cita bien escrita de *El oficio* ("Quantitative…") encuentra el pasaje con OCR dañado ("nunliiative…") y su página.
+3. La doble raíz no infla el orden (prueba obligatoria).
+4. Frases, exclusiones y sinónimos funcionan (con las excepciones del punto 6); la tabla de pares sigue en 65 de 65.
+5. En un fragmento que cruza de página, la coincidencia da la página exacta.
+6. Nunca se muestra como segura una página dudosa.
+7. Una cita inventada sale "no encontrada".
+8. Tiempo de respuesta a 15.000 páginas medido y documentado.
