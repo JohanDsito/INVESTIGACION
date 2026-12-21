@@ -7,11 +7,14 @@ El análisis de palabras lo hace PostgreSQL con el mismo analizador del índice
   excluidas; es lo que usa el índice GIN para encontrar candidatos;
 - ``phrases``: cada frase, que además debe aparecer seguida (``es_phrase_count``);
 - ``excluded_phrases``: frases que no deben aparecer;
-- ``rank_lexemes`` / ``rank_word_of``: raíces para ordenar con ``es_rank``.
+- ``rank_lexemes`` / ``rank_word_of``: raíces para ordenar con ``es_rank`` y resaltar;
+- ``exact_words``: las palabras con contenido tal como se escribieron (sin mayúsculas ni
+  tildes), para desempatar: a igual relevancia va primero el fragmento que las contiene.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 import psycopg
@@ -38,6 +41,7 @@ class CompiledQuery:
     tsquery: str
     rank_lexemes: tuple[str, ...]
     rank_word_of: tuple[int, ...]
+    exact_words: tuple[str, ...]
     phrases: tuple[Phrase, ...]
     excluded_phrases: tuple[Phrase, ...]
     warnings: tuple[str, ...]
@@ -65,6 +69,12 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery) -> CompiledQuer
         raise QueryError(
             "La búsqueda solo tiene palabras vacías (de, la, el…). Añade alguna palabra con contenido."
         )
+
+    (exact,) = conn.execute(
+        "SELECT coalesce(array_agg(DISTINCT f_unaccent(lower(w)) ORDER BY f_unaccent(lower(w))), '{}') "
+        "FROM unnest(%s::text[]) AS w WHERE numnode(es_tsquery(w)) > 0",
+        (re.findall(r"\w+", positive),),
+    ).fetchone()
 
     phrases = []
     for text in parsed.phrases:
@@ -97,6 +107,7 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery) -> CompiledQuer
         tsquery=tsquery,
         rank_lexemes=tuple(lexemes),
         rank_word_of=tuple(word_of),
+        exact_words=tuple(exact),
         phrases=tuple(phrases),
         excluded_phrases=tuple(excluded_phrases),
         warnings=tuple(warnings),

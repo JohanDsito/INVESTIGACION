@@ -2,7 +2,12 @@
 
 Cada fila de ``tests/data/busqueda_pares.csv`` dice si la consulta debe encontrar el texto
 (``esperado`` = si/no). Las filas ``normal`` deben cumplirse siempre; las ``fallo_conocido``
-documentan una limitación aceptada y solo se informan. El recuento de aciertos de A, B y C
+documentan una limitación aceptada y solo se informan.
+
+``esperado`` = ``familia``: "coinciden por familia (esperado)". Palabras distintas de una misma
+familia que la búsqueda por raíz junta ("educativa" encuentra "educación"): el español estándar
+(B) les da la misma raíz. No cuentan como aciertos ni como fallos; una prueba aparte avisa si
+un cambio futuro altera ese comportamiento (decisión del 20 dic. 2026, CLAUDE.md §14). El recuento de aciertos de A, B y C
 se muestra al final de la ejecución de pytest (sección "Búsqueda en español").
 """
 
@@ -41,7 +46,7 @@ def test_pairs_table_is_well_formed():
     pairs = load_pairs()
     assert len(pairs) >= 50
     for row in pairs:
-        assert row["esperado"] in {"si", "no"}, row
+        assert row["esperado"] in {"si", "no", "familia"}, row
         assert row["estado"] in {"normal", "fallo_conocido"}, row
         assert row["texto"].strip() and row["consulta"].strip(), row
     assert any(row["esperado"] == "no" for row in pairs)
@@ -64,15 +69,20 @@ def test_spanish_search_pairs(empty_db, search_report):
     negatives = [i for i, row in enumerate(pairs) if row["esperado"] == "no"]
 
     search_report.append(f"{len(pairs)} pares: {len(positives)} deben coincidir, {len(negatives)} no.")
+    family = [i for i, row in enumerate(pairs) if row["esperado"] == "familia"]
     for name, matched in results.items():
         hits = sum(matched[i] for i in positives)
         false_hits = sum(matched[i] for i in negatives)
+        family_hits = sum(matched[i] for i in family)
         search_report.append(
             f"  {name:30} aciertos {hits:2}/{len(positives)}   falsas coincidencias {false_hits}/{len(negatives)}"
+            f"   coinciden por familia {family_hits}/{len(family)}"
         )
 
     unexpected, known, fixed = [], [], []
     for i, row in enumerate(pairs):
+        if row["esperado"] == "familia":
+            continue  # ni acierto ni fallo: los revisa test_family_matches_are_unchanged
         ok = final[i] == (row["esperado"] == "si")
         label = f"[{row['grupo']}] «{row['texto']}» / «{row['consulta']}»"
         if row["estado"] == "fallo_conocido":
@@ -89,3 +99,18 @@ def test_spanish_search_pairs(empty_db, search_report):
             search_report.extend(f"    {item}" for item in items)
 
     assert unexpected == [], "Pares que no dan el resultado esperado:\n" + "\n".join(unexpected)
+
+
+def test_family_matches_are_unchanged(empty_db):
+    """Las filas "familia" deben seguir coincidiendo: si un cambio lo altera, hay que revisarlo
+    y decidir con el desarrollador (no es un fallo de la búsqueda, es un cambio de comportamiento)."""
+    rows = [row for row in load_pairs() if row["esperado"] == "familia"]
+    assert len(rows) >= 4
+    with psycopg.connect(empty_db) as conn:
+        apply_migrations(conn, REPO_MIGRATIONS)
+        changed = [
+            f"«{row['consulta']}» ya no encuentra «{row['texto']}»"
+            for row in rows
+            if not conn.execute(STRATEGIES["C (es_tsvector + es_tsquery)"], {"t": row["texto"], "q": row["consulta"]}).fetchone()[0]
+        ]
+    assert changed == [], "Cambió el comportamiento por familia:\n" + "\n".join(changed)

@@ -73,3 +73,7 @@ distintas,la escuela pública,escolar,no,normal,palabras de familia distinta
 distintas,la evaluación docente,evolución,no,normal,
 distintas,la política educativa,policía,no,normal,
 distintas,el régimen escolar,regimiento,no,normal,
+familia,la educación pública,educativa,familia,normal,"coinciden por familia (esperado): misma raíz en español estándar (B), no en A"
+familia,la sociología de la educación,sociólogo,familia,normal,"coinciden por familia (esperado): misma raíz en español estándar (B), no en A"
+familia,la economía de la educación,económico,familia,normal,"coinciden por familia (esperado): misma raíz en español estándar (B), no en A"
+familia,la pedagogía activa,pedagógica,familia,normal,"coinciden por familia (esperado): misma raíz en español estándar (B), no en A"
