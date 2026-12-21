@@ -295,7 +295,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 3. ~~`0002_documents_pages_chunks.sql` + `cargar-json`.~~ Hecha. Hasta la tarea 4, `cargar-json` exige el DOC_ID (en el JSON o con `--doc-id`); `--reemplazar` sustituye páginas y fragmentos y conserva id, DOC_ID y metadatos.
 4. ~~`0003_ids.sql` + `sincronizar-ids`.~~ Hecha. `cargar-json` sin DOC_ID asigna el siguiente libre y avisa de usar `--doc-id` si el documento ya está en la matriz. Un DOC_ID escrito a mano se acepta aunque sea menor que el contador (los DOC-001 … DOC-063 de la matriz); `next_id()` nunca repite un número.
 5. ~~`0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12, buscada por su encabezado `RiesgoEpistemologico`).~~ Hecha. Una prueba con la matriz real comprueba que las listas fijas de la migración son exactamente las de la hoja 12.
-6. `0005_synonyms.sql`.
+6. ~~`0005_synonyms.sql`.~~ Hecha. `f_norm_term` (sin tildes, minúsculas, espacios simples) define cuándo dos términos o dos nombres de grupo son el mismo. Un término puede estar en varios grupos. Las tablas nacen vacías: la lista real está pendiente con el cliente (§10).
 7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.
 8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
 9. Aplicar en Supabase (con confirmación), verificar su `LC_CTYPE` y medir el tamaño base del proyecto.
