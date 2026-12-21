@@ -1,0 +1,221 @@
+# Modelo de datos (Paso 2)
+
+Base de datos PostgreSQL en Supabase (plan gratis). Este documento describe las tablas, su correspondencia con la
+*Matriz Maestra V7*, las reglas de los identificadores y el espacio que ocupa la base. Las decisiones de fondo están en
+`CLAUDE.md` §13; aquí se describe cómo quedaron.
+
+## 1. Qué va a la base y qué va a archivos
+
+| Dónde | Qué |
+|---|---|
+| **Supabase (PostgreSQL)** | Ficha del documento, texto limpio de cada página con su página impresa, fragmentos, evidencias, códigos teóricos, riesgos, hipótesis, sinónimos y contadores de ID. |
+| **Cloudflare R2** (Paso 3) | `docs/<sha256>/original.pdf` y `docs/<sha256>/procesado.json.gz` (el JSON completo del procesador, con las líneas y las cajas de palabras del OCR). |
+| **Excel del investigador** | Su matriz sigue siendo su fuente de verdad. El sistema la **lee** en modo solo lectura y **nunca** escribe en ella; las filas nuevas se exportan para pegarlas (Paso 5). |
+
+Las líneas originales (`lines`) y las cajas de palabras del OCR no van a la base: ocupan mucho y solo sirven para
+resaltar sobre la imagen de la página, cosa que se hará desde el JSON de R2.
+
+## 2. Migraciones
+
+Están en `db/migrations/`, numeradas y solo hacia adelante. `python -m api.db migrar` aplica las que falten y se detiene
+si una ya aplicada cambió. El control está en `admin.schema_migrations`.
+
+| Migración | Contenido |
+|---|---|
+| `0001_extensions.sql` | Esquema `extensions`, `unaccent`, `pg_trgm`; búsqueda en español (`spanish_unaccent`, `f_unaccent`, `es_tsvector`, `es_tsquery`); comprobación del locale. |
+| `0002_documents_pages_chunks.sql` | `documents`, `pages`, `chunks` e índices de búsqueda. |
+| `0003_ids.sql` | `id_counters`, `next_id()` y asignación automática del DOC_ID. |
+| `0004_codes_evidences.sql` | `theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`; descartar y restaurar; vistas. |
+| `0005_synonyms.sql` | `synonym_groups`, `synonym_terms`. |
+| `0006_storage_security.sql` | Espacio usado con aviso del 80 %; RLS y permisos. |
+
+## 3. Tablas
+
+Los nombres están en inglés; los valores de las listas, en español e idénticos a la hoja 12 de la matriz.
+
+### `documents` — un documento (un PDF)
+- `doc_id` (`DOC-` + 3 o más dígitos, único) y `sha256` (único: el mismo PDF no entra dos veces).
+- Metadatos: `title`, `authors`, `year_period`, `source_type`, `institution`, `corpus_category`, `referenced_period`.
+- `matrix_extra` (jsonb): el resto de columnas de la hoja 01, hasta el Paso 5.
+- Procesamiento: `source_file`, `page_count`, `schema_version`, `processor_version`, `processing_config`,
+  `manual_rules`, `printed_page_summary`.
+- `r2_pdf_key`, `r2_json_key` (Paso 3); `created_at`, `updated_at`.
+
+### `pages` — una página del PDF
+- Clave: (`document_id`, `pdf_page`).
+- `text_source` (`pdf_text_layer` u `ocr`), `text_layer_status`.
+- Página impresa: `printed_page` (texto para citar: "44", "xii"; nulo si no se sabe), `printed_value`, `printed_style`,
+  `printed_confidence` (`high`, `inferred`, `manual`, `none`), `printed_needs_review`, `printed_raw` (lo que se leyó).
+  La base impide combinaciones incoherentes: confianza `none` sin número, `high` o `inferred` con número.
+- `clean_text`: texto sin encabezados ni pies repetidos.
+
+### `chunks` — fragmentos para buscar
+- (`document_id`, `chunk_index`) único. El identificador legible (`DOC-064-00001`) no se guarda: se arma con ambos.
+- `text`, `overlap_prev`; página del PDF inicial y final (deben existir en `pages`); página impresa inicial y final
+  con su confianza; `page_spans` (qué parte de cada página cubre).
+- Índices: texto completo sobre `es_tsvector(text)` y trigramas sobre `f_unaccent(lower(text))`.
+
+### `theory_codes`, `epistemic_risks`, `hypotheses`
+- `theory_codes`: los códigos de la hoja 02 con sus textos (definición operacional, evidencia mínima, codificar
+  cuando, no codificar cuando, etc.). **Material del cliente:** se carga con `cargar-codigos` desde la matriz; no está
+  en el repositorio.
+- `epistemic_risks`: los 16 valores de la hoja 12, cargados igual.
+- `hypotheses`: HP-G y HP-01 … HP-05 (solo los códigos).
+
+### `evidences` — una fila de la hoja 09
+Ver la correspondencia en §4. Además de las columnas de la matriz guarda la trazabilidad: `chunk_id` (queda vacío
+si se reprocesa el documento, sin borrar la evidencia) y una copia de las páginas del PDF e impresas, con su
+confianza, del momento en que se guardó. `exported_at` guarda la última exportación (Paso 5).
+
+### `evidence_events` — registro de decisiones
+Cada descarte y cada restauración (acción, motivo o nota, fecha). No se edita ni se borra: alimentará la bitácora
+reflexiva.
+
+### `synonym_groups`, `synonym_terms` — sinónimos históricos
+Un grupo reúne los nombres que tuvo una idea en distintas épocas; cada término puede llevar `period` y `note`. Dos
+términos son el mismo si coinciden sin tildes, sin mayúsculas y con espacios simples (`f_norm_term`). Las tablas
+nacen vacías: la lista real está pendiente con el cliente.
+
+### `id_counters`
+Último número usado de DOC y de EVID (ver §5).
+
+### Vistas
+- `evidences_active`: evidencias sin descartar. Es la que se usa por defecto (búsquedas, paneles, exportaciones).
+- `evidences_export_warnings`: descartadas que ya se habían exportado, con el aviso
+  "EVID-005 fue descartada: actualiza esa fila en tu matriz".
+
+### Esquema `admin` (no expuesto por la API de Supabase)
+`schema_migrations`, `storage_settings` (límite y umbral del aviso), `storage_usage()` y `table_sizes()`.
+
+## 4. Correspondencia con la matriz
+
+### Hoja 09 Registro Evidencias → `evidences`
+
+| Columna de la hoja 09 | Campo |
+|---|---|
+| EVID_ID | `evid_id` |
+| DOC_ID | `document_id` (→ `documents.doc_id`) |
+| Documento | **no se guarda**: es una fórmula (VLOOKUP por DOC_ID) |
+| Fecha de registro | `registered_on` |
+| Estatuto de evidencia | `evidence_status` (ED, ES, EC, IR, HP, EN, NA) |
+| Fuente primaria consultada | `primary_source_consulted` (No, Parcial, Sí) |
+| Cita / extracto probatorio | `quote` (obligatoria) |
+| Página / párrafo | `page_locator` |
+| Afirmación que sustenta u objeta | `claim` |
+| Código teórico relacionado | `theory_code` (→ `theory_codes`; puede quedar vacío) |
+| Hipótesis relacionada | `hypothesis` (→ `hypotheses`) |
+| DOC_ID de contraste | `contrast_doc_id` (solo se controla el formato: el documento puede estar solo en la matriz) |
+| Estatus de verificación | `verification_status` (Pendiente por defecto; Verificada, Contrastada, Refutada, Requiere fuente primaria) |
+| Fuerza de sustentación | `support_strength` (E1 — Directa … E4 — Hipótesis abierta, con guion largo) |
+| Riesgo epistemológico | `epistemic_risk` (→ `epistemic_risks`) |
+| Localizador / URL / archivo | `locator` |
+| Observaciones | `notes` |
+
+### Hoja 01 Matriz Maestra → `documents`
+
+| Columna de la hoja 01 | Campo |
+|---|---|
+| DOC_ID | `doc_id` |
+| Categoría del corpus | `corpus_category` |
+| Documento | `title` |
+| Autor(es) / institución | `authors` |
+| Año / período | `year_period` |
+| Tipo de fuente | `source_type` |
+| Organismo / institución / revista | `institution` |
+| Todas las demás | `matrix_extra` (jsonb) hasta el Paso 5 |
+| (no está en la matriz) | `referenced_period`: período al que se refiere el documento, opcional |
+
+## 5. DOC_ID y EVID_ID
+
+- **Los asigna el sistema** con `next_id('DOC')` o `next_id('EVID')`, dentro de la misma transacción del registro:
+  si la operación falla, el número no se pierde (sin huecos); con dos usuarios a la vez no se repite; un número usado
+  no se reutiliza nunca, aunque se borre el registro.
+- Formato: `DOC-064`, `EVID-001`; desde 1000 sin relleno (`DOC-1000`).
+- Los contadores arrancaron en DOC = 63 (los DOC-001 … DOC-063 de la matriz) y EVID = 0.
+- Un ID escrito a mano se acepta si está libre; si es mayor que el contador, el contador sube.
+- `sincronizar-ids` lee la matriz (hojas 01 y 09) en modo solo lectura y sube cada contador al número más alto que
+  encuentre. Nunca lo baja.
+- **Evidencias descartadas:** no se borran. `discard_evidence(EVID_ID, motivo)` las descarta (motivo obligatorio) y
+  `restore_evidence(EVID_ID, nota)` las restaura; un `UPDATE` o `DELETE` directo se rechaza. El EVID_ID de una
+  descartada sigue ocupado: reutilizarlo a mano se rechaza con un mensaje que da la fecha y el motivo del descarte.
+
+## 6. Búsqueda (resumen)
+
+- **Texto completo** (estrategia C): `es_tsvector(texto)` indexa cada palabra con dos raíces (sin tildes y con
+  tildes); `es_tsquery(consulta)` busca todas las palabras y, para cada una, sus formas y el plural o singular en
+  "-es". **Cualquier cambio en `es_tsvector`, en `spanish_unaccent` o en sus diccionarios obliga a reconstruir los
+  índices (`REINDEX`).**
+- **Trigramas** (`pg_trgm`) sobre el texto sin tildes y en minúsculas: tolera errores de OCR y sirve al verificador
+  de citas.
+- La búsqueda con ranking, la fusión de resultados y la expansión por sinónimos son del Paso 3.
+
+## 7. Seguridad
+
+- **RLS activo en todas las tablas, sin políticas.** Solo el backend, conectado como propietario de las tablas, lee y
+  escribe.
+- En Supabase, los roles de la API (`anon`, `authenticated`) reciben por defecto permisos sobre lo que se crea en
+  `public`, y cualquiera puede ejecutar sus funciones. La migración 0006 se los quita.
+- **Regla para migraciones nuevas:** toda tabla en `public` activa RLS; toda función en `public` hace
+  `REVOKE EXECUTE … FROM PUBLIC`; las funciones de administración van en `admin`. La prueba
+  `test_storage_security_db.py` lo comprueba.
+- La cadena de conexión (`DATABASE_URL`) va en `.env`, nunca en el repositorio ni en la salida de los comandos.
+
+## 8. Espacio: medición y proyección
+
+### Límite y aviso
+El plan gratis de Supabase permite 0,5 GB de base de datos (500.000.000 bytes). La base avisa al 80 %
+(400.000.000 bytes): `python -m api.db uso` muestra el uso y el tamaño de cada tabla, y `cargar-json` avisa después de
+cada carga. El límite y el umbral se cambian en `admin.storage_settings`.
+
+### Método
+La medición es una prueba permanente (`backend/tests/integration/test_storage_projection_db.py`) que se repite en
+cada ejecución de pytest con los dos libros de `fixtures/`:
+
+1. Base nueva con todas las migraciones.
+2. **Ronda 1:** se cargan *Respuestas* y *El oficio de sociólogo*.
+3. **Rondas 2 y 3:** se cargan copias de los dos libros (como si fueran otros documentos), para simular una biblioteca
+   que crece.
+4. Después de cada carga, `VACUUM ANALYZE` (lo que haría el autovacuum) y se mide el tamaño de las tablas de `public`
+   con sus índices y su TOAST.
+
+**Por qué no basta con cargar los dos libros una vez:** la primera carga sobre tablas vacías paga un costo fijo. Cada
+índice GIN (texto completo y trigramas) acumula hasta 4 MB de entradas pendientes antes de ordenarlas; al vaciar esa
+lista, las páginas quedan libres dentro del archivo del índice y las cargas siguientes las reutilizan. Medido con una
+sola carga, *Respuestas* parecía costar 46,9 kB por página; en realidad cuesta unos 12 kB y el resto es, sobre todo, ese costo fijo,
+que se paga una sola vez.
+
+### Resultado (medido el 20 dic. 2026, PostgreSQL 17, Windows)
+
+| Concepto | Valor |
+|---|---|
+| Base vacía con las migraciones | 9,3 MB |
+| Costo fijo de los índices GIN (primera carga) | 5,8 MB |
+| Costo marginal por página, *Respuestas* (176 págs., 769 fragmentos) | 11,8 kB |
+| Costo marginal por página, *El oficio de sociólogo* (373 págs., 1.198 fragmentos) | 11,6 kB |
+| Base completa tras 1.647 páginas | 34,6 MB |
+| **Proyección a 15.000 páginas** (con el libro más caro) | **192,2 MB = 38,4 % de 0,5 GB** |
+| Páginas que caben hasta el aviso del 80 % | unas 32.600 |
+
+De cada página, la mayor parte se va en `chunks`: su texto (con el solapamiento) y sus dos índices GIN, de tamaño
+parecido al texto. `pages` guarda el texto limpio una vez más.
+
+### Lo que la proyección no incluye (no verificado)
+- **Lo que Supabase ocupa por su cuenta** (esquemas `auth`, `storage`, `realtime`…). Se mide en la tarea 9 y se suma.
+- **Vocabulario:** las copias repiten las mismas palabras. Un corpus real tiene más palabras distintas y los índices
+  crecerán algo más. Aun con un 50 % más por página (17,7 kB), 15.000 páginas ocuparían unos 280 MB (56 %).
+- **Densidad del texto:** los dos libros tienen entre 2,2 y 2,8 kB de texto limpio por página. Un documento con letra
+  pequeña o a dos columnas (informes, tablas estadísticas) puede tener más.
+- **Recargas:** `cargar-json --reemplazar` deja filas muertas que el autovacuum libera para reutilizarlas, pero el
+  archivo no se encoge.
+- La estimación de 15.000 páginas tampoco está verificada (unos 63 documentos de unas 200 páginas más el de 800).
+
+### Palancas si no cabe
+1. Trigramas sobre `pages` en lugar de `chunks` (menos texto indexado, sin solapamiento).
+2. No guardar `pages.clean_text` en la base (se reconstruye desde el JSON de R2).
+3. Menos solapamiento entre fragmentos.
+4. Desactivar la lista pendiente de los índices GIN (`fastupdate = off`), que elimina el costo fijo a cambio de
+   cargas más lentas.
+
+**Búsqueda semántica (pgvector):** no cabe sin medidas extra. Un vector de 768 dimensiones en `float4` ocupa unos
+3 kB por fragmento; con 3 a 4 fragmentos por página, más su índice, sumaría más de 12 kB por página y duplicaría el
+espacio. Haría falta `halfvec`, menos dimensiones o guardarlos fuera de Supabase.

@@ -336,22 +336,30 @@ def book_json(request: pytest.FixtureRequest):
     return get
 
 
-_SEARCH_REPORT = pytest.StashKey[list[str]]()
+_REPORTS = pytest.StashKey[dict[str, list[str]]]()
+SEARCH_SECTION = "Búsqueda en español: pares de prueba"
+SIZE_SECTION = "Espacio: medición con los dos libros"
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.stash[_SEARCH_REPORT] = []
+    config.stash[_REPORTS] = {SEARCH_SECTION: [], SIZE_SECTION: []}
 
 
 @pytest.fixture
 def search_report(request: pytest.FixtureRequest) -> list[str]:
     """Líneas que se muestran al final de pytest, en la sección "Búsqueda en español"."""
-    return request.config.stash[_SEARCH_REPORT]
+    return request.config.stash[_REPORTS][SEARCH_SECTION]
+
+
+@pytest.fixture(scope="session")
+def size_report(request: pytest.FixtureRequest) -> list[str]:
+    """Líneas que se muestran al final de pytest, en la sección "Espacio"."""
+    return request.config.stash[_REPORTS][SIZE_SECTION]
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config) -> None:
-    lines = config.stash.get(_SEARCH_REPORT, [])
-    if lines:
-        terminalreporter.section("Búsqueda en español: pares de prueba")
-        for line in lines:
-            terminalreporter.write_line(line)
+    for section, lines in config.stash.get(_REPORTS, {}).items():
+        if lines:
+            terminalreporter.section(section)
+            for line in lines:
+                terminalreporter.write_line(line)

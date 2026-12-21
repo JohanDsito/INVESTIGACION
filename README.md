@@ -34,6 +34,8 @@ Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng
 
 ## Base de datos: migraciones (backend)
 
+Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_datos.md](docs/modelo_datos.md).
+
 ```powershell
 .venv\Scripts\python -m pip install -e "backend[dev]"
 .venv\Scripts\python -m pytest backend

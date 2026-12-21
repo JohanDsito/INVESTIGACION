@@ -262,6 +262,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 **Espacio y aviso del 80 %**
 - Dimensionado para **15.000 páginas** (estimación no verificada: unos 63 documentos de unas 200 páginas más el de 800).
 - Se **mide** el costo real por página (tablas + índices) cargando los dos libros en una base de prueba, y se proyecta a 15.000 páginas contra el límite de 0,5 GB (500.000.000 bytes).
+  - **Resultado (20 dic. 2026):** unos 11,8 kB por página de costo marginal, más un costo fijo de unos 6 MB de los índices GIN en la primera carga (su lista pendiente) y 9,3 MB de la base vacía. **15.000 páginas ≈ 192 MB (38 %)**; con un 50 % más por página, ≈ 280 MB (56 %). Falta sumar lo que ocupa Supabase por su cuenta (tarea 9). Método y salvedades en `docs/modelo_datos.md` §8; la prueba `test_storage_projection_db.py` repite la medición y falla si la proyección pasa del 80 %.
 - **Aviso al 80 %** (400.000.000 bytes): la función SQL `admin.storage_usage()` devuelve bytes usados, límite, porcentaje y si hay aviso. `uso` lo muestra; `cargar-json` avisa después de cada carga. El límite y el umbral se guardan en la base y se pueden cambiar.
 - Palancas si no cabe: trigramas sobre `pages` en vez de `chunks`; no guardar `clean_text`; menos solapamiento. pgvector no cabe sin medidas extra (`halfvec`, menos dimensiones o fuera de Supabase).
 
@@ -299,7 +300,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 5. ~~`0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12, buscada por su encabezado `RiesgoEpistemologico`).~~ Hecha. Una prueba con la matriz real comprueba que las listas fijas de la migración son exactamente las de la hoja 12.
 6. ~~`0005_synonyms.sql`.~~ Hecha. `f_norm_term` (sin tildes, minúsculas, espacios simples) define cuándo dos términos o dos nombres de grupo son el mismo. Un término puede estar en varios grupos. Las tablas nacen vacías: la lista real está pendiente con el cliente (§10).
 7. ~~`0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.~~ Hecha. `admin.storage_settings` (una fila: 500.000.000 bytes y 0,80), `admin.storage_usage()` (mide `pg_database_size`, lo mismo que cuenta Supabase) y `admin.table_sizes()` (datos con TOAST + índices por tabla). `uso` muestra el total y todas las tablas; `cargar-json` muestra el espacio y avisa tras cada carga.
-8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
+8. ~~Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).~~ Hecha. La medición simula una biblioteca que crece (los dos libros y dos rondas de copias) para separar el costo fijo de los índices GIN del costo por página.
 9. Aplicar en Supabase (con confirmación), verificar su `LC_CTYPE` y medir el tamaño base del proyecto.
 
 **Criterios de aceptación del Paso 2**
