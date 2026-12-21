@@ -6,6 +6,7 @@ definitiva, con la API y R2, es del Paso 3. El procesador nunca se conecta a la 
 - La estructura se valida aquí, antes de tocar la base; los valores (listas, páginas que
   existen, formatos) los valida además la base con sus restricciones.
 - Todo se carga en una transacción: si algo falla, no queda nada a medias.
+- Sin DOC_ID (ni en el JSON ni indicado), la base asigna el siguiente libre (next_id).
 - El mismo PDF (mismo sha256) no entra dos veces. Con ``replace=True`` se sustituyen sus
   páginas y fragmentos, conservando el registro del documento (id, DOC_ID y metadatos).
 - Lo que no se busca (líneas originales, cajas de palabras del OCR) no se guarda en la base:
@@ -51,6 +52,7 @@ class LoadResult:
     chunks: int
     replaced: bool
     printed_summary: dict[str, int]
+    doc_id_assigned: bool = False  # True si el DOC_ID lo asignó el sistema en esta carga
 
 
 def read_document(path: Path) -> dict[str, Any]:
@@ -204,7 +206,8 @@ def load_document(
     doc_id: str | None = None,
     replace: bool = False,
 ) -> LoadResult:
-    """Carga un documento procesado. ``doc_id`` manda sobre el del JSON."""
+    """Carga un documento procesado. ``doc_id`` manda sobre el del JSON; sin ninguno, la
+    base asigna el siguiente DOC_ID libre (o se conserva el actual al reemplazar)."""
     errors = validate_document(data)
     if errors:
         shown = "\n- ".join(errors[:20])
@@ -213,11 +216,7 @@ def load_document(
 
     doc = data["document"]
     doc_id = doc_id or doc.get("doc_id")
-    if not doc_id:
-        raise LoadError(
-            "El documento no tiene DOC_ID: indícalo con --doc-id (por ejemplo, --doc-id DOC-064)."
-        )
-    if not DOC_ID_PATTERN.match(doc_id):
+    if doc_id is not None and not DOC_ID_PATTERN.match(doc_id):
         raise LoadError(f"DOC_ID mal formado: {doc_id!r}. Debe ser DOC- seguido de 3 o más dígitos.")
 
     metadata = {
@@ -242,7 +241,7 @@ def load_document(
                         f"Este PDF ya está cargado como {existing_doc_id}. "
                         "Para volver a cargarlo (por ejemplo, tras reprocesarlo) usa --reemplazar."
                     )
-                if doc_id != existing_doc_id:
+                if doc_id is not None and doc_id != existing_doc_id:
                     raise LoadError(
                         f"Este PDF ya está cargado como {existing_doc_id}; al reemplazar no se "
                         f"cambia su DOC_ID (se pidió {doc_id})."
@@ -254,18 +253,21 @@ def load_document(
                 )
                 conn.execute("DELETE FROM public.chunks WHERE document_id = %s", (document_id,))
                 conn.execute("DELETE FROM public.pages WHERE document_id = %s", (document_id,))
+                final_doc_id = existing_doc_id
             else:
-                other = conn.execute(
-                    "SELECT source_file FROM public.documents WHERE doc_id = %s", (doc_id,)
-                ).fetchone()
-                if other is not None:
-                    raise LoadError(f"{doc_id} ya corresponde a otro archivo ({other[0]}).")
+                if doc_id is not None:
+                    other = conn.execute(
+                        "SELECT source_file FROM public.documents WHERE doc_id = %s", (doc_id,)
+                    ).fetchone()
+                    if other is not None:
+                        raise LoadError(f"{doc_id} ya corresponde a otro archivo ({other[0]}).")
+                # doc_id NULL: el disparador de la base asigna el siguiente libre.
                 columns = ", ".join(["doc_id", "sha256", *metadata])
                 marks = ", ".join(f"%({c})s" for c in ["doc_id", "sha256", *metadata])
-                document_id = conn.execute(
-                    f"INSERT INTO public.documents ({columns}) VALUES ({marks}) RETURNING id",
+                document_id, final_doc_id = conn.execute(
+                    f"INSERT INTO public.documents ({columns}) VALUES ({marks}) RETURNING id, doc_id",
                     {**metadata, "doc_id": doc_id, "sha256": doc["sha256"]},
-                ).fetchone()[0]
+                ).fetchone()
 
             _copy(conn, "pages", _PAGE_COLUMNS, (_page_row(document_id, p) for p in data["pages"]))
             _copy(conn, "chunks", _CHUNK_COLUMNS, (_chunk_row(document_id, c) for c in data["chunks"]))
@@ -274,10 +276,11 @@ def load_document(
 
     return LoadResult(
         document_id=document_id,
-        doc_id=doc_id,
+        doc_id=final_doc_id,
         source_file=doc["source_file"],
         pages=len(data["pages"]),
         chunks=len(data["chunks"]),
         replaced=same_pdf is not None,
         printed_summary=dict(doc["printed_page_summary"]),
+        doc_id_assigned=same_pdf is None and doc_id is None,
     )

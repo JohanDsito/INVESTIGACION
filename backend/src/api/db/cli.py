@@ -1,6 +1,6 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos: ``migrar`` y ``cargar-json``. Los mensajes están en español. La cadena de conexión
+Subcomandos: ``migrar``, ``cargar-json`` y ``sincronizar-ids``. Los mensajes están en español. La cadena de conexión
 (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
@@ -17,7 +17,9 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
 from .config import ConfigError, database_url, default_env_file, find_repo_root
+from .ids import sync_counters
 from .load_json import LoadError, LoadResult, load_document, read_document
+from .matrix import MATRIX_FILENAME, MatrixError, read_matrix_ids
 from .migrate import Migration, MigrationError, apply_migrations, discover
 
 DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
@@ -57,12 +59,30 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     cargar.add_argument("archivo", type=Path, metavar="ARCHIVO", help="JSON generado por el procesador")
     cargar.add_argument(
-        "--doc-id", metavar="DOC-NNN", help="DOC_ID del documento (manda sobre el del JSON)"
+        "--doc-id",
+        metavar="DOC-NNN",
+        help="DOC_ID del documento (manda sobre el del JSON); sin él, se asigna el siguiente libre",
     )
     cargar.add_argument(
         "--reemplazar",
         action="store_true",
         help="si el PDF ya está cargado, sustituye sus páginas y fragmentos (conserva el DOC_ID)",
+    )
+    sincronizar = sub.add_parser(
+        "sincronizar-ids",
+        help="sube los contadores de DOC_ID y EVID_ID a los de la matriz",
+        description=(
+            "Lee la matriz en modo solo lectura (DOC_ID de la hoja 01, EVID_ID de la hoja 09) y "
+            "sube cada contador al número más alto encontrado. Nunca baja un contador ni "
+            "escribe en el Excel."
+        ),
+    )
+    sincronizar.add_argument(
+        "matriz",
+        type=Path,
+        nargs="?",
+        metavar="MATRIZ",
+        help=f"archivo .xlsx de la matriz (por defecto, fixtures/{MATRIX_FILENAME})",
     )
     return parser
 
@@ -134,6 +154,11 @@ def _print_load(result: LoadResult) -> None:
     s = result.printed_summary
     action = "Reemplazado" if result.replaced else "Cargado"
     print(f"{action}: {result.doc_id} · {result.source_file}")
+    if result.doc_id_assigned:
+        print(
+            f"  {result.doc_id} asignado por el sistema (documento nuevo). Si el documento ya "
+            "está en la matriz, bórralo y cárgalo con --doc-id y su DOC_ID."
+        )
     print(f"  Páginas: {result.pages} · Fragmentos: {result.chunks}")
     print(
         f"  Página impresa: {s.get('high', 0)} alta, {s.get('inferred', 0)} inferida, "
@@ -151,6 +176,30 @@ def _cmd_cargar_json(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sincronizar_ids(args: argparse.Namespace) -> int:
+    path = args.matriz
+    if path is None:
+        root = find_repo_root(Path.cwd()) or find_repo_root(Path(__file__).parent)
+        if root is None:
+            raise CliError("Indica la ruta de la matriz (.xlsx).")
+        path = root / "fixtures" / MATRIX_FILENAME
+    ids = read_matrix_ids(path)  # antes de conectar: un archivo malo no toca la base
+    print(f"Matriz: {path} (solo lectura)")
+    print(f"  Hoja 01: {ids.doc_count} DOC_ID, el más alto DOC-{ids.doc_max:03d}")
+    print(f"  Hoja 09: {ids.evid_count} EVID_ID" + (f", el más alto EVID-{ids.evid_max:03d}" if ids.evid_count else ""))
+    if ids.ignored:
+        print(f"  Celdas ignoradas (no son un ID válido): {len(ids.ignored)}")
+        for item in ids.ignored[:20]:
+            print(f"    {item}")
+    _, conn = _connection_from_environment()
+    with conn:
+        changes = sync_counters(conn, doc_max=ids.doc_max, evid_max=ids.evid_max)
+    for kind, (before, after) in changes.items():
+        note = "" if after != before else " (sin cambios)"
+        print(f"  {kind}: {before} → {after}{note}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -161,8 +210,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_migrar(args)
         if args.command == "cargar-json":
             return _cmd_cargar_json(args)
+        if args.command == "sincronizar-ids":
+            return _cmd_sincronizar_ids(args)
         raise CliError(f"Subcomando desconocido: {args.command}")
-    except (CliError, ConfigError, MigrationError, LoadError) as exc:
+    except (CliError, ConfigError, MigrationError, LoadError, MatrixError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

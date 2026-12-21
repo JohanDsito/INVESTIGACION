@@ -9,6 +9,7 @@ description = "Backend: API y herramientas de base de datos (Supabase / PostgreS
 requires-python = ">=3.12"
 dependencies = [
     "psycopg[binary]>=3.2,<4",  # LGPL-3.0, solo en el backend (ver docs/licencias.md)
+    "openpyxl>=3.1,<4",  # MIT; lectura de la matriz, siempre en modo solo lectura
 ]
 
 [project.optional-dependencies]

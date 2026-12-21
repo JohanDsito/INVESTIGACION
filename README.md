@@ -43,6 +43,10 @@ Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng
 - La conexión sale de `DATABASE_URL` (variable de entorno o archivo `.env` de la raíz, que no se versiona).
   No se pasa por la línea de comandos y el comando nunca la imprime.
 - `cargar-json ARCHIVO [--doc-id DOC-NNN] [--reemplazar]` carga el JSON del procesador (páginas y fragmentos).
+  Sin DOC_ID, el sistema asigna el siguiente libre (después de DOC-063); un documento que ya está en la matriz
+  se carga con su DOC_ID (`--doc-id DOC-012`).
+- `sincronizar-ids [MATRIZ.xlsx]` lee la matriz **en modo solo lectura** y sube los contadores de DOC_ID y EVID_ID
+  al número más alto que encuentre (hojas 01 y 09). Nunca los baja ni escribe en el Excel.
   El mismo PDF no entra dos veces; `--reemplazar` sustituye sus páginas y fragmentos y conserva el DOC_ID.
 - `migrar` aplica en orden las migraciones pendientes de `db/migrations/` y se detiene si una ya aplicada
   fue modificada, renombrada o borrada. Control en `admin.schema_migrations`.

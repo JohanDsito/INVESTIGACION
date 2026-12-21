@@ -285,7 +285,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 1. ~~Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` (esquema `admin`, fuera de `public`) y control de huella.~~ Hecha.
 2. ~~`0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, funciones `f_unaccent`, `es_tsvector` y `es_tsquery` (con ajuste de plurales), comprobación del locale; tabla de pares.~~ Hecha.
 3. ~~`0002_documents_pages_chunks.sql` + `cargar-json`.~~ Hecha. Hasta la tarea 4, `cargar-json` exige el DOC_ID (en el JSON o con `--doc-id`); `--reemplazar` sustituye páginas y fragmentos y conserva id, DOC_ID y metadatos.
-4. `0003_ids.sql` + `sincronizar-ids`.
+4. ~~`0003_ids.sql` + `sincronizar-ids`.~~ Hecha. `cargar-json` sin DOC_ID asigna el siguiente libre y avisa de usar `--doc-id` si el documento ya está en la matriz. Un DOC_ID escrito a mano se acepta aunque sea menor que el contador (los DOC-001 … DOC-063 de la matriz); `next_id()` nunca repite un número.
 5. `0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12).
 6. `0005_synonyms.sql`.
 7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.

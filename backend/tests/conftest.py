@@ -200,6 +200,33 @@ def build_document(
     }  # fmt: skip
 
 
+def build_matrix(path, docs=(), evids=(), sheets=("01 Matriz Maestra", "09 Registro Evidencias")):
+    """Matriz mínima con la forma de la real: encabezados en la fila 3, datos desde la 4."""
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name in sheets:
+        ws = wb.create_sheet(name)
+        ws["A1"] = "Título de la hoja"
+        ws["A3"] = "EVID_ID" if name.startswith("09") else "DOC_ID"
+    if "01 Matriz Maestra" in sheets:
+        for i, value in enumerate(docs, start=4):
+            wb["01 Matriz Maestra"].cell(row=i, column=1, value=value)
+    if "09 Registro Evidencias" in sheets:
+        for i, value in enumerate(evids, start=4):
+            wb["09 Registro Evidencias"].cell(row=i, column=1, value=value)
+            wb["09 Registro Evidencias"].cell(row=i, column=3, value=f'=IF($B{i}="","",1)')
+    wb.save(path)
+    return path
+
+
+
+@pytest.fixture
+def make_matrix():
+    return build_matrix
+
+
 @pytest.fixture
 def make_document():
     return build_document

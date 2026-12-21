@@ -64,10 +64,9 @@ def test_doc_id_option_overrides_the_json(migrated_db, make_document):
     assert _load(migrated_db, make_document(doc_id=None), doc_id="DOC-064").doc_id == "DOC-064"
 
 
-def test_document_without_doc_id_is_refused(migrated_db, make_document):
-    with pytest.raises(LoadError, match="--doc-id"):
-        _load(migrated_db, make_document(doc_id=None))
-    assert _one(migrated_db, "SELECT count(*) FROM documents")[0] == 0
+def test_document_without_doc_id_gets_one_assigned(migrated_db, make_document):
+    result = _load(migrated_db, make_document(doc_id=None))
+    assert result.doc_id == "DOC-064" and result.doc_id_assigned
 
 
 @pytest.mark.parametrize("bad", ["DOC-1", "doc-001", "DOC-0A1", "EVID-001"])

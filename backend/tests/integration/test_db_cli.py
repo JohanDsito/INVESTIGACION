@@ -132,11 +132,21 @@ def test_cargar_json_twice_explains_how_to_replace(migrated_db, make_document, t
 
 
 @pytest.mark.postgres
-def test_cargar_json_without_doc_id_fails_in_spanish(migrated_db, make_document, tmp_path):
+def test_cargar_json_without_doc_id_assigns_one_and_says_so(migrated_db, make_document, tmp_path):
     path = _write_json(tmp_path, make_document(doc_id=None))
     result = _run(["cargar-json", str(path)], tmp_path, migrated_db)
+    assert result.returncode == 0, result.stderr
+    assert "DOC-064" in result.stdout
+    assert "asignado por el sistema" in result.stdout
+    assert "--doc-id" in result.stdout  # recuerda cómo usar el DOC_ID de la matriz
+
+
+@pytest.mark.postgres
+def test_cargar_json_with_bad_doc_id_fails_in_spanish(migrated_db, make_document, tmp_path):
+    path = _write_json(tmp_path, make_document(doc_id=None))
+    result = _run(["cargar-json", str(path), "--doc-id", "DOC-7"], tmp_path, migrated_db)
     assert result.returncode == 1
-    assert "--doc-id" in result.stderr
+    assert "DOC_ID mal formado" in result.stderr
     assert "Traceback" not in result.stderr
 
 
