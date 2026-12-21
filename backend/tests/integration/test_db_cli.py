@@ -154,3 +154,46 @@ def test_cargar_json_with_missing_file_fails_before_connecting(tmp_path):
     result = _run(["cargar-json", str(tmp_path / "no_existe.json")], tmp_path, "postgresql://x@127.0.0.1:1/x")
     assert result.returncode == 1
     assert "No existe" in result.stderr
+
+
+# --- uso y aviso del 80 % --------------------------------------------------------------------
+
+
+def _set_limit(url, limit_bytes):
+    import psycopg
+
+    with psycopg.connect(url) as conn:
+        conn.execute("UPDATE admin.storage_settings SET limit_bytes = %s", (limit_bytes,))
+
+
+@pytest.mark.postgres
+def test_uso_shows_usage_and_every_table(migrated_db, tmp_path):
+    result = _run(["uso"], tmp_path, migrated_db)
+    assert result.returncode == 0, result.stderr
+    assert "de 500,0 MB" in result.stdout
+    assert "aviso al 80 %" in result.stdout
+    assert "chunks" in result.stdout and "pages" in result.stdout
+    assert "Aviso:" not in result.stdout
+
+
+@pytest.mark.postgres
+def test_uso_warns_above_the_threshold(migrated_db, tmp_path):
+    _set_limit(migrated_db, 1_000_000)  # la base vacía ya ocupa varios MB
+    result = _run(["uso"], tmp_path, migrated_db)
+    assert result.returncode == 0, result.stderr
+    assert "Aviso:" in result.stdout
+
+
+@pytest.mark.postgres
+def test_cargar_json_warns_after_loading_when_space_is_short(migrated_db, make_document, tmp_path):
+    path = _write_json(tmp_path, make_document())
+    normal = _run(["cargar-json", str(path)], tmp_path, migrated_db)
+    assert normal.returncode == 0, normal.stderr
+    assert "Aviso:" not in normal.stdout
+    assert "Espacio usado" in normal.stdout
+
+    _set_limit(migrated_db, 1_000_000)
+    again = _run(["cargar-json", str(path), "--reemplazar"], tmp_path, migrated_db)
+    assert again.returncode == 0, again.stderr  # la carga se hace; solo se avisa
+    assert "Reemplazado" in again.stdout
+    assert "Aviso:" in again.stdout

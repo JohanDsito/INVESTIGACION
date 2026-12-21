@@ -262,7 +262,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 **Espacio y aviso del 80 %**
 - Dimensionado para **15.000 páginas** (estimación no verificada: unos 63 documentos de unas 200 páginas más el de 800).
 - Se **mide** el costo real por página (tablas + índices) cargando los dos libros en una base de prueba, y se proyecta a 15.000 páginas contra el límite de 0,5 GB (500.000.000 bytes).
-- **Aviso al 80 %** (400.000.000 bytes): la función SQL `storage_usage()` devuelve bytes usados, límite, porcentaje y si hay aviso. `uso` lo muestra; `cargar-json` avisa después de cada carga. El límite y el umbral se guardan en la base y se pueden cambiar.
+- **Aviso al 80 %** (400.000.000 bytes): la función SQL `admin.storage_usage()` devuelve bytes usados, límite, porcentaje y si hay aviso. `uso` lo muestra; `cargar-json` avisa después de cada carga. El límite y el umbral se guardan en la base y se pueden cambiar.
 - Palancas si no cabe: trigramas sobre `pages` en vez de `chunks`; no guardar `clean_text`; menos solapamiento. pgvector no cabe sin medidas extra (`halfvec`, menos dimensiones o fuera de Supabase).
 
 **Búsqueda de texto completo en español: estrategia C** (decisión del 20 dic. 2026)
@@ -283,6 +283,8 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 - **Locale:** con `LC_CTYPE` "C", PostgreSQL trata todo carácter no ASCII como letra y la búsqueda en español se rompe ("«la", "educaciÓn"). La migración 0001 se detiene si la base tiene ese problema. El clúster de prueba usa un `LC_CTYPE` UTF-8 (`en-US` en Windows). **En la tarea 9 se verifica el `LC_CTYPE` de Supabase.**
 
 **Seguridad:** RLS activo en todas las tablas, sin políticas: solo el backend, con su credencial, lee y escribe.
+- En Supabase, `anon` y `authenticated` reciben por defecto todos los permisos sobre lo que se crea en `public`, y PUBLIC puede ejecutar cualquier función (expuesta como RPC). La migración 0006 se los quita (también los permisos por defecto de `public` para ese rol) y quita EXECUTE a PUBLIC en las funciones de `public`.
+- **Regla para migraciones futuras:** toda tabla nueva en `public` activa RLS y toda función nueva en `public` hace `REVOKE EXECUTE … FROM PUBLIC`. Las funciones de administración van en el esquema `admin`, que la API de Supabase no expone. `test_storage_security_db.py` lo comprueba imitando los permisos por defecto de Supabase.
 
 **Pruebas:** pytest contra un clúster PostgreSQL 17 desechable (`initdb` en una carpeta temporal, otro puerto, se borra al final). No tocan el servicio PostgreSQL instalado ni Supabase. Si faltan los programas de PostgreSQL, se omiten con aviso.
 
@@ -296,7 +298,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 4. ~~`0003_ids.sql` + `sincronizar-ids`.~~ Hecha. `cargar-json` sin DOC_ID asigna el siguiente libre y avisa de usar `--doc-id` si el documento ya está en la matriz. Un DOC_ID escrito a mano se acepta aunque sea menor que el contador (los DOC-001 … DOC-063 de la matriz); `next_id()` nunca repite un número.
 5. ~~`0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12, buscada por su encabezado `RiesgoEpistemologico`).~~ Hecha. Una prueba con la matriz real comprueba que las listas fijas de la migración son exactamente las de la hoja 12.
 6. ~~`0005_synonyms.sql`.~~ Hecha. `f_norm_term` (sin tildes, minúsculas, espacios simples) define cuándo dos términos o dos nombres de grupo son el mismo. Un término puede estar en varios grupos. Las tablas nacen vacías: la lista real está pendiente con el cliente (§10).
-7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.
+7. ~~`0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.~~ Hecha. `admin.storage_settings` (una fila: 500.000.000 bytes y 0,80), `admin.storage_usage()` (mide `pg_database_size`, lo mismo que cuenta Supabase) y `admin.table_sizes()` (datos con TOAST + índices por tabla). `uso` muestra el total y todas las tablas; `cargar-json` muestra el espacio y avisa tras cada carga.
 8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
 9. Aplicar en Supabase (con confirmación), verificar su `LC_CTYPE` y medir el tamaño base del proyecto.
 

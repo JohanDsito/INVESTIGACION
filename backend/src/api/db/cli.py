@@ -1,7 +1,7 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids`` y ``cargar-codigos``. Los mensajes están en español. La cadena de conexión
-(``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
+Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos`` y ``uso``.
+Los mensajes están en español. La cadena de conexión (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
 """
@@ -22,6 +22,7 @@ from .ids import sync_counters
 from .load_json import LoadError, LoadResult, load_document, read_document
 from .matrix import MATRIX_FILENAME, MatrixError, read_matrix_ids
 from .migrate import Migration, MigrationError, apply_migrations, discover
+from .storage import StorageUsage, storage_usage, table_sizes
 
 DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
 
@@ -100,6 +101,14 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="?",
         metavar="MATRIZ",
         help=f"archivo .xlsx de la matriz (por defecto, fixtures/{MATRIX_FILENAME})",
+    )
+    sub.add_parser(
+        "uso",
+        help="muestra el espacio usado por la base de datos",
+        description=(
+            "Muestra cuánto ocupa la base de datos frente al límite del plan (0,5 GB por "
+            "defecto) y el tamaño de cada tabla. Avisa al pasar el umbral (80 % por defecto)."
+        ),
     )
     return parser
 
@@ -189,7 +198,46 @@ def _cmd_cargar_json(args: argparse.Namespace) -> int:
     _, conn = _connection_from_environment()
     with conn:
         result = load_document(conn, data, doc_id=args.doc_id, replace=args.reemplazar)
-    _print_load(result)
+        _print_load(result)
+        _print_usage(storage_usage(conn))
+    return 0
+
+
+def _mb(value: int) -> str:
+    """Megabytes de 1.000.000 bytes (como cuenta Supabase), con coma decimal."""
+    return f"{value / 1_000_000:.1f}".replace(".", ",") + " MB"
+
+
+def _pct(ratio: float) -> str:
+    return f"{ratio * 100:.1f}".replace(".", ",") + " %"
+
+
+def _print_usage(usage: StorageUsage) -> None:
+    print(
+        f"Espacio usado: {_mb(usage.used_bytes)} de {_mb(usage.limit_bytes)} "
+        f"({_pct(usage.used_ratio)}; aviso al {_pct(usage.warn_ratio).replace(',0 ', ' ')})"
+    )
+    if usage.warning:
+        print(
+            f"Aviso: la base de datos pasó el {_pct(usage.warn_ratio).replace(',0 ', ' ')} del "
+            f"límite ({_mb(usage.used_bytes)} de {_mb(usage.limit_bytes)}). Revisa el espacio "
+            "antes de cargar más documentos."
+        )
+
+
+def _cmd_uso(args: argparse.Namespace) -> int:
+    _, conn = _connection_from_environment()
+    with conn:
+        usage = storage_usage(conn)
+        tables = table_sizes(conn)
+    _print_usage(usage)
+    print("Tablas, de mayor a menor (datos + índices):")
+    width = max((len(t.table_name) for t in tables), default=0)
+    for t in tables:
+        print(
+            f"  {t.table_name:<{width}}  {_mb(t.total_bytes):>10}  "
+            f"(datos {_mb(t.table_bytes)} · índices {_mb(t.index_bytes)})"
+        )
     return 0
 
 
@@ -263,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_sincronizar_ids(args)
         if args.command == "cargar-codigos":
             return _cmd_cargar_codigos(args)
+        if args.command == "uso":
+            return _cmd_uso(args)
         raise CliError(f"Subcomando desconocido: {args.command}")
     except (CliError, ConfigError, MigrationError, LoadError, MatrixError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
