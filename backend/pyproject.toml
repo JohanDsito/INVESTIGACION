@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "api"
+version = "0.1.0"
+description = "Backend: API y herramientas de base de datos (Supabase / PostgreSQL)."
+requires-python = ">=3.12"
+dependencies = [
+    "psycopg[binary]>=3.2,<4",  # LGPL-3.0, solo en el backend (ver docs/licencias.md)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+markers = [
+    "postgres: necesita los programas de PostgreSQL (initdb, pg_ctl); se omite si no están",
+]

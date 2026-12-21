@@ -265,7 +265,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 
 **Tareas**
 0. ~~Correcciones: informe del Paso 1 (22 filas verificadas, revisión asistida); `.github/modernize/` al `.gitignore`; §3 de este archivo.~~ Hecha.
-1. Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` y control de huella.
+1. ~~Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` (esquema `admin`, fuera de `public`) y control de huella.~~ Hecha.
 2. `0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, función inmutable `f_unaccent`.
 3. `0002_documents_pages_chunks.sql` + `cargar-json`.
 4. `0003_ids.sql` + `sincronizar-ids`.
