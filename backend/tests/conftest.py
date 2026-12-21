@@ -26,6 +26,11 @@ MIGRATIONS_DIR = REPO_ROOT / "db" / "migrations"
 
 _EXE = ".exe" if sys.platform == "win32" else ""
 
+# Clasificación de caracteres UTF-8 real, como en Supabase (C.UTF-8). Con LC_CTYPE "C",
+# PostgreSQL trata todo carácter no ASCII como letra: "«la", "¡si" y "educaciÓn" quedarían
+# indexados así. El orden de texto (LC_COLLATE) se deja en C.
+_UTF8_CTYPE = "en-US" if sys.platform == "win32" else "C.UTF-8"
+
 
 def _version_key(path: Path) -> tuple[int, str]:
     name = path.parent.name
@@ -74,7 +79,7 @@ def pg_cluster(tmp_path_factory: pytest.TempPathFactory):
     log = root / "postgres.log"
     subprocess.run(
         [str(bindir / f"initdb{_EXE}"), "-D", str(data), "-U", "postgres",
-         "-A", "trust", "-E", "UTF8", "--locale=C"],
+         "-A", "trust", "-E", "UTF8", "--locale=C", f"--lc-ctype={_UTF8_CTYPE}"],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     port = _free_port()
@@ -130,3 +135,24 @@ def write_migration(directory: Path, filename: str, sql: str) -> Path:
 @pytest.fixture
 def write_sql():
     return write_migration
+
+
+_SEARCH_REPORT = pytest.StashKey[list[str]]()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.stash[_SEARCH_REPORT] = []
+
+
+@pytest.fixture
+def search_report(request: pytest.FixtureRequest) -> list[str]:
+    """Líneas que se muestran al final de pytest, en la sección "Búsqueda en español"."""
+    return request.config.stash[_SEARCH_REPORT]
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config) -> None:
+    lines = config.stash.get(_SEARCH_REPORT, [])
+    if lines:
+        terminalreporter.section("Búsqueda en español: pares de prueba")
+        for line in lines:
+            terminalreporter.write_line(line)

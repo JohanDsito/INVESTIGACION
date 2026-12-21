@@ -1,0 +1,75 @@
+grupo,texto,consulta,esperado,estado,nota
+-ción,la calidad de la educación,educacion,si,normal,consulta sin tilde
+-ción,las evaluaciones de la calidad,evaluacion,si,normal,singular sin tilde frente a plural
+-ción,la evaluación docente,evaluaciones,si,normal,plural frente a singular
+-ción,las instituciones educativas,institucion educativa,si,normal,
+-ción,la institución escolar,instituciones,si,normal,
+-ción,la reproducción social,reproducciones,si,normal,
+-ción,la objetivación participante,objetivaciones,si,normal,
+-ción,las objetivaciones del sociólogo,objetivacion,si,normal,
+-ción,la inspección escolar,inspecciones,si,normal,
+-ción,la deserción escolar,desercion,si,normal,
+-ción,la acción pedagógica,accion pedagogica,si,normal,
+-sión,la expansión de la matrícula,expansion matricula,si,normal,
+-sión,las decisiones del ministerio,decision,si,normal,
+-sión,la comisión de expertos,comisiones,si,normal,
+-ía,la pedagogía activa,pedagogias,si,normal,
+-ía,las pedagogías modernas,pedagogia,si,normal,
+-ía,la economía de la educación,economia,si,normal,
+-ía,la autonomía universitaria,autonomia,si,normal,
+-ía,la burocracia escolar,burocracias,si,normal,sin tilde en el sufijo
+-ía,la democracia y la escuela,democracias,si,normal,sin tilde en el sufijo
+-logía,la sociología de la educación,sociologias,si,normal,
+-logía,la sociologia reflexiva,sociología,si,normal,texto sin tilde (OCR)
+-logía,las metodologías cualitativas,metodologia,si,normal,
+-logía,la ideología dominante,ideologias,si,normal,
+-logía,la tecnología educativa,tecnologia,si,normal,
+-ístico/-ística,la estadística educativa,estadisticas,si,normal,
+-ístico/-ística,los datos estadísticos,estadistico,si,normal,
+-ístico/-ística,las características del sistema,caracteristica,si,normal,
+-ístico/-ística,una perspectiva humanística,humanistico,si,normal,cambio de género
+-ístico/-ística,el análisis lingüístico,linguisticos,si,normal,diéresis
+-ático/-ico,el capital académico,academicos,si,normal,
+-ático/-ico,la producción académica,academica,si,normal,
+-ático/-ico,un análisis sistemático,sistematica,si,normal,
+-ático/-ico,el control burocrático,burocratico,si,normal,
+-ático/-ico,la problemática educativa,problematicas,si,normal,
+-ático/-ico,el campo científico,cientificos,si,normal,
+-ático/-ico,la violencia simbólica,violencias simbolicas,si,normal,
+política,las políticas públicas,politica publica,si,normal,
+política,la política educativa,politicas educativas,si,normal,
+política,los actores políticos,politica,si,normal,
+régimen,el régimen escolar,regimen,si,normal,consulta sin tilde
+régimen,los regímenes políticos,régimen,si,normal,plural -es de singular en consonante (ajuste de plurales)
+régimen,el régimen de evaluación,regimenes,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,los rendimientos escolares,rendimiento escolar,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,el examen de Estado,examenes,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,los exámenes de Estado,examen,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,el origen social de los estudiantes,origenes,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,los jóvenes bachilleres,joven bachiller,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,la mujer docente,mujeres,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,la ciudad capital,ciudades,si,normal,plural -es de singular en consonante (ajuste de plurales)
+plural -es,la luz de la razón,luces,si,normal,plural -es de singular en consonante (ajuste de plurales) (z/ces)
+plural -es,las veces que lo dijo,vez,si,normal,plural -es de singular en consonante (ajuste de plurales) (z/ces)
+plural -es (riesgo),el mes de enero,meses,si,normal,el ajuste no debe estorbar a lo que ya funcionaba
+plural -es (riesgo),los meses del año,mes,si,normal,
+plural -es (riesgo),la red escolar,redes,si,normal,
+plural -es (riesgo),el interés de los padres,intereses,si,normal,
+plural -es (riesgo),el profesor rural,profesores,si,normal,
+plural -es (riesgo),el nivel escolar,niveles,si,normal,
+plural -es (riesgo),la clase obrera,clases,si,normal,termina en vocal + es
+distintas,la canción popular,cancionero,no,normal,derivado distinto
+distintas,las tesis doctorales,tes,no,normal,"-sis" no es plural
+distintas,el bien común,bienestar,no,normal,
+otros,la eficiencia interna del sistema,eficiencias internas,si,normal,
+otros,el capital cultural,capitales culturales,si,normal,
+otros,los habitus de clase,habitus,si,normal,
+otros,la reforma educativa de 1994,reformas 1994,si,normal,números
+otros,EDUCACIÓN PÚBLICA EN COLOMBIA,educación pública,si,normal,mayúsculas
+otros,la enseñanza media,ensenanza,si,normal,ñ escrita como n
+distintas,la calidad de la educación,cantidad,no,normal,
+distintas,el habitus y el campo,capital,no,normal,
+distintas,la escuela pública,escolar,no,normal,palabras de familia distinta
+distintas,la evaluación docente,evolución,no,normal,
+distintas,la política educativa,policía,no,normal,
+distintas,el régimen escolar,regimiento,no,normal,

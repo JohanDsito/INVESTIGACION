@@ -234,7 +234,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
   - Metadatos como columnas: `title`, `authors`, `year_period`, `source_type`, `institution` (organismo / institución / revista), `corpus_category` y `referenced_period` (opcional: período al que se refiere el documento).
   - El resto de columnas de la hoja 01 va en `matrix_extra` (jsonb) hasta el Paso 5.
 - `pages`: clave (`document_id`, `pdf_page`); `text_source`, `text_layer_status`, `printed_page`, `printed_value`, `printed_style`, `printed_confidence` (`high`, `inferred`, `manual`, `none`), `printed_needs_review`, `printed_raw`, `clean_text`.
-- `chunks`: (`document_id`, `chunk_index`) único; `text`, `overlap_prev`, páginas del PDF inicial y final (con referencia a `pages`), páginas impresas inicial y final con su confianza, `page_spans` (jsonb). Índice GIN de texto completo (`spanish_unaccent`, sobre expresión, sin columna `tsvector` guardada) e índice GIN de trigramas. El identificador legible (`DOC-064-00001`) no se guarda: se arma con `doc_id` + índice.
+- `chunks`: (`document_id`, `chunk_index`) único; `text`, `overlap_prev`, páginas del PDF inicial y final (con referencia a `pages`), páginas impresas inicial y final con su confianza, `page_spans` (jsonb). Índice GIN de texto completo sobre `es_tsvector(text)` (expresión, sin columna `tsvector` guardada) e índice GIN de trigramas. El identificador legible (`DOC-064-00001`) no se guarda: se arma con `doc_id` + índice.
 - `theory_codes`: una fila por código de la hoja 02 (código, categoría, definición operacional, evidencia mínima, codificar cuando, no codificar cuando, error/prohibición, estatus permitidos, hoja principal, fundamento teórico). **Los códigos son material del cliente: no se escriben en el repositorio.** Se cargan con `cargar-codigos`, que lee la hoja 02 desde `fixtures/`. Las pruebas usan códigos inventados.
 - `epistemic_risks`: los 16 valores de "Riesgo epistemológico" de la hoja 12. **Material del cliente: no se escriben en el repositorio.** Se cargan con `cargar-codigos` desde `fixtures/`, junto con los códigos teóricos.
 - `hypotheses`: `code` (clave) y `label` opcional. La migración solo crea los códigos HP-G y HP-01 … HP-05 (ya listados en §3), sin textos de la hoja 03.
@@ -257,6 +257,23 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Aviso al 80 %** (400.000.000 bytes): la función SQL `storage_usage()` devuelve bytes usados, límite, porcentaje y si hay aviso. `uso` lo muestra; `cargar-json` avisa después de cada carga. El límite y el umbral se guardan en la base y se pueden cambiar.
 - Palancas si no cabe: trigramas sobre `pages` en vez de `chunks`; no guardar `clean_text`; menos solapamiento. pgvector no cabe sin medidas extra (`halfvec`, menos dimensiones o fuera de Supabase).
 
+**Búsqueda de texto completo en español: estrategia C** (decisión del 20 dic. 2026)
+
+El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los sufijos **con tilde** ("-ación", "-logía", "-ución"). Por eso ninguna configuración única sirve:
+
+| Estrategia | Aciertos (prueba inicial, 17 pares) | Por qué no basta sola |
+|---|---|---|
+| A. Quitar tildes → raíz (`spanish_unaccent`) | 9 de 17 | "objetivación" → `objetivacion` pero "objetivaciones" → `objetiv`: separa singular y plural de "-ción". |
+| B. Raíz con tildes (`pg_catalog.spanish`) | 9 de 17 | Quien escribe "educacion" sin tilde obtiene `educacion`, pero el texto "educación" queda como `educ`. |
+| **C. Doble forma + ajuste de consulta** | **16 de 17** | — (elegida) |
+
+- `es_tsvector(texto)` = forma A `||` forma B, con `regconfig` explícito (no depende de `default_text_search_config` ni del `search_path`). Es la expresión que se indexa. **Cualquier cambio en `es_tsvector`, en `spanish_unaccent` o en sus diccionarios obliga a reconstruir los índices (REINDEX).**
+- `es_tsquery(consulta)`: palabras en AND; cada palabra busca en OR sus formas A y B, la forma B de "-ión" si termina en "-ion", y el **ajuste de plurales** (aprobado el 20 dic. 2026): si termina en consonante (l, n, r, d, j, z), también su plural en "-es" ("-z" → "-ces"); si termina en consonante + "-es", también la forma sin "-es" ("-ces" → "-z"). Solo cambia la consulta, no el índice. Sin comillas ni exclusiones: eso es del Paso 3.
+- **Prueba permanente:** `backend/tests/data/busqueda_pares.csv` (74 pares con vocabulario de la tesis; "-ción", "-sión", "-ía", "-logía", "-ístico/-ística", "-ático/-ico", "política", "régimen", plurales, pares de riesgo del ajuste y palabras distintas). Pytest muestra el recuento de A, B y C. Resultado actual: **A 47, B 39, C 65 de 65**, sin falsas coincidencias en los 9 pares que no deben coincidir. Las filas `fallo_conocido` se informan sin fallar (hoy no hay ninguna). Si una terminación falla de forma sistemática, se propone el ajuste antes de agregarlo.
+- **Plurales en "-es" de singulares terminados en consonante** ("escolar"/"escolares", "régimen"/"regímenes", "examen"/"exámenes", "mujer"/"mujeres", "luz"/"luces"): Snowball toma "-ar", "-er" y "-en" del singular como terminaciones verbales y en el plural solo quita "-es". Fue el fallo sistemático de la primera versión (47 de 58); lo resuelve el ajuste de plurales de `es_tsquery`. Además lo cubren la búsqueda aproximada por trigramas ("escolar" frente a "escolares" tiene similitud ≥ 0,7) y la lista de sinónimos.
+- **Prueba obligatoria del Paso 3:** la doble forma no debe inflar la relevancia. Una palabra indexada con dos raíces no puede contar doble en el orden de los resultados.
+- **Locale:** con `LC_CTYPE` "C", PostgreSQL trata todo carácter no ASCII como letra y la búsqueda en español se rompe ("«la", "educaciÓn"). La migración 0001 se detiene si la base tiene ese problema. El clúster de prueba usa un `LC_CTYPE` UTF-8 (`en-US` en Windows). **En la tarea 9 se verifica el `LC_CTYPE` de Supabase.**
+
 **Seguridad:** RLS activo en todas las tablas, sin políticas: solo el backend, con su credencial, lee y escribe.
 
 **Pruebas:** pytest contra un clúster PostgreSQL 17 desechable (`initdb` en una carpeta temporal, otro puerto, se borra al final). No tocan el servicio PostgreSQL instalado ni Supabase. Si faltan los programas de PostgreSQL, se omiten con aviso.
@@ -266,14 +283,14 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 **Tareas**
 0. ~~Correcciones: informe del Paso 1 (22 filas verificadas, revisión asistida); `.github/modernize/` al `.gitignore`; §3 de este archivo.~~ Hecha.
 1. ~~Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` (esquema `admin`, fuera de `public`) y control de huella.~~ Hecha.
-2. `0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, función inmutable `f_unaccent`.
+2. ~~`0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, funciones `f_unaccent`, `es_tsvector` y `es_tsquery` (con ajuste de plurales), comprobación del locale; tabla de pares.~~ Hecha.
 3. `0002_documents_pages_chunks.sql` + `cargar-json`.
 4. `0003_ids.sql` + `sincronizar-ids`.
 5. `0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12).
 6. `0005_synonyms.sql`.
 7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.
 8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
-9. Aplicar en Supabase (con confirmación) y medir el tamaño base del proyecto.
+9. Aplicar en Supabase (con confirmación), verificar su `LC_CTYPE` y medir el tamaño base del proyecto.
 
 **Criterios de aceptación del Paso 2**
 1. Las migraciones se aplican desde cero en PostgreSQL 17 sin errores; repetirlas no cambia nada; una migración modificada se detecta.
@@ -281,6 +298,6 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 3. La base rechaza datos inválidos: valores fuera de las listas, páginas inexistentes, DOC_ID mal formado, código teórico o riesgo inexistente, el mismo PDF dos veces.
 4. DOC_ID y EVID_ID: sigue DOC-064; sin repetidos con uso simultáneo, sin huecos por fallos, sin reutilizar; `sincronizar-ids` sube el contador al máximo de la matriz y nunca lo baja.
 5. Cada columna de la hoja 09 tiene su campo, salvo "Documento".
-6. Búsqueda básica sin tildes y con variantes de palabra; el índice de trigramas existe y responde.
+6. Búsqueda básica sin tildes y con variantes de palabra (`es_tsvector`/`es_tsquery`, tabla de pares sin fallos inesperados); el índice de trigramas existe y responde.
 7. Tamaño medido con los dos libros y proyección a 15.000 páginas por debajo del 80 % de 0,5 GB; el aviso del 80 % se dispara en una prueba con límite reducido.
 8. RLS activo en todas las tablas; `processor` no depende de psycopg.
