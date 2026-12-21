@@ -200,8 +200,42 @@ def build_document(
     }  # fmt: skip
 
 
-def build_matrix(path, docs=(), evids=(), sheets=("01 Matriz Maestra", "09 Registro Evidencias")):
-    """Matriz mínima con la forma de la real: encabezados en la fila 3, datos desde la 4."""
+CODE_HEADERS = (
+    "Código", "Categoría", "Definición operacional", "Evidencia mínima", "Codificar cuando...",
+    "No codificar cuando...", "Error/prohibición", "Estatus permitidos", "Hoja principal",
+    "Fundamento teórico",
+)  # fmt: skip
+LIST_HEADERS = ("EstadoCodificacion", "FuentePrimaria", "NaturalezaFuente", "EstatutoEvidencia",
+                "DecisionHipotesis", "UmbralCumplido", "NivelCerteza", "TipoRelacion",
+                "RiesgoEpistemologico")  # fmt: skip
+
+
+def synthetic_code(code: str) -> tuple:
+    """Fila inventada de la hoja 02 (los códigos reales son material del cliente)."""
+    return (code, f"Categoría {code}", f"Definición de {code}", f"Evidencia mínima de {code}",
+            f"Codificar {code} cuando…", f"No codificar {code} cuando…", "Ninguno",
+            "ED, ES", "09", f"Fundamento de {code}")  # fmt: skip
+
+
+
+@pytest.fixture
+def code_row():
+    return synthetic_code
+
+
+def build_matrix(
+    path,
+    docs=(),
+    evids=(),
+    sheets=("01 Matriz Maestra", "09 Registro Evidencias"),
+    codes=None,
+    risks=None,
+):
+    """Matriz mínima con la forma de la real: encabezados en la fila 3, datos desde la 4.
+
+    Con ``codes`` (filas de 10 valores) se añade la hoja 02; con ``risks``, la hoja 12 (fila 1
+    de identificadores, valores desde la fila 2, como en la matriz real).
+    """
     from openpyxl import Workbook
 
     wb = Workbook()
@@ -217,6 +251,22 @@ def build_matrix(path, docs=(), evids=(), sheets=("01 Matriz Maestra", "09 Regis
         for i, value in enumerate(evids, start=4):
             wb["09 Registro Evidencias"].cell(row=i, column=1, value=value)
             wb["09 Registro Evidencias"].cell(row=i, column=3, value=f'=IF($B{i}="","",1)')
+    if codes is not None:
+        ws = wb.create_sheet("02 Libro Codigos")
+        ws["A1"] = "LIBRO DE CÓDIGOS"
+        for col, header in enumerate(CODE_HEADERS, start=1):
+            ws.cell(row=3, column=col, value=header)
+        for row, values in enumerate(codes, start=4):
+            for col, value in enumerate(values or (), start=1):  # None = fila vacía
+                ws.cell(row=row, column=col, value=value)
+    if risks is not None:
+        ws = wb.create_sheet("12 Listas Validacion")
+        for col, header in enumerate(LIST_HEADERS, start=1):
+            ws.cell(row=1, column=col, value=header)
+        risk_col = LIST_HEADERS.index("RiesgoEpistemologico") + 1
+        for row, value in enumerate(risks, start=2):
+            ws.cell(row=row, column=risk_col, value=value)
+            ws.cell(row=row, column=1, value="otra lista")  # columnas vecinas con datos
     wb.save(path)
     return path
 

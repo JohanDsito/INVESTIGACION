@@ -1,6 +1,6 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos: ``migrar``, ``cargar-json`` y ``sincronizar-ids``. Los mensajes están en español. La cadena de conexión
+Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids`` y ``cargar-codigos``. Los mensajes están en español. La cadena de conexión
 (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
@@ -16,6 +16,7 @@ from pathlib import Path
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
+from .codes import load_codes, read_codes
 from .config import ConfigError, database_url, default_env_file, find_repo_root
 from .ids import sync_counters
 from .load_json import LoadError, LoadResult, load_document, read_document
@@ -78,6 +79,22 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     sincronizar.add_argument(
+        "matriz",
+        type=Path,
+        nargs="?",
+        metavar="MATRIZ",
+        help=f"archivo .xlsx de la matriz (por defecto, fixtures/{MATRIX_FILENAME})",
+    )
+    codigos = sub.add_parser(
+        "cargar-codigos",
+        help="carga los códigos teóricos (hoja 02) y los riesgos (hoja 12) de la matriz",
+        description=(
+            "Lee la matriz en modo solo lectura y carga en la base los códigos teóricos de la "
+            "hoja 02 y la lista de riesgos epistemológicos de la hoja 12. Volver a cargar "
+            "actualiza los textos; lo que ya no está en la matriz no se borra, se informa."
+        ),
+    )
+    codigos.add_argument(
         "matriz",
         type=Path,
         nargs="?",
@@ -176,13 +193,45 @@ def _cmd_cargar_json(args: argparse.Namespace) -> int:
     return 0
 
 
+def _matrix_path(arg: Path | None) -> Path:
+    if arg is not None:
+        return arg
+    root = find_repo_root(Path.cwd()) or find_repo_root(Path(__file__).parent)
+    if root is None:
+        raise CliError("Indica la ruta de la matriz (.xlsx).")
+    return root / "fixtures" / MATRIX_FILENAME
+
+
+def _cmd_cargar_codigos(args: argparse.Namespace) -> int:
+    path = _matrix_path(args.matriz)
+    data = read_codes(path)  # antes de conectar: un archivo malo no toca la base
+    print(f"Matriz: {path} (solo lectura)")
+    _, conn = _connection_from_environment()
+    with conn:
+        report = load_codes(conn, data)
+    print(
+        f"  Códigos teóricos: {len(data.codes)} ({report.codes_added} nuevos, "
+        f"{report.codes_updated} actualizados, {report.codes_unchanged} sin cambios)"
+    )
+    print(
+        f"  Riesgos epistemológicos: {len(data.risks)} ({report.risks_added} nuevos, "
+        f"{report.risks_unchanged} sin cambios)"
+    )
+    if report.codes_not_in_matrix:
+        print(
+            "  En la base pero ya no en la matriz (se conservan): códigos "
+            + ", ".join(report.codes_not_in_matrix)
+        )
+    if report.risks_not_in_matrix:
+        print(
+            "  En la base pero ya no en la matriz (se conservan): riesgos "
+            + ", ".join(report.risks_not_in_matrix)
+        )
+    return 0
+
+
 def _cmd_sincronizar_ids(args: argparse.Namespace) -> int:
-    path = args.matriz
-    if path is None:
-        root = find_repo_root(Path.cwd()) or find_repo_root(Path(__file__).parent)
-        if root is None:
-            raise CliError("Indica la ruta de la matriz (.xlsx).")
-        path = root / "fixtures" / MATRIX_FILENAME
+    path = _matrix_path(args.matriz)
     ids = read_matrix_ids(path)  # antes de conectar: un archivo malo no toca la base
     print(f"Matriz: {path} (solo lectura)")
     print(f"  Hoja 01: {ids.doc_count} DOC_ID, el más alto DOC-{ids.doc_max:03d}")
@@ -212,6 +261,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_cargar_json(args)
         if args.command == "sincronizar-ids":
             return _cmd_sincronizar_ids(args)
+        if args.command == "cargar-codigos":
+            return _cmd_cargar_codigos(args)
         raise CliError(f"Subcomando desconocido: {args.command}")
     except (CliError, ConfigError, MigrationError, LoadError, MatrixError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

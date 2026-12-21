@@ -251,6 +251,14 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - Los contadores arrancan en DOC = 63 y EVID = 0. Un ID insertado a mano mayor que el contador sube el contador.
 - **`sincronizar-ids`** lee la matriz en modo solo lectura (DOC_ID de la hoja 01, EVID_ID de la hoja 09) y sube cada contador al número más alto encontrado. Nunca lo baja.
 
+**Evidencias descartadas** (decisión del 20 dic. 2026, opción A)
+- Las evidencias **no se borran**: se descartan con `discard_evidence(EVID_ID, motivo)` (motivo obligatorio) y se restauran con `restore_evidence(EVID_ID, nota opcional)`. Un `UPDATE` o `DELETE` directo se rechaza.
+- Estado actual en `evidences.discarded_at` y `discard_reason`. Cada descarte y cada restauración queda en `evidence_events` (acción, motivo o nota, fecha), que no se edita ni se borra: es el registro de decisiones para la bitácora reflexiva.
+- "Quién lo hizo" no se guarda todavía: no hay usuarios ni inicio de sesión. Se agrega cuando exista ese dato.
+- El EVID_ID de una descartada sigue ocupado. Un EVID_ID escrito a mano que coincida con uno descartado se rechaza con un mensaje en español (fecha y motivo del descarte); uno en uso, también. El EVID_ID no se cambia.
+- Por defecto (búsquedas, paneles, exportaciones nuevas) se usa la vista `evidences_active`, sin descartadas; la tabla `evidences` con filtro por `discarded_at` muestra todo.
+- `evidences.exported_at` guarda la última exportación. La vista `evidences_export_warnings` lista las descartadas que ya se habían exportado, con el aviso "EVID-005 fue descartada: actualiza esa fila en tu matriz". **Pendiente para el Paso 5:** decidir si el aviso se repite en cada exportación o se da por leído.
+
 **Espacio y aviso del 80 %**
 - Dimensionado para **15.000 páginas** (estimación no verificada: unos 63 documentos de unas 200 páginas más el de 800).
 - Se **mide** el costo real por página (tablas + índices) cargando los dos libros en una base de prueba, y se proyecta a 15.000 páginas contra el límite de 0,5 GB (500.000.000 bytes).
@@ -286,7 +294,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 2. ~~`0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, funciones `f_unaccent`, `es_tsvector` y `es_tsquery` (con ajuste de plurales), comprobación del locale; tabla de pares.~~ Hecha.
 3. ~~`0002_documents_pages_chunks.sql` + `cargar-json`.~~ Hecha. Hasta la tarea 4, `cargar-json` exige el DOC_ID (en el JSON o con `--doc-id`); `--reemplazar` sustituye páginas y fragmentos y conserva id, DOC_ID y metadatos.
 4. ~~`0003_ids.sql` + `sincronizar-ids`.~~ Hecha. `cargar-json` sin DOC_ID asigna el siguiente libre y avisa de usar `--doc-id` si el documento ya está en la matriz. Un DOC_ID escrito a mano se acepta aunque sea menor que el contador (los DOC-001 … DOC-063 de la matriz); `next_id()` nunca repite un número.
-5. `0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12).
+5. ~~`0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12, buscada por su encabezado `RiesgoEpistemologico`).~~ Hecha. Una prueba con la matriz real comprueba que las listas fijas de la migración son exactamente las de la hoja 12.
 6. `0005_synonyms.sql`.
 7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.
 8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
