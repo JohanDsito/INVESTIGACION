@@ -196,11 +196,14 @@ que se paga una sola vez.
 | **Proyección a 15.000 páginas** (con el libro más caro) | **192,2 MB = 38,4 % de 0,5 GB** |
 | Páginas que caben hasta el aviso del 80 % | unas 32.600 |
 
+**En Supabase** (medido el 20 dic. 2026): el proyecto vacío ocupa 11,1 MB (esquemas `auth`, `storage`, `realtime`…) y
+12,1 MB con las 6 migraciones, los 31 códigos y los 16 riesgos. Con esa base en lugar de los 9,3 MB locales, 15.000
+páginas ocuparían unos **195 MB (39 %)**.
+
 De cada página, la mayor parte se va en `chunks`: su texto (con el solapamiento) y sus dos índices GIN, de tamaño
 parecido al texto. `pages` guarda el texto limpio una vez más.
 
 ### Lo que la proyección no incluye (no verificado)
-- **Lo que Supabase ocupa por su cuenta** (esquemas `auth`, `storage`, `realtime`…). Se mide en la tarea 9 y se suma.
 - **Vocabulario:** las copias repiten las mismas palabras. Un corpus real tiene más palabras distintas y los índices
   crecerán algo más. Aun con un 50 % más por página (17,7 kB), 15.000 páginas ocuparían unos 280 MB (56 %).
 - **Densidad del texto:** los dos libros tienen entre 2,2 y 2,8 kB de texto limpio por página. Un documento con letra
