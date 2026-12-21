@@ -49,9 +49,13 @@ EVID_ID | DOC_ID | Documento (FÓRMULA, no escribir) | Fecha de registro | Estat
 - Estatuto de evidencia: ED, ES, EC, IR, HP, EN, NA
 - Estado de codificación: No iniciado, En curso, Codificado, Revisado
 - Fuente primaria consultada: No, Parcial, Sí
-- Estatus de verificación: Pendiente, Verificada, Contrastada, Refutada
+- Estatus de verificación: Pendiente, Verificada, Contrastada, Refutada, Requiere fuente primaria
 - Fuerza de sustentación: E1 — Directa, E2 — Convergente, E3 — Inferencia relacional, E4 — Hipótesis abierta
 - Hipótesis: HP-G, HP-01 … HP-05
+- Riesgo epistemológico: lista de 16 valores en la hoja 12 (I2:I17). Es material del cliente: no se copia al repositorio; se carga desde la matriz.
+- Código teórico relacionado: validado contra los 31 códigos de la hoja 02 (A4:A34). También material del cliente: se carga desde la matriz.
+
+En la hoja 09 las listas desplegables están bien alineadas (verificado el 20 dic. 2026), a diferencia de la hoja 01.
 
 Leer el Excel siempre en modo lectura (`openpyxl.load_workbook(..., read_only=True)` o pandas). Los ID (DOC-001, EVID-001…) siguen el formato existente.
 
@@ -209,3 +213,74 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
 
 **Licencias**
 - No usar PyMuPDF ni Ghostscript (ambos AGPL-3.0, verificado el 18 dic. 2026). Detalle y fuentes en `docs/licencias.md`.
+
+## 13. Paso 2 — Modelo de datos (plan aprobado el 20 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Dónde vive cada cosa**
+- Migraciones SQL en `db/migrations/`, numeradas (`0001_…sql`), solo hacia adelante. Una migración aplicada no se modifica nunca.
+- Las herramientas de base de datos son parte del **backend**: paquete Python `api` en `backend/` (estructura `src`), con el comando `python -m api.db <subcomando>` (`migrar`, `cargar-json`, `sincronizar-ids`, `cargar-codigos`, `uso`). Pruebas en `backend/tests/`.
+- **Controlador: psycopg 3** (LGPL-3.0, se usa sin modificar; se documenta en `docs/licencias.md`). Va **solo en el backend**. El procesador **nunca** se conecta directo a la base de datos: sube por la API (Paso 3). Una prueba comprueba que `processor` no importa ni declara psycopg.
+- Lectura de la matriz: `openpyxl` (MIT) en modo `read_only=True`, solo desde `fixtures/` o la ruta que se indique. Nunca se escribe en el Excel.
+- Cadena de conexión en `.env` (`DATABASE_URL`), nunca en el repositorio ni en la salida de los comandos.
+
+**Qué va a la base y qué a archivos**
+- **Supabase:** metadatos del documento, `pages` (texto limpio, página impresa con su confianza), `chunks` (texto, páginas, `page_spans`), evidencias, códigos teóricos, hipótesis, sinónimos y contadores de ID.
+- **Cloudflare R2** (Paso 3): `docs/<sha256>/original.pdf` y `docs/<sha256>/procesado.json.gz` (JSON completo, con `lines` y cajas de palabras del OCR). Los archivos se nombran por `sha256`, no por DOC_ID.
+
+**Tablas** (nombres en inglés; valores de listas en español, idénticos a la matriz)
+- `documents`: `doc_id` único (`DOC-` + 3 o más dígitos), `sha256` único (el mismo PDF no entra dos veces), `source_file`, `page_count`, versiones de esquema y procesador, `processing_config`, `manual_rules` y `printed_page_summary` (jsonb), `r2_pdf_key`, `r2_json_key`, fechas.
+  - Metadatos como columnas: `title`, `authors`, `year_period`, `source_type`, `institution` (organismo / institución / revista), `corpus_category` y `referenced_period` (opcional: período al que se refiere el documento).
+  - El resto de columnas de la hoja 01 va en `matrix_extra` (jsonb) hasta el Paso 5.
+- `pages`: clave (`document_id`, `pdf_page`); `text_source`, `text_layer_status`, `printed_page`, `printed_value`, `printed_style`, `printed_confidence` (`high`, `inferred`, `manual`, `none`), `printed_needs_review`, `printed_raw`, `clean_text`.
+- `chunks`: (`document_id`, `chunk_index`) único; `text`, `overlap_prev`, páginas del PDF inicial y final (con referencia a `pages`), páginas impresas inicial y final con su confianza, `page_spans` (jsonb). Índice GIN de texto completo (`spanish_unaccent`, sobre expresión, sin columna `tsvector` guardada) e índice GIN de trigramas. El identificador legible (`DOC-064-00001`) no se guarda: se arma con `doc_id` + índice.
+- `theory_codes`: una fila por código de la hoja 02 (código, categoría, definición operacional, evidencia mínima, codificar cuando, no codificar cuando, error/prohibición, estatus permitidos, hoja principal, fundamento teórico). **Los códigos son material del cliente: no se escriben en el repositorio.** Se cargan con `cargar-codigos`, que lee la hoja 02 desde `fixtures/`. Las pruebas usan códigos inventados.
+- `epistemic_risks`: los 16 valores de "Riesgo epistemológico" de la hoja 12. **Material del cliente: no se escriben en el repositorio.** Se cargan con `cargar-codigos` desde `fixtures/`, junto con los códigos teóricos.
+- `hypotheses`: `code` (clave) y `label` opcional. La migración solo crea los códigos HP-G y HP-01 … HP-05 (ya listados en §3), sin textos de la hoja 03.
+- `evidences`: una fila = una fila de la hoja 09, salvo "Documento" (fórmula, no se guarda).
+  - `evid_id` único (`EVID-` + 3 o más dígitos); `document_id` obligatorio (borrar un documento con evidencias queda bloqueado); `contrast_doc_id` solo con control de formato.
+  - `theory_code` apunta a `theory_codes` y **puede quedar vacío**; `epistemic_risk` apunta a `epistemic_risks`; `hypothesis` apunta a `hypotheses`.
+  - Estatuto, fuente primaria, verificación (5 valores, incluido "Requiere fuente primaria") y fuerza (con guion largo U+2014) con CHECK de los valores exactos de la hoja 12.
+  - Trazabilidad (R2): `chunk_id` opcional (queda vacío si se reprocesa el documento, sin borrar la evidencia) y copia de las páginas del PDF e impresas, con su confianza, en el momento de guardar. `exported_at` para el Paso 5.
+- `synonym_groups` y `synonym_terms`: término único por grupo sin distinguir tildes ni mayúsculas; `period` y `note` opcionales.
+- `id_counters` + función `next_id(kind)`.
+
+**DOC_ID y EVID_ID**
+- **Los asigna el sistema.** `next_id('DOC')` devuelve el siguiente número dentro de la misma transacción: sin huecos si falla, sin repetidos con dos usuarios a la vez, sin reutilizar nunca un número (aunque se borre el registro). A partir de 1000 no se rellena con ceros (`DOC-1000`).
+- Los contadores arrancan en DOC = 63 y EVID = 0. Un ID insertado a mano mayor que el contador sube el contador.
+- **`sincronizar-ids`** lee la matriz en modo solo lectura (DOC_ID de la hoja 01, EVID_ID de la hoja 09) y sube cada contador al número más alto encontrado. Nunca lo baja.
+
+**Espacio y aviso del 80 %**
+- Dimensionado para **15.000 páginas** (estimación no verificada: unos 63 documentos de unas 200 páginas más el de 800).
+- Se **mide** el costo real por página (tablas + índices) cargando los dos libros en una base de prueba, y se proyecta a 15.000 páginas contra el límite de 0,5 GB (500.000.000 bytes).
+- **Aviso al 80 %** (400.000.000 bytes): la función SQL `storage_usage()` devuelve bytes usados, límite, porcentaje y si hay aviso. `uso` lo muestra; `cargar-json` avisa después de cada carga. El límite y el umbral se guardan en la base y se pueden cambiar.
+- Palancas si no cabe: trigramas sobre `pages` en vez de `chunks`; no guardar `clean_text`; menos solapamiento. pgvector no cabe sin medidas extra (`halfvec`, menos dimensiones o fuera de Supabase).
+
+**Seguridad:** RLS activo en todas las tablas, sin políticas: solo el backend, con su credencial, lee y escribe.
+
+**Pruebas:** pytest contra un clúster PostgreSQL 17 desechable (`initdb` en una carpeta temporal, otro puerto, se borra al final). No tocan el servicio PostgreSQL instalado ni Supabase. Si faltan los programas de PostgreSQL, se omiten con aviso.
+
+**Supabase:** el proyecto ya existe. La última tarea aplica las migraciones allí, carga los códigos y sincroniza los ID, con `DATABASE_URL` en `.env`, **previa confirmación del desarrollador**. Los libros de prueba no se cargan en Supabase.
+
+**Tareas**
+0. ~~Correcciones: informe del Paso 1 (22 filas verificadas, revisión asistida); `.github/modernize/` al `.gitignore`; §3 de este archivo.~~ Hecha.
+1. Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` y control de huella.
+2. `0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, función inmutable `f_unaccent`.
+3. `0002_documents_pages_chunks.sql` + `cargar-json`.
+4. `0003_ids.sql` + `sincronizar-ids`.
+5. `0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12).
+6. `0005_synonyms.sql`.
+7. `0006_storage_security.sql`: `storage_usage()`, límite y umbral, RLS; comando `uso`.
+8. Medición real del tamaño y `docs/modelo_datos.md` (tablas, correspondencia con la matriz, reglas de ID, tamaño y proyección).
+9. Aplicar en Supabase (con confirmación) y medir el tamaño base del proyecto.
+
+**Criterios de aceptación del Paso 2**
+1. Las migraciones se aplican desde cero en PostgreSQL 17 sin errores; repetirlas no cambia nada; una migración modificada se detecta.
+2. Los dos libros se cargan completos (176/373 páginas, 769/1.198 fragmentos); conteos y página impresa coinciden con el JSON (PDF 40 de *Respuestas* → 44, alta).
+3. La base rechaza datos inválidos: valores fuera de las listas, páginas inexistentes, DOC_ID mal formado, código teórico o riesgo inexistente, el mismo PDF dos veces.
+4. DOC_ID y EVID_ID: sigue DOC-064; sin repetidos con uso simultáneo, sin huecos por fallos, sin reutilizar; `sincronizar-ids` sube el contador al máximo de la matriz y nunca lo baja.
+5. Cada columna de la hoja 09 tiene su campo, salvo "Documento".
+6. Búsqueda básica sin tildes y con variantes de palabra; el índice de trigramas existe y responde.
+7. Tamaño medido con los dos libros y proyección a 15.000 páginas por debajo del 80 % de 0,5 GB; el aviso del 80 % se dispara en una prueba con límite reducido.
+8. RLS activo en todas las tablas; `processor` no depende de psycopg.

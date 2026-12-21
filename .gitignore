@@ -25,3 +25,6 @@ procesador/salida/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Carpetas de herramientas externas
+.github/modernize/

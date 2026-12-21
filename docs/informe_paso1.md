@@ -14,7 +14,7 @@ El procesador local está terminado. Recibe un PDF y entrega un JSON con:
 El proceso se puede interrumpir y reanudar, y procesar dos veces el mismo archivo da el mismo resultado.
 
 - **Pruebas automáticas:** 163, todas pasan (unas 100 s). Se reparten en 6 archivos de pruebas unitarias, con datos sintéticos, y 8 de integración con los PDF reales.
-- **Página impresa:** de las 24 páginas de referencia verificadas por el desarrollador, **ninguna sale con un número equivocado**.
+- **Página impresa:** de las 22 páginas de referencia verificadas (revisión asistida: Claude propuso los valores y el desarrollador los comprobó), **ninguna sale con un número equivocado**.
 - **Código en GitHub:** rama `main`, un commit por tarea.
 
 ## 2. Qué se construyó
@@ -83,7 +83,7 @@ En todas las trampas de OCR ("19", "199", "13 9", "150", "22 7", "286", "354", "
 
 - **Extracción:** número de páginas, encabezados en la línea superior y páginas sin capa de texto, en los dos libros.
 - **OCR:** en 3 páginas de *Respuestas* convertidas en imagen, el texto del OCR coincide entre 99,4 % y 99,9 % con el texto original. Todas las palabras tienen su caja dentro de la imagen.
-- **Página impresa:** 24 filas de referencia verificadas por el desarrollador, 5 por imagen y el resto por vecinas, más las pruebas sintéticas de casos límite: romanos, láminas, notas al pie y desfases que cambian.
+- **Página impresa:** 22 filas de referencia verificadas en una revisión asistida (Claude propuso los valores y el desarrollador los comprobó), 6 por imagen y 16 por vecinas, más las pruebas sintéticas de casos límite: romanos, láminas, notas al pie y desfases que cambian.
 - **Limpieza:** ninguna página limpia empieza con el encabezado del libro y no queda ninguna marca de corte de PDFium. "intención" se une a través del salto de página.
 - **Fragmentos:**
   - ningún carácter del texto limpio se pierde;

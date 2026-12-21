@@ -19,6 +19,23 @@ Cada fila indica dónde se verificó y cuándo. Volver a verificar al actualizar
 **Pendiente:** al llegar al instalador, revisar el detalle de las licencias de terceros que trae el wheel de pypdfium2
 (carpeta de licencias dentro del paquete instalado) e incluirlas en el instalador.
 
+## Adoptadas (Paso 2 — backend y herramientas de base de datos)
+
+Estas librerías van **solo en el backend**. El procesador, que se instala en el PC del investigador, no las incluye.
+
+| Componente | Versión revisada | Licencia | Fuente de la verificación | Fecha |
+|---|---|---|---|---|
+| psycopg (psycopg 3) | 3.3.10 | LGPL-3.0-only | Metadatos del paquete instalado (`License-Expression`) | 2026-12-20 |
+| psycopg-binary | 3.3.10 | LGPL-3.0-only; trae libpq (PostgreSQL License) y OpenSSL 3 (Apache-2.0) como DLL | Metadatos del paquete instalado y DLL en `psycopg_binary.libs` | 2026-12-20 |
+| openpyxl | 3.1.5 | MIT | Metadatos del paquete instalado | 2026-12-20 |
+| et_xmlfile (dependencia de openpyxl) | 2.0.0 | MIT | Metadatos del paquete instalado | 2026-12-20 |
+| typing-extensions (dependencia de psycopg) | 4.16.0 | PSF-2.0 | Metadatos del paquete instalado | 2026-12-20 |
+| tzdata (dependencia de psycopg en Windows) | 2026.6 | Apache-2.0 | Metadatos del paquete instalado | 2026-12-20 |
+
+**Sobre la LGPL de psycopg** (elegido por el desarrollador el 20 dic. 2026): se usa como librería, sin modificarla, y se
+instala desde PyPI en el servidor. La LGPL no obliga a publicar el código del sistema que la usa así; si algún día se
+modificara psycopg o se distribuyera dentro de un ejecutable, habría que revisar de nuevo las obligaciones.
+
 ## Descartadas
 
 | Componente | Licencia | Fuente | Motivo |
