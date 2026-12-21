@@ -1,0 +1,39 @@
+grupo,consulta,texto,esperado,nota
+frase,"""capital cultural""",El capital cultural heredado,si,
+frase,"""capital cultural""",Capital y cultural,no,"""y"" ocupa una posición: no están seguidas"
+frase,"""capital cultural""",El cultural capital,no,orden inverso
+frase,"""capital cultural""","el capital, cultural",si,la puntuación no separa (como en PostgreSQL)
+frase,"""capital cultural""",los capitales culturales,si,plurales
+frase,"""sociologia reflexiva""",La sociología reflexiva,si,consulta sin tildes
+frase,"""sociologia objetivaciones""","la sociología, objetivación participante",si,consulta sin tildes y plural en -ción
+frase,"""economia pedagogica""","la economía, pedagogía",si,"caso mixto: la 1.ª palabra coincide solo sin tildes (A) y la 2.ª solo con tildes (B); con <-> fallaría"
+frase,"""campo de la educación""",el campo de la educación,si,
+frase,"""campo de la educación""",el campo en la educación,si,las palabras vacías cuentan como hueco pero no se comprueban
+frase,"""campo de la educación""",el campo educación,no,hueco distinto
+frase,"""campo de la educación""",el campo de la nueva educación,no,palabra intercalada
+frase,"""educación pública""",educación pública y privada,si,
+frase,"""educación pública""",pública educación,no,orden inverso
+frase,"""régimen escolar""",los regímenes escolares,si,plural con cambio de tilde
+frase,"""evaluación de la calidad""",la evaluación de la calidad educativa,si,
+frase,"""evaluación de la calidad""",las evaluaciones de la calidad,si,plural en -ción
+frase,"""nivel socio-económico""",un nivel socio-económico alto,si,palabra con guion
+frase,"""ley 115 de 1994""",la Ley 115 de 1994,si,números
+frase,"""ley 115 de 1994""",la Ley 115 de 1995,no,otro número
+frase,"""escuela""",la escuela rural,si,frase de una palabra
+frase,"""de la"" escuela",la escuela,si,frase de palabras vacías: se ignora con aviso
+frase,"""capital cultural"" escuela",la escuela y el capital cultural,si,frase y palabra
+frase,"""capital cultural"" escuela",el capital cultural,no,falta la palabra
+frase,"""campo escolar"" ""capital cultural""",el campo escolar y el capital cultural,si,dos frases
+frase,"""campo escolar"" ""capital cultural""",el campo cultural y el capital escolar,no,dos frases desordenadas
+exclusion,educación -religión,educación y religión,no,
+exclusion,educación -religión,educación laica,si,
+exclusion,educación -religión,educación de las religiones,no,la exclusión incluye las variantes de la palabra
+exclusion,educación -religiones,educación y religión,no,
+exclusion,escuela -"escuela normal",la escuela normal superior,no,frase excluida
+exclusion,escuela -"escuela normal",la escuela rural y lo normal,si,palabras de la frase excluida sin estar seguidas
+exclusion,escuela -la,la escuela,si,exclusión de palabra vacía: se ignora con aviso
+exclusion,"""capital cultural"" -escuela",capital cultural de la escuela,no,
+exclusion,"campo ""capital cultural"" -económico",el campo y el capital cultural,si,
+exclusion,"campo ""capital cultural"" -económico",el campo económico y el capital cultural,no,
+palabras,capital cultural,cultural es el capital,si,palabras sueltas: sin orden
+palabras,capital cultural,capital económico,no,

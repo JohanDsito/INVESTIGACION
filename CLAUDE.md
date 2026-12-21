@@ -347,7 +347,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 **Tareas**
 0. Plan en este archivo (§14).
 1. ~~Prueba de relevancia + orden sin inflar (`0007_search.sql`).~~ Hecha. Verificado que `ts_rank` y `ts_rank_cd` inflan ("sociologia" puntúa el doble que "sociología" con `ts_rank_cd`). `es_rank(texto, raíces, palabra_de_cada_raíz)` cuenta cada palabra una vez por posición (A y B calculadas por separado), estilo BM25 sin idf (k1 1,2; b 0,75; `avg_len` 70, media medida en los libros). Las raíces se calculan una vez por consulta con `es_query_words`: analizarlas en cada fila multiplicaba el tiempo por seis. Costo medido: ~0,24 ms por fragmento candidato (76 ms para los 319 de "campo"), frente a 0,19 ms de `ts_rank_cd`; a 15.000 páginas una palabra muy común podría tardar ~2 s: se mide en la tarea 7.
-2. Intérprete de consultas (palabras, frases, exclusiones) + pares de prueba de frases.
+2. ~~Intérprete de consultas (palabras, frases, exclusiones) + pares de prueba de frases.~~ Hecha. `api.search.query.parse_query` (comillas rectas, curvas y latinas; comillas sin cerrar → frase con aviso; `-"frase"` también excluye) y `api.search.compile` (`compile_query`, `match_condition`, avisos en español). Migración `0008_phrases.sql`: `es_phrase_words` y `es_phrase_count`, que unen A y B por posición; el operador `<->` falla si una palabra coincide solo por A y la otra solo por B ("economia pedagogica" / "la economía, pedagogía"). Prueba permanente `busqueda_frases.csv` (38 casos, deben pasar todos).
 3. Búsqueda por palabras completa: orden, filtro por documento, página exacta, confianza, resaltado, solapamiento.
 4. Trigramas + fusión (RRF), probados con los errores de OCR de *El oficio*.
 5. Expansión con sinónimos.
