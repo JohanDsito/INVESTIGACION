@@ -346,7 +346,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 
 **Tareas**
 0. Plan en este archivo (§14).
-1. Prueba de relevancia + orden sin inflar (`0007_search.sql`).
+1. ~~Prueba de relevancia + orden sin inflar (`0007_search.sql`).~~ Hecha. Verificado que `ts_rank` y `ts_rank_cd` inflan ("sociologia" puntúa el doble que "sociología" con `ts_rank_cd`). `es_rank(texto, raíces, palabra_de_cada_raíz)` cuenta cada palabra una vez por posición (A y B calculadas por separado), estilo BM25 sin idf (k1 1,2; b 0,75; `avg_len` 70, media medida en los libros). Las raíces se calculan una vez por consulta con `es_query_words`: analizarlas en cada fila multiplicaba el tiempo por seis. Costo medido: ~0,24 ms por fragmento candidato (76 ms para los 319 de "campo"), frente a 0,19 ms de `ts_rank_cd`; a 15.000 páginas una palabra muy común podría tardar ~2 s: se mide en la tarea 7.
 2. Intérprete de consultas (palabras, frases, exclusiones) + pares de prueba de frases.
 3. Búsqueda por palabras completa: orden, filtro por documento, página exacta, confianza, resaltado, solapamiento.
 4. Trigramas + fusión (RRF), probados con los errores de OCR de *El oficio*.
