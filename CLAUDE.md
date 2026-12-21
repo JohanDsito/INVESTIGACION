@@ -284,7 +284,7 @@ El algoritmo de raíces de PostgreSQL (Snowball, español) solo reconoce los suf
 0. ~~Correcciones: informe del Paso 1 (22 filas verificadas, revisión asistida); `.github/modernize/` al `.gitignore`; §3 de este archivo.~~ Hecha.
 1. ~~Paquete `api`, clúster de prueba y comando `migrar` con `schema_migrations` (esquema `admin`, fuera de `public`) y control de huella.~~ Hecha.
 2. ~~`0001_extensions.sql`: esquema `extensions`, `unaccent`, `pg_trgm`, configuración `spanish_unaccent`, funciones `f_unaccent`, `es_tsvector` y `es_tsquery` (con ajuste de plurales), comprobación del locale; tabla de pares.~~ Hecha.
-3. `0002_documents_pages_chunks.sql` + `cargar-json`.
+3. ~~`0002_documents_pages_chunks.sql` + `cargar-json`.~~ Hecha. Hasta la tarea 4, `cargar-json` exige el DOC_ID (en el JSON o con `--doc-id`); `--reemplazar` sustituye páginas y fragmentos y conserva id, DOC_ID y metadatos.
 4. `0003_ids.sql` + `sincronizar-ids`.
 5. `0004_codes_evidences.sql` (`theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`) + `cargar-codigos` (hoja 02 y lista de riesgos de la hoja 12).
 6. `0005_synonyms.sql`.

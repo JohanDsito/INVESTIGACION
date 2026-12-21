@@ -137,6 +137,128 @@ def write_sql():
     return write_migration
 
 
+def build_document(
+    sha256: str = "a" * 64, doc_id: str | None = "DOC-900", n_pages: int = 3
+) -> dict:
+    """JSON sintético con la forma exacta del procesador (esquema 1.0), sin material del cliente.
+
+    Página n: impresa n + 10 (alta). Un fragmento por página y otro que cruza de la 1 a la 2.
+    """
+    pages = []
+    for n in range(1, n_pages + 1):
+        clean = f"Texto limpio de la página {n} sobre la sociología reflexiva y la evaluación."
+        pages.append({
+            "pdf_page": n, "width": 420.0, "height": 595.0,
+            "text_layer": {"status": "text", "visible_chars": 120, "word_ratio": 0.95},
+            "text_source": "pdf_text_layer",
+            "lines": [{"text": str(n + 10), "top": 0.05, "bottom": 0.07, "left": 0.1, "right": 0.2},
+                      {"text": clean, "top": 0.1, "bottom": 0.12, "left": 0.1, "right": 0.9}],
+            "ocr": None,
+            "printed": {"page": str(n + 10), "value": n + 10, "style": "arabic", "confidence": "high",
+                        "needs_review": False, "raw": str(n + 10), "source_line": 0},
+            "clean": {"text": clean, "removed": [{"line": 0, "reason": "page_number_line"}],
+                      "ends_with_hyphen": False},
+        })  # fmt: skip
+    chunks = []
+    for n in range(1, n_pages + 1):
+        text = pages[n - 1]["clean"]["text"]
+        chunks.append({
+            "chunk_id": f"{doc_id or sha256[:12]}-{n:05d}", "index": n, "text": text, "overlap_prev": 0,
+            "pdf_page_start": n, "pdf_page_end": n,
+            "printed_page_start": str(n + 10), "printed_page_end": str(n + 10),
+            "printed_confidence_start": "high", "printed_confidence_end": "high",
+            "page_spans": [{"pdf_page": n, "char_start": 0, "char_end": len(text),
+                            "line_start": 1, "line_end": 1}],
+        })  # fmt: skip
+    if n_pages >= 2:
+        first, second = pages[0]["clean"]["text"], pages[1]["clean"]["text"]
+        chunks.append({
+            "chunk_id": f"{doc_id or sha256[:12]}-{n_pages + 1:05d}", "index": n_pages + 1,
+            "text": first[-20:] + " " + second[:20], "overlap_prev": 0,
+            "pdf_page_start": 1, "pdf_page_end": 2,
+            "printed_page_start": "11", "printed_page_end": "12",
+            "printed_confidence_start": "high", "printed_confidence_end": "high",
+            "page_spans": [
+                {"pdf_page": 1, "char_start": len(first) - 20, "char_end": len(first),
+                 "line_start": 1, "line_end": 1},
+                {"pdf_page": 2, "char_start": 0, "char_end": 20, "line_start": 1, "line_end": 1},
+            ],
+        })  # fmt: skip
+    return {
+        "schema_version": "1.0",
+        "processor_version": "0.1.0",
+        "document": {
+            "doc_id": doc_id, "source_file": "sintetico.pdf", "sha256": sha256, "page_count": n_pages,
+            "printed_page_summary": {"high": n_pages, "inferred": 0, "manual": 0, "none": 0,
+                                     "needs_review": 0},
+        },
+        "config": {"ocr_lang": "spa+eng+fra", "ocr_dpi": 300, "min_chars": 10, "min_word_ratio": 0.6,
+                   "chunk_target_chars": 1000, "chunk_overlap_chars": 200},
+        "manual_rules": [],
+        "pages": pages,
+        "chunks": chunks,
+    }  # fmt: skip
+
+
+@pytest.fixture
+def make_document():
+    return build_document
+
+
+@pytest.fixture
+def migrated_db(empty_db):
+    """URL de una base vacía con todas las migraciones del repositorio aplicadas."""
+    import psycopg
+
+    from api.db.migrate import apply_migrations
+
+    with psycopg.connect(empty_db) as conn:
+        apply_migrations(conn, MIGRATIONS_DIR)
+    return empty_db
+
+
+# --- JSON reales de los dos libros, generados con el procesador -----------------------------
+
+FIXTURES_DIR = REPO_ROOT / "fixtures"
+BOOKS = {
+    "respuestas": ("1. C. Bourdieu_respuestas_por_una_antropologia.pdf", "DOC-901"),
+    "oficio": ("El_oficio_de_sociologo_Bourdieu_Passeron.pdf", "DOC-902"),
+}
+
+
+@pytest.fixture(scope="session")
+def book_json(request: pytest.FixtureRequest):
+    """Devuelve una función ``nombre -> ruta del JSON`` de un libro de fixtures/.
+
+    El JSON se genera con ``python -m processor procesar`` en la caché de pytest (no se
+    versiona: contiene texto con derechos de autor) y se reutiliza entre ejecuciones; el
+    procesador reanuda desde su carpeta de trabajo, así que repetir es rápido.
+    """
+    out_dir = request.config.cache.mkdir("processor_json")
+    made: dict[str, Path] = {}
+
+    def get(name: str) -> Path:
+        if name in made:
+            return made[name]
+        filename, doc_id = BOOKS[name]
+        pdf = FIXTURES_DIR / filename
+        if not pdf.is_file():
+            pytest.skip(f"Falta fixtures/{filename} (material del cliente, no versionado).")
+        target = out_dir / f"{pdf.stem}.json"
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        result = subprocess.run(
+            [sys.executable, "-m", "processor", "procesar", str(pdf),
+             "--salida", str(out_dir), "--doc-id", doc_id],
+            capture_output=True, text=True, encoding="utf-8", env=env, timeout=900,
+        )
+        if result.returncode != 0:
+            pytest.skip(f"No se pudo procesar {filename}: {result.stderr.strip()[-300:]}")
+        made[name] = target
+        return target
+
+    return get
+
+
 _SEARCH_REPORT = pytest.StashKey[list[str]]()
 
 

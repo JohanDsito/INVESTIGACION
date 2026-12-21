@@ -1,6 +1,6 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos de la tarea 1: ``migrar``. Los mensajes están en español. La cadena de conexión
+Subcomandos: ``migrar`` y ``cargar-json``. Los mensajes están en español. La cadena de conexión
 (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
@@ -17,6 +17,7 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
 from .config import ConfigError, database_url, default_env_file, find_repo_root
+from .load_json import LoadError, LoadResult, load_document, read_document
 from .migrate import Migration, MigrationError, apply_migrations, discover
 
 DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
@@ -45,6 +46,23 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="CARPETA",
         help="carpeta de migraciones (por defecto, db/migrations del repositorio)",
+    )
+    cargar = sub.add_parser(
+        "cargar-json",
+        help="carga el JSON de un documento procesado",
+        description=(
+            "Carga en la base de datos el JSON que genera el procesador (páginas y fragmentos). "
+            "Las líneas originales y las cajas de palabras del OCR no se guardan en la base."
+        ),
+    )
+    cargar.add_argument("archivo", type=Path, metavar="ARCHIVO", help="JSON generado por el procesador")
+    cargar.add_argument(
+        "--doc-id", metavar="DOC-NNN", help="DOC_ID del documento (manda sobre el del JSON)"
+    )
+    cargar.add_argument(
+        "--reemplazar",
+        action="store_true",
+        help="si el PDF ya está cargado, sustituye sus páginas y fragmentos (conserva el DOC_ID)",
     )
     return parser
 
@@ -106,6 +124,33 @@ def _cmd_migrar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _connection_from_environment() -> tuple[dict[str, str], psycopg.Connection]:
+    params = _connection_params(database_url(os.environ, default_env_file(Path.cwd())))
+    print(f"Base de datos: {_describe(params)}")
+    return params, _connect(params)
+
+
+def _print_load(result: LoadResult) -> None:
+    s = result.printed_summary
+    action = "Reemplazado" if result.replaced else "Cargado"
+    print(f"{action}: {result.doc_id} · {result.source_file}")
+    print(f"  Páginas: {result.pages} · Fragmentos: {result.chunks}")
+    print(
+        f"  Página impresa: {s.get('high', 0)} alta, {s.get('inferred', 0)} inferida, "
+        f"{s.get('manual', 0)} manual, {s.get('none', 0)} sin número; "
+        f"{s.get('needs_review', 0)} por verificar"
+    )
+
+
+def _cmd_cargar_json(args: argparse.Namespace) -> int:
+    data = read_document(args.archivo)  # antes de conectar: un archivo malo no toca la base
+    _, conn = _connection_from_environment()
+    with conn:
+        result = load_document(conn, data, doc_id=args.doc_id, replace=args.reemplazar)
+    _print_load(result)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -114,8 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "migrar":
             return _cmd_migrar(args)
+        if args.command == "cargar-json":
+            return _cmd_cargar_json(args)
         raise CliError(f"Subcomando desconocido: {args.command}")
-    except (CliError, ConfigError, MigrationError) as exc:
+    except (CliError, ConfigError, MigrationError, LoadError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

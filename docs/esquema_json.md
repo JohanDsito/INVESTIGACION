@@ -87,13 +87,21 @@ Formato del archivo de ajuste (`--ajuste ajuste.json`):
 | `printed_confidence_start`, `printed_confidence_end` | texto | Confianza de cada una (`high`, `inferred`, `manual`, `none`). |
 | `page_spans[]` | lista | Qué parte de cada página cubre: `pdf_page`, `char_start` y `char_end` (posiciones en `pages[].clean.text` de esa página), `line_start` y `line_end` (índices en `pages[].lines`). Permite dar la **página exacta** de una coincidencia dentro del fragmento. |
 
-## Mapeo sugerido al modelo de datos (a decidir en el Paso 2)
+## Correspondencia con el modelo de datos (Paso 2, migración `0002`)
 
-| JSON | Tabla | Notas |
+Se carga con `python -m api.db cargar-json ARCHIVO [--doc-id DOC-NNN] [--reemplazar]` (backend).
+
+| JSON | Tabla.columna | Notas |
 |---|---|---|
-| `document` + `config` + `manual_rules` | `documents` | Clave natural: `sha256`. `doc_id` enlaza con la matriz (01 Matriz Maestra). |
-| `pages[]` | `pages` | (`document_id`, `pdf_page`) único. `printed.*` en columnas propias (`printed_page`, `printed_page_confidence`, …). `lines` y `ocr.words` podrían ir en `jsonb` o quedarse fuera de la base si no se necesitan para buscar. |
-| `chunks[]` | `chunks` | Texto completo en español (`to_tsvector('spanish', text)`) y `pg_trgm` sobre `text`. `page_spans` en `jsonb`. |
+| `document.doc_id` (o `--doc-id`) | `documents.doc_id` | Obligatorio, `DOC-` + 3 o más dígitos, único. |
+| `document.source_file`, `sha256`, `page_count`, `printed_page_summary` | `documents.*` | `sha256` único: el mismo PDF no entra dos veces (salvo `--reemplazar`). |
+| `schema_version`, `processor_version`, `config`, `manual_rules` | `documents.schema_version`, `processor_version`, `processing_config`, `manual_rules` | `config` y `manual_rules` en jsonb. |
+| `pages[].pdf_page`, `text_source`, `text_layer.status` | `pages.pdf_page`, `text_source`, `text_layer_status` | Clave (`document_id`, `pdf_page`). |
+| `pages[].printed.page`, `value`, `style`, `confidence`, `needs_review`, `raw` | `pages.printed_page`, `printed_value`, `printed_style`, `printed_confidence`, `printed_needs_review`, `printed_raw` | La base comprueba que número, valor y estilo vayan juntos y que coincidan con la confianza. |
+| `pages[].clean.text` | `pages.clean_text` | |
+| `chunks[].index`, `text`, `overlap_prev`, páginas, confianzas, `page_spans` | `chunks.*` (`index` → `chunk_index`) | Las páginas inicial y final deben existir en `pages`. Índices: `es_tsvector(text)` y trigramas sobre `f_unaccent(lower(text))`. |
+| `chunks[].chunk_id` | — | No se guarda: se arma con `doc_id` + `chunk_index`. |
+| `pages[].lines`, `pages[].ocr`, `width`, `height`, `text_layer.visible_chars`, `word_ratio`, `printed.source_line`, `clean.removed`, `clean.ends_with_hyphen` | — | No van a la base: quedan en el JSON completo, que irá a R2 (Paso 3). |
 
 ## Carpeta de trabajo (no forma parte del JSON)
 

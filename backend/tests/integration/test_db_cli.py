@@ -91,3 +91,56 @@ def test_migrar_with_bad_folder_fails_cleanly(tmp_path):
     assert result.returncode == 1
     assert "no_existe" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+# --- cargar-json ---------------------------------------------------------------------------
+
+
+def _write_json(tmp_path, data, name="doc.json"):
+    import json
+
+    path = tmp_path / name
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.postgres
+def test_cargar_json_loads_and_summarizes(migrated_db, make_document, tmp_path):
+    path = _write_json(tmp_path, make_document(doc_id=None))
+
+    result = _run(["cargar-json", str(path), "--doc-id", "DOC-064"], tmp_path, migrated_db)
+
+    assert result.returncode == 0, result.stderr
+    assert "DOC-064" in result.stdout
+    assert "Páginas: 3" in result.stdout
+    assert "Fragmentos: 4" in result.stdout
+    assert "3 alta" in result.stdout
+
+
+@pytest.mark.postgres
+def test_cargar_json_twice_explains_how_to_replace(migrated_db, make_document, tmp_path):
+    path = _write_json(tmp_path, make_document())
+    assert _run(["cargar-json", str(path)], tmp_path, migrated_db).returncode == 0
+
+    again = _run(["cargar-json", str(path)], tmp_path, migrated_db)
+    assert again.returncode == 1
+    assert "DOC-900" in again.stderr and "--reemplazar" in again.stderr
+
+    replaced = _run(["cargar-json", str(path), "--reemplazar"], tmp_path, migrated_db)
+    assert replaced.returncode == 0, replaced.stderr
+    assert "Reemplazado" in replaced.stdout
+
+
+@pytest.mark.postgres
+def test_cargar_json_without_doc_id_fails_in_spanish(migrated_db, make_document, tmp_path):
+    path = _write_json(tmp_path, make_document(doc_id=None))
+    result = _run(["cargar-json", str(path)], tmp_path, migrated_db)
+    assert result.returncode == 1
+    assert "--doc-id" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_cargar_json_with_missing_file_fails_before_connecting(tmp_path):
+    result = _run(["cargar-json", str(tmp_path / "no_existe.json")], tmp_path, "postgresql://x@127.0.0.1:1/x")
+    assert result.returncode == 1
+    assert "No existe" in result.stderr

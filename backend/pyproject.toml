@@ -22,4 +22,5 @@ testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 markers = [
     "postgres: necesita los programas de PostgreSQL (initdb, pg_ctl); se omite si no están",
+    "fixtures_required: usa los PDF de fixtures/ y el procesador (se omite si no están)",
 ]

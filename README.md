@@ -42,6 +42,8 @@ Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng
 
 - La conexión sale de `DATABASE_URL` (variable de entorno o archivo `.env` de la raíz, que no se versiona).
   No se pasa por la línea de comandos y el comando nunca la imprime.
+- `cargar-json ARCHIVO [--doc-id DOC-NNN] [--reemplazar]` carga el JSON del procesador (páginas y fragmentos).
+  El mismo PDF no entra dos veces; `--reemplazar` sustituye sus páginas y fragmentos y conserva el DOC_ID.
 - `migrar` aplica en orden las migraciones pendientes de `db/migrations/` y se detiene si una ya aplicada
   fue modificada, renombrada o borrada. Control en `admin.schema_migrations`.
 - Las pruebas crean un clúster PostgreSQL desechable con `initdb` (busca los programas en `PG_BIN`, en el PATH
