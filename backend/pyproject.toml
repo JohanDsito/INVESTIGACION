@@ -5,15 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "api"
 version = "0.1.0"
-description = "Backend: API y herramientas de base de datos (Supabase / PostgreSQL)."
+description = "Backend: API (FastAPI) y herramientas de base de datos (Supabase / PostgreSQL)."
 requires-python = ">=3.12"
 dependencies = [
     "psycopg[binary]>=3.2,<4",  # LGPL-3.0, solo en el backend (ver docs/licencias.md)
     "openpyxl>=3.1,<4",  # MIT; lectura de la matriz, siempre en modo solo lectura
+    "psycopg-pool>=3.3,<4",  # LGPL-3.0, como psycopg (ver docs/licencias.md)
+    "fastapi>=0.168,<1",  # MIT
+    "uvicorn>=0.58,<1",  # BSD-3-Clause
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "httpx>=0.29,<1",  # BSD-3-Clause; cliente de pruebas de FastAPI (trae certifi, MPL-2.0)
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -10,7 +10,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+
 URL_VARIABLE = "DATABASE_URL"
+DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
 
 
 class ConfigError(Exception):
@@ -75,3 +79,24 @@ def database_url(environ: Mapping[str, str], env_file: Path | None) -> str:
             f"(línea {URL_VARIABLE}=postgresql://...) o como variable de entorno."
         )
     return url
+
+
+def connection_params(url: str) -> dict[str, str]:
+    """Parámetros de conexión de ``url``, con un tiempo de espera por defecto.
+
+    Si la URL no es válida, el mensaje no la repite: podría llevar la contraseña.
+    """
+    try:
+        params = conninfo_to_dict(url)
+    except psycopg.Error:
+        raise ConfigError(f"{URL_VARIABLE} no es una cadena de conexión válida.") from None
+    params.setdefault("connect_timeout", str(DEFAULT_CONNECT_TIMEOUT))
+    return {k: str(v) for k, v in params.items()}
+
+
+def describe(params: Mapping[str, str]) -> str:
+    """Servidor, puerto y base de datos, sin usuario ni contraseña."""
+    host = params.get("host", "localhost")
+    port = params.get("port", "5432")
+    dbname = params.get("dbname", params.get("user", ""))
+    return f"{host}:{port}/{dbname}"

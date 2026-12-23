@@ -1,0 +1,55 @@
+"""Configuración de la API, leída de variables de entorno (en Render) o del archivo ``.env``.
+
+- ``DATABASE_URL`` (obligatoria): cadena de conexión. Nunca se imprime ni se registra.
+- ``API_POOL_MAX`` (1–10, por defecto 4): conexiones del pool. El pooler de Supabase da 15 por
+  rol en el plan gratis; se deja sitio para los comandos (CLAUDE.md §15, tarea 0).
+- ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
+  defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from api.db.config import ConfigError, connection_params, database_url, default_env_file
+
+POOL_MAX_DEFAULT = 4
+POOL_MAX_LIMIT = 10
+
+
+@dataclass(frozen=True)
+class Settings:
+    database: dict[str, str] = field(repr=False)  # parámetros de conexión (con la contraseña)
+    pool_max: int = POOL_MAX_DEFAULT
+    pool_timeout: float = 10.0  # segundos esperando una conexión libre antes de responder 503
+    statement_timeout_ms: int = 30_000  # ninguna consulta de la API pasa de 30 s
+    docs: bool = False
+
+
+def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
+    raw = environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ConfigError(f"{name} debe ser un número entero (se recibió «{raw}»).") from None
+    if not low <= value <= high:
+        raise ConfigError(f"{name} debe estar entre {low} y {high} (se recibió {value}).")
+    return value
+
+
+def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | None = None) -> Settings:
+    """Lee la configuración. ``ConfigError`` (en español) si falta algo o no es válido."""
+    environ = os.environ if environ is None else environ
+    if env_file is None:
+        env_file = default_env_file(Path.cwd())
+    params = connection_params(database_url(environ, env_file))
+    return Settings(
+        database=params,
+        pool_max=_int(environ, "API_POOL_MAX", POOL_MAX_DEFAULT, 1, POOL_MAX_LIMIT),
+        docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
+    )

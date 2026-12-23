@@ -471,7 +471,17 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - psycopg-pool (LGPL-3.0), con la misma nota que psycopg;
      - certifi (MPL-2.0), que solo entra por httpx, es decir, solo en las pruebas.
      - Detalle en `docs/licencias.md`.
-1. Esqueleto de la API: configuración, pool, `/health`, errores en español.
+1. ~~Esqueleto de la API: configuración, pool, `/health`, errores en español.~~ Hecha.
+   - Paquete `api.web`: `create_app(settings)` y `api.web.main:app` para uvicorn; `python -m api.web [--puerto N]` la arranca solo en 127.0.0.1.
+   - Dependencias instaladas: FastAPI 0.168.4, uvicorn 0.58.0 y psycopg-pool 3.3.4, más httpx 0.29.0 solo para las pruebas. argon2-cffi se instala en la tarea 2 y boto3 en la 5, cuando haya código que las use.
+   - Configuración del entorno o del `.env` (`.env.example` en la raíz, sin valores): `DATABASE_URL`, `API_POOL_MAX` (1–10, 4 por defecto) y `API_DOCS`. La lectura de la cadena de conexión (`connection_params`, `describe`) pasó a `api.db.config` y la comparten la API y los comandos.
+   - Pool: se abre sin esperar a la base, así que la API arranca aunque la base no responda. `statement_timeout` de 30 s por conexión; se comprueba cada conexión antes de usarla y cada petición va en su propia transacción.
+   - `GET /health` hace `SELECT 1`: 200 o 503.
+   - Errores siempre como `{"error": "…"}` en español: 404, 405, 422 (dice qué campo falla sin repetir lo enviado), 503 si la base no responde y 500 genérico.
+   - El registro de un 500 guarda la ruta, el tipo de error y la traza, **sin el mensaje** (podría llevar texto de un documento).
+   - `/docs`, `/redoc` y `/openapi.json` apagados salvo con `API_DOCS=1`. `Cache-Control: no-store` en todas las respuestas. Sin dirección de base, el arranque termina con un mensaje en español y sin traza.
+   - Probado contra Supabase desde este PC: `/health` 200.
+   - Aviso pendiente: Starlette 1.11 anuncia que su cliente de pruebas dejará httpx por `httpx2`. Solo afecta a las pruebas; si llega a romperlas, se revisa la licencia de `httpx2` antes de cambiar.
 2. Inicio de sesión y registro de acciones: migración `0011` (esquema `admin`), comandos de usuarios y tokens, rutas `/auth`.
 3. Rutas de búsqueda, verificador y documentos.
 4. Publicar en Render (región Virginia, la de Supabase `us-east-1`) y medir allí búsqueda y verificador, con confirmación. Si es lento, se proponen soluciones antes de seguir.

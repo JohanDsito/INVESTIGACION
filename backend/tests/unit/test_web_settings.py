@@ -1,0 +1,53 @@
+"""Configuración de la API (sin base de datos)."""
+
+import pytest
+
+from api.db.config import ConfigError
+from api.web.settings import POOL_MAX_DEFAULT, load_settings
+
+URL = "postgresql://usuario:clave-secreta@db.example.org:5432/postgres"
+
+
+def test_reads_database_url_and_defaults(tmp_path):
+    s = load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "no.env")
+    assert s.database["host"] == "db.example.org"
+    assert s.database["connect_timeout"] == "15"
+    assert s.pool_max == POOL_MAX_DEFAULT
+    assert s.docs is False
+
+
+def test_password_is_not_in_the_repr(tmp_path):
+    s = load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "no.env")
+    assert "clave-secreta" not in repr(s)
+
+
+def test_missing_url_fails_in_spanish(tmp_path):
+    with pytest.raises(ConfigError, match="Falta DATABASE_URL"):
+        load_settings({}, env_file=tmp_path / "no.env")
+
+
+def test_env_file_is_used_when_the_variable_is_missing(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(f"DATABASE_URL={URL}\n", encoding="utf-8")
+    assert load_settings({}, env_file=env).database["dbname"] == "postgres"
+
+
+def test_invalid_url_does_not_repeat_it(tmp_path):
+    with pytest.raises(ConfigError) as info:
+        load_settings({"DATABASE_URL": "postgresql://u:clave-secreta@h:notaport/x?bad=="}, env_file=tmp_path / "n")
+    assert "clave-secreta" not in str(info.value)
+
+
+@pytest.mark.parametrize("value, ok", [("1", True), ("10", True), ("0", False), ("11", False), ("cuatro", False)])
+def test_pool_size_is_checked(tmp_path, value, ok):
+    environ = {"DATABASE_URL": URL, "API_POOL_MAX": value}
+    if ok:
+        assert load_settings(environ, env_file=tmp_path / "n").pool_max == int(value)
+    else:
+        with pytest.raises(ConfigError, match="API_POOL_MAX"):
+            load_settings(environ, env_file=tmp_path / "n")
+
+
+def test_docs_only_when_asked(tmp_path):
+    assert load_settings({"DATABASE_URL": URL, "API_DOCS": "1"}, env_file=tmp_path / "n").docs is True
+    assert load_settings({"DATABASE_URL": URL, "API_DOCS": "no"}, env_file=tmp_path / "n").docs is False

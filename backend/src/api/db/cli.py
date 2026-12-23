@@ -16,10 +16,9 @@ import sys
 from pathlib import Path
 
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 
 from .codes import load_codes, read_codes
-from .config import ConfigError, database_url, default_env_file, find_repo_root
+from .config import ConfigError, connection_params, database_url, default_env_file, describe, find_repo_root
 from .ids import sync_counters
 from .load_json import LoadError, LoadResult, load_document, read_document
 from .matrix import MATRIX_FILENAME, MatrixError, read_matrix_ids
@@ -27,7 +26,6 @@ from .migrate import Migration, MigrationError, apply_migrations, discover
 from .search_output import search_lines, verification_lines
 from .storage import StorageUsage, storage_usage, table_sizes
 
-DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
 MAX_LIMIT = 200  # resultados como máximo en ``buscar``
 
 
@@ -164,23 +162,6 @@ def _migrations_dir(arg: Path | None, cwd: Path) -> Path:
     return root / "db" / "migrations"
 
 
-def _connection_params(url: str) -> dict[str, str]:
-    try:
-        params = conninfo_to_dict(url)
-    except psycopg.Error:
-        # El mensaje de psycopg podría repetir la cadena, con la contraseña: no se muestra.
-        raise CliError("DATABASE_URL no es una cadena de conexión válida.") from None
-    params.setdefault("connect_timeout", str(DEFAULT_CONNECT_TIMEOUT))
-    return {k: str(v) for k, v in params.items()}
-
-
-def _describe(params: dict[str, str]) -> str:
-    host = params.get("host", "localhost")
-    port = params.get("port", "5432")
-    dbname = params.get("dbname", params.get("user", ""))
-    return f"{host}:{port}/{dbname}"
-
-
 def _connect(params: dict[str, str]) -> psycopg.Connection:
     try:
         return psycopg.connect(**params)
@@ -196,8 +177,8 @@ def _cmd_migrar(args: argparse.Namespace) -> int:
     cwd = Path.cwd()
     directory = _migrations_dir(args.migraciones, cwd)
     discover(directory)  # valida los archivos antes de conectar
-    params = _connection_params(database_url(os.environ, default_env_file(cwd)))
-    print(f"Base de datos: {_describe(params)}")
+    params = connection_params(database_url(os.environ, default_env_file(cwd)))
+    print(f"Base de datos: {describe(params)}")
     print(f"Migraciones: {directory}")
 
     def report(migration: Migration) -> None:
@@ -213,8 +194,8 @@ def _cmd_migrar(args: argparse.Namespace) -> int:
 
 
 def _connection_from_environment() -> tuple[dict[str, str], psycopg.Connection]:
-    params = _connection_params(database_url(os.environ, default_env_file(Path.cwd())))
-    print(f"Base de datos: {_describe(params)}")
+    params = connection_params(database_url(os.environ, default_env_file(Path.cwd())))
+    print(f"Base de datos: {describe(params)}")
     return params, _connect(params)
 
 

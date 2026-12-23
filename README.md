@@ -62,6 +62,21 @@ Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_dato
   o en `C:\Program Files\PostgreSQL`). No tocan el servicio instalado ni Supabase.
 - El procesador no se conecta nunca a la base de datos: psycopg va solo en el backend.
 
+## API (Paso API, en curso)
+
+Plan y decisiones: CLAUDE.md §15. Variables de entorno: [.env.example](.env.example).
+
+```powershell
+.venv\Scripts\python -m api.web            # arranca la API en http://127.0.0.1:8000 (solo este PC)
+.venv\Scripts\python -m api.web --puerto 8765
+```
+
+- `GET /health` es la única ruta sin sesión: consulta la base y responde `{"estado": "ok", ...}`, o 503 si la base no
+  responde. No devuelve datos.
+- Los errores salen en español con la forma `{"error": "mensaje"}`. Todas las respuestas llevan `Cache-Control: no-store`.
+- La documentación interactiva (`/docs`) está apagada; se enciende para pruebas locales con `API_DOCS=1`.
+- Usa el mismo `DATABASE_URL` que los comandos (variable de entorno o `.env`).
+
 ## Búsqueda y verificador de citas: prueba local
 
 Cómo buscar y leer los resultados: [docs/busqueda.md](docs/busqueda.md). Decisiones técnicas: CLAUDE.md §14.
