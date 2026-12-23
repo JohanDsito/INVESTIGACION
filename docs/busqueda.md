@@ -15,6 +15,25 @@ recoge las decisiones que afectan a cómo se leen los resultados.
   `-"escuela normal"` excluye la frase. El guion dentro de una palabra (`socio-económico`) no
   excluye.
 
+## Sinónimos históricos
+
+La lista de sinónimos la defines tú: grupos de nombres que tuvo una misma idea en distintas
+épocas (por ejemplo, "calidad de la educación", "eficiencia interna", "rendimiento escolar").
+Cuando escribes uno de esos términos, el buscador también busca los demás de su grupo y te
+dice qué añadió:
+
+> «calidad»: también se buscó «calidad de la educación», «eficiencia interna», «rendimiento escolar».
+
+- Están **activos por defecto** y se pueden desactivar en cada búsqueda.
+- Un sinónimo de varias palabras se busca como **frase** (las palabras seguidas).
+- No importan las tildes ni las mayúsculas. Si escribes un término largo ("calidad de la
+  educación"), se reconoce ese y no uno más corto que contenga ("calidad").
+- Entre comillas, la frase se expande solo si es exactamente un término de la lista.
+- **El menos no se expande:** `-calidad` quita solo los fragmentos que dicen "calidad", no los
+  que dicen "eficiencia interna".
+- Un sinónimo cuenta igual que lo que escribiste. A igual relevancia va primero el resultado
+  con tu palabra tal como la escribiste.
+
 ## Palabras de la misma familia
 
 La búsqueda compara la **raíz** de las palabras, como hace cualquier buscador en español. Por

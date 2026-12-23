@@ -1,7 +1,8 @@
 """Búsqueda dentro de la biblioteca: por palabras y aproximada (tareas 3 y 4 del Paso 3, CLAUDE.md §14).
 
 1. La consulta se interpreta (:mod:`.query`) y se compila (:mod:`.compile`).
-2. PostgreSQL filtra con el índice y ordena con ``es_rank``. A igual puntuación va primero
+2. PostgreSQL filtra con el índice y ordena con ``es_rank_groups`` (``es_rank`` con los
+   sinónimos como alternativas de una misma cláusula). A igual puntuación va primero
    el fragmento con más palabras escritas tal cual (sin mayúsculas ni tildes): "educativa"
    antes que "educación". Es solo un desempate: las coincidencias por familia no se excluyen
    ni se penalizan.
@@ -51,7 +52,7 @@ class Hit:
     title: str | None
     chunk_index: int
     text: str
-    score: float | None  # relevancia (es_rank); None en las aproximadas
+    score: float | None  # relevancia (es_rank_groups); None en las aproximadas
     exact_words: int  # palabras de la consulta presentes tal como se escribieron
     pages: tuple[PageRef, ...]  # todas las páginas del fragmento
     match_pages: tuple[PageRef, ...]  # páginas en las que cae la coincidencia
@@ -82,6 +83,11 @@ class SearchResult:
     def warnings(self) -> tuple[str, ...]:
         return self.query.warnings
 
+    @property
+    def notes(self) -> tuple[str, ...]:
+        """Sinónimos añadidos ("«calidad»: también se buscó «eficiencia interna»…")."""
+        return self.query.notes
+
 
 @dataclass
 class _Row:
@@ -101,6 +107,8 @@ class _Row:
 def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list[_Row], int]:
     where = [match_condition(query, sql.Identifier("c", "text"))]
     params: dict = {"lex": list(query.rank_lexemes), "wo": list(query.rank_word_of),
+                    "alt": list(query.rank_alt_of), "cl": list(query.rank_clause_of),
+                    "wt": list(query.rank_weight_of),
                     "exact": list(query.exact_words), "window": window}  # fmt: skip
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
@@ -110,7 +118,8 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
         WITH cand AS (
             SELECT c.id, c.chunk_index, c.text, c.overlap_prev,
                    d.doc_id, d.source_file, d.title,
-                   es_rank(c.text, %(lex)s::text[], %(wo)s::integer[]) AS score
+                   es_rank_groups(c.text, %(lex)s::text[], %(wo)s::integer[], %(alt)s::integer[],
+                                  %(cl)s::integer[], %(wt)s::double precision[]) AS score
             FROM chunks c
             JOIN documents d ON d.id = c.document_id
             WHERE {where}
@@ -267,14 +276,16 @@ def search(
     limit: int = DEFAULT_LIMIT,
     approximate: bool = True,
     threshold: float = DEFAULT_THRESHOLD,
+    synonyms: bool = True,
 ) -> SearchResult:
     """Busca ``text`` (sintaxis de :mod:`.query`) y devuelve los mejores ``limit`` fragmentos.
 
     Primero las coincidencias por palabras; si sobran puestos y ``approximate`` está activo,
     las aproximadas con parecido ``>= threshold`` (0–1). Si las coincidencias por palabras
-    llenan los ``limit`` puestos, la búsqueda aproximada no se hace.
+    llenan los ``limit`` puestos, la búsqueda aproximada no se hace. Con ``synonyms`` (por
+    defecto) se buscan también los sinónimos de la lista; ``result.notes`` dice cuáles.
     """
-    query = compile_query(conn, parse_query(text))
+    query = compile_query(conn, parse_query(text), synonyms=synonyms)
     rows, total = _ranked_rows(conn, query, doc_ids, window=_window(limit))
     _highlight(conn, query, rows)
     rows = _drop_overlap_duplicates(rows)[:limit]

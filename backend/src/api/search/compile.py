@@ -4,10 +4,15 @@ El análisis de palabras lo hace PostgreSQL con el mismo analizador del índice
 (``es_tsquery``, ``es_query_words``, ``es_phrase_words``). Resultado:
 
 - ``tsquery``: todas las palabras con contenido (sueltas y de frases) en AND, menos las
-  excluidas; es lo que usa el índice GIN para encontrar candidatos;
+  excluidas; es lo que usa el índice GIN para encontrar candidatos. Un término de la lista de
+  sinónimos entra como (lo escrito OR sinónimo 1 OR …);
 - ``phrases``: cada frase, que además debe aparecer seguida (``es_phrase_count``);
+- ``clauses``: los términos con sinónimos; se cumplen si se cumple alguna alternativa (los
+  sinónimos de varias palabras, como frase);
 - ``excluded_phrases``: frases que no deben aparecer;
-- ``rank_lexemes`` / ``rank_word_of``: raíces para ordenar con ``es_rank`` y resaltar;
+- ``rank_*``: raíces para ordenar con ``es_rank_groups`` y resaltar (palabra, alternativa,
+  cláusula y peso de cada raíz; sin sinónimos, cada palabra es su propia cláusula);
+- ``expansions``: qué sinónimos se añadieron, para mostrarlo ("también se buscó…");
 - ``exact_words``: las palabras con contenido tal como se escribieron (sin mayúsculas ni
   tildes), para desempatar: a igual relevancia va primero el fragmento que las contiene;
 - ``positive_text``: palabras y frases buscadas, tal como se escribieron, para la búsqueda
@@ -25,6 +30,7 @@ import psycopg
 from psycopg import sql
 
 from .query import ParsedQuery
+from .synonyms import Expansion, find_synonyms
 
 
 class QueryError(Exception):
@@ -40,6 +46,20 @@ class Phrase:
 
 
 @dataclass(frozen=True)
+class Alternative:
+    text: str
+    tsquery: str
+    phrase: Phrase | None  # si debe aparecer seguida (frase con dos o más palabras con contenido)
+
+
+@dataclass(frozen=True)
+class Clause:
+    """Un término con sus sinónimos: se cumple si se cumple alguna alternativa (la primera es lo escrito)."""
+
+    alternatives: tuple[Alternative, ...]
+
+
+@dataclass(frozen=True)
 class CompiledQuery:
     parsed: ParsedQuery
     tsquery: str
@@ -51,6 +71,19 @@ class CompiledQuery:
     warnings: tuple[str, ...]
     positive_text: str = ""
     excluded_tsquery: str | None = None
+    clauses: tuple[Clause, ...] = ()
+    expansions: tuple[Expansion, ...] = ()
+    rank_alt_of: tuple[int, ...] = ()
+    rank_clause_of: tuple[int, ...] = ()
+    rank_weight_of: tuple[float, ...] = ()
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        """Qué se añadió a la búsqueda, para mostrarlo junto a los resultados."""
+        return tuple(
+            f"«{e.written}»: también se buscó " + ", ".join(f"«{t}»" for t in e.added) + "."
+            for e in self.expansions
+        )
 
 
 def _phrase(conn: psycopg.Connection, text: str) -> Phrase:
@@ -60,17 +93,102 @@ def _phrase(conn: psycopg.Connection, text: str) -> Phrase:
     return Phrase(text, tuple(lexemes), tuple(word_of), tuple(offsets))
 
 
-def compile_query(conn: psycopg.Connection, parsed: ParsedQuery) -> CompiledQuery:
+def _alternative(conn: psycopg.Connection, text: str, as_phrase: bool) -> Alternative | None:
+    (tsquery,) = conn.execute("SELECT es_tsquery(%s)::text", (text,)).fetchone()
+    if not tsquery:
+        return None  # solo palabras vacías
+    phrase = _phrase(conn, text) if as_phrase else None
+    if phrase is not None and len(phrase.offsets) < 2:
+        phrase = None  # una sola palabra con contenido: no hace falta comprobar que vaya seguida
+    return Alternative(text, tsquery, phrase)
+
+
+def _clauses(conn: psycopg.Connection, expansions) -> tuple[list[Clause], list[Expansion], list[str]]:
+    """Cláusulas de los términos con sinónimos. Devuelve también lo que no se pudo expandir."""
+    clauses, kept, plain = [], [], []
+    for e in expansions:
+        written = _alternative(conn, e.written, e.quoted)
+        if written is None:
+            plain.append(f'"{e.written}"' if e.quoted else e.written)
+            continue
+        alternatives = [written]
+        for term in e.added:
+            alt = _alternative(conn, term, len(term.split()) > 1)
+            if alt is not None:
+                alternatives.append(alt)
+        clauses.append(Clause(tuple(alternatives)))
+        kept.append(e)
+    return clauses, kept, plain
+
+
+def _rank_arrays(conn: psycopg.Connection, plain: str, clauses: list[Clause]):
+    """Raíces y su palabra, alternativa, cláusula y peso para ``es_rank_groups``.
+
+    Las palabras sueltas (y las de frases sin sinónimos) son cada una su propia cláusula con
+    peso 1, como en ``es_rank``. Cada término con sinónimos es una cláusula con tantas
+    alternativas como formas, y pesa tantas palabras con contenido como lo escrito.
+    """
+    texts = [plain] + [a.text for c in clauses for a in c.alternatives]
+    rows = conn.execute(
+        "SELECT q.lexemes, q.word_of FROM unnest(%s::text[]) WITH ORDINALITY AS u(t, i) "
+        "CROSS JOIN LATERAL es_query_words(regexp_split_to_array(u.t, '\\s+')) AS q ORDER BY u.i",
+        (texts,),
+    ).fetchall()
+    lexemes, slots, alts, clause_ids, weights = [], [], [], [], []
+    base_lexemes, base_slots = rows[0]
+    lexemes += base_lexemes
+    slots += base_slots
+    alts += base_slots
+    clause_ids += base_slots
+    weights += [1.0] * len(base_slots)
+    next_id = max(base_slots, default=0) + 1
+    k = 1
+    for clause in clauses:
+        clause_id = next_id
+        next_id += 1
+        weight = float(len(set(rows[k][1])))  # palabras con contenido de lo escrito
+        for _ in clause.alternatives:
+            alt_lexemes, alt_slots = rows[k]
+            k += 1
+            alt_id = next_id
+            next_id += 1
+            slot_ids = {s: next_id + n for n, s in enumerate(sorted(set(alt_slots)))}
+            next_id += len(slot_ids)
+            lexemes += alt_lexemes
+            slots += [slot_ids[s] for s in alt_slots]
+            alts += [alt_id] * len(alt_slots)
+            clause_ids += [clause_id] * len(alt_slots)
+            weights += [weight] * len(alt_slots)
+    return lexemes, slots, alts, clause_ids, weights
+
+
+def compile_query(conn: psycopg.Connection, parsed: ParsedQuery, *, synonyms: bool = True) -> CompiledQuery:
+    """Compila la consulta. Con ``synonyms`` (por defecto) añade los sinónimos de la lista."""
     if parsed.is_empty:
         raise QueryError("Escribe al menos una palabra para buscar (las exclusiones solas no bastan).")
     warnings = list(parsed.warnings)
 
     positive = " ".join([parsed.words, *parsed.phrases]).strip()
-    tsquery, lexemes, word_of = conn.execute(
-        "SELECT es_tsquery(%(t)s)::text, q.lexemes, q.word_of "
-        "FROM es_query_words(regexp_split_to_array(%(t)s, '\\s+')) AS q",
-        {"t": positive},
-    ).fetchone()
+    words, plain_phrases = list(parsed.words.split()), list(parsed.phrases)
+    clauses: list[Clause] = []
+    expansions: list[Expansion] = []
+    if synonyms:
+        split = find_synonyms(conn, parsed.words, parsed.phrases)
+        clauses, expansions, unexpanded = _clauses(conn, split.expansions)
+        words, plain_phrases = list(split.words) + unexpanded, list(split.phrases)
+    plain = " ".join([*words, *plain_phrases]).strip()
+
+    tsquery_sql = sql.SQL(" && ").join(
+        [sql.SQL("es_tsquery({})").format(sql.Literal(plain))]
+        + [
+            sql.SQL("({})").format(
+                sql.SQL(" || ").join(sql.SQL("{}::tsquery").format(sql.Literal(a.tsquery)) for a in c.alternatives)
+            )
+            for c in clauses
+        ]
+    )
+    (tsquery,) = conn.execute(sql.SQL("SELECT ({})::text").format(tsquery_sql)).fetchone()
+    lexemes, word_of, alt_of, clause_of, weight_of = _rank_arrays(conn, plain, clauses)
     if not tsquery:
         raise QueryError(
             "La búsqueda solo tiene palabras vacías (de, la, el…). Añade alguna palabra con contenido."
@@ -83,7 +201,7 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery) -> CompiledQuer
     ).fetchone()
 
     phrases = []
-    for text in parsed.phrases:
+    for text in plain_phrases:
         phrase = _phrase(conn, text)
         if phrase.offsets:
             phrases.append(phrase)
@@ -122,6 +240,11 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery) -> CompiledQuer
         warnings=tuple(warnings),
         positive_text=positive,
         excluded_tsquery=excluded_tsquery,
+        clauses=tuple(clauses),
+        expansions=tuple(expansions),
+        rank_alt_of=tuple(alt_of),
+        rank_clause_of=tuple(clause_of),
+        rank_weight_of=tuple(weight_of),
     )
 
 
@@ -145,6 +268,13 @@ def match_condition(query: CompiledQuery, column: sql.Composable) -> sql.Compose
     ]
     for phrase in query.phrases:
         parts.append(sql.SQL("{} > 0").format(_phrase_count(phrase, column)))
+    for clause in query.clauses:
+        if any(a.phrase for a in clause.alternatives):
+            parts.append(sql.SQL("({})").format(sql.SQL(" OR ").join(
+                sql.SQL("{} > 0").format(_phrase_count(a.phrase, column)) if a.phrase
+                else sql.SQL("es_tsvector({}) @@ {}::tsquery").format(column, sql.Literal(a.tsquery))
+                for a in clause.alternatives
+            )))  # fmt: skip
     parts.extend(_excluded_phrase_conditions(query, column))
     return sql.SQL("({})").format(sql.SQL(" AND ").join(parts))
 
