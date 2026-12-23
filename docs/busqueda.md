@@ -34,6 +34,30 @@ Cuando dos resultados son igual de relevantes, aparece primero el que contiene l
 como la escribiste (sin importar mayúsculas ni tildes). Los demás no se ocultan: pueden ser
 útiles, porque hablan de lo mismo con otra palabra.
 
+## Resultados exactos y aproximados
+
+Cada resultado dice de dónde salió:
+
+- **Coincidencia exacta:** el fragmento tiene las palabras buscadas (o su singular, plural o
+  palabras de la misma familia). Van siempre primero, de más a menos relevante.
+- **Aproximada:** el fragmento no tiene las palabras, pero su texto **se parece** a lo que
+  escribiste. Sirve sobre todo para los documentos escaneados con errores de lectura (OCR): en
+  *El oficio de sociólogo* el escáner leyó "nunliiative" donde el libro dice "Qualitative", y
+  buscar el título bien escrito encuentra ese pasaje. También encuentra palabras que el escáner
+  pegó ("campocientífico" al buscar "campo"). Van **después** de todas las exactas,
+  ordenadas por parecido (de 0 a 100 %), y se resaltan las palabras parecidas a las buscadas.
+
+Conviene saber:
+
+- **Escribe varias palabras.** Una sola palabra muy dañada por el OCR no se encuentra: "Qualitative"
+  sola no encuentra "nunliiative" (se parecen un 33 %), pero "Qualitative Analysis in Social
+  Research" sí encuentra el pasaje.
+- Las aproximadas solo aparecen si sobran puestos después de las exactas. Si una búsqueda tiene
+  muchas coincidencias exactas, no se buscan aproximadas.
+- Las exclusiones (`-palabra`) y el filtro por documento también se aplican a las aproximadas.
+- Un resultado aproximado puede ser solo parecido, no lo que buscabas: revisa siempre el texto
+  antes de citarlo.
+
 ## Página de cada resultado
 
 Cada resultado indica la **página impresa** en la que está la coincidencia, no solo la del
