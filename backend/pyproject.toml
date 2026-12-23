@@ -13,6 +13,7 @@ dependencies = [
     "psycopg-pool>=3.3,<4",  # LGPL-3.0, como psycopg (ver docs/licencias.md)
     "fastapi>=0.168,<1",  # MIT
     "uvicorn>=0.58,<1",  # BSD-3-Clause
+    "argon2-cffi>=25.1,<26",  # MIT; contraseñas con argon2id
 ]
 
 [project.optional-dependencies]

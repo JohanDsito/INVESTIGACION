@@ -28,6 +28,11 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0004_codes_evidences.sql` | `theory_codes`, `epistemic_risks`, `hypotheses`, `evidences`, `evidence_events`; descartar y restaurar; vistas. |
 | `0005_synonyms.sql` | `synonym_groups`, `synonym_terms`. |
 | `0006_storage_security.sql` | Espacio usado con aviso del 80 %; RLS y permisos. |
+| `0007_search.sql` | Orden de la búsqueda sin inflar por la doble raíz (`es_rank`, `es_query_words`). Paso 3. |
+| `0008_phrases.sql` | Frases exactas que unen las dos formas por posición (`es_phrase_words`, `es_phrase_count`). Paso 3. |
+| `0009_synonym_rank.sql` | Orden con sinónimos como alternativas de una cláusula (`es_rank_groups`). Paso 3. |
+| `0010_synonym_weight.sql` | Sinónimos con menos peso que lo escrito (factor por alternativa en `es_rank_groups`). Paso 3. |
+| `0011_auth.sql` | Cuentas, sesiones, bloqueo por intentos fallidos y registro de acciones, en el esquema `admin`. Paso API. |
 
 ## 3. Tablas
 
@@ -86,6 +91,16 @@ nacen vacías: la lista real está pendiente con el cliente.
 
 ### Esquema `admin` (no expuesto por la API de Supabase)
 `schema_migrations`, `storage_settings` (límite y umbral del aviso), `storage_usage()` y `table_sizes()`.
+
+Desde la migración 0011 (Paso API), también la autenticación. Todo con RLS, sin políticas y sin permisos para
+`anon` ni `authenticated`:
+
+- `users`: una cuenta por persona. El nombre se guarda en minúsculas y la contraseña solo como hash argon2id.
+- `sessions`: sesiones web y tokens del procesador. Solo guarda el SHA-256 del token.
+  - Web: vence a las 12 h sin uso (`last_used_at`) y a los 30 días como máximo (`expires_at`).
+  - Procesador: no vence hasta que se revoca (`revoked_at`).
+- `login_locks`: bloqueo de 15 minutos por nombre de usuario (exista o no) tras 5 intentos fallidos en 15 minutos.
+- `audit_log`: quién, qué, cuándo y desde dónde (`api` o `command`). No se modifica, ni se borra, ni se vacía.
 
 ## 4. Correspondencia con la matriz
 

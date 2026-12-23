@@ -1,8 +1,11 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
 Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos``, ``uso``,
-``buscar`` y ``verificar``. Los dos últimos son para probar a mano la búsqueda y el verificador
-de citas en una base local con los libros de prueba (los libros no se cargan en Supabase).
+``buscar`` y ``verificar`` (para probar a mano la búsqueda y el verificador de citas en una base
+local con los libros de prueba: los libros no se cargan en Supabase), y los de cuentas de la API:
+``crear-usuario``, ``cambiar-contrasena``, ``usuarios``, ``crear-token-procesador``, ``tokens``,
+``revocar`` y ``registro``. Las contraseñas se piden sin mostrarlas (o por la entrada estándar con
+``--contrasena-stdin``); nunca se pasan como argumento.
 Los mensajes están en español. La cadena de conexión (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
@@ -11,11 +14,28 @@ Códigos de salida: 0 bien, 1 error, 130 interrumpido.
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import psycopg
+
+from api.auth import (
+    AuthError,
+    PasswordError,
+    change_password,
+    create_processor_token,
+    create_user,
+    list_audit,
+    list_tokens,
+    list_users,
+    revoke_token,
+    revoke_user_tokens,
+)
+from api.auth.passwords import check_rules
+from api.library import UnknownDocuments, check_doc_ids
 
 from .codes import load_codes, read_codes
 from .config import ConfigError, connection_params, database_url, default_env_file, describe, find_repo_root
@@ -150,7 +170,46 @@ def _build_parser() -> argparse.ArgumentParser:
         "--doc", action="append", metavar="DOC-NNN", dest="docs",
         help="verifica solo en este documento (se puede repetir)",
     )
+    _add_account_commands(sub)
     return parser
+
+
+def _add_account_commands(sub) -> None:
+    stdin_help = "lee la contraseña de la entrada estándar (una línea) en vez de pedirla"
+    crear = sub.add_parser(
+        "crear-usuario", help="crea una cuenta de la API",
+        description="Crea una cuenta de la API. La contraseña (12 caracteres o más) se pide dos veces sin mostrarla.",
+    )
+    crear.add_argument("usuario", metavar="USUARIO", help="nombre de usuario (minúsculas, números, . _ -)")
+    crear.add_argument("--nombre", metavar="NOMBRE", help="nombre para mostrar (opcional)")
+    crear.add_argument("--contrasena-stdin", action="store_true", help=stdin_help)
+    cambiar = sub.add_parser(
+        "cambiar-contrasena", help="cambia la contraseña de una cuenta (y cierra sus sesiones web)",
+        description="Cambia la contraseña de una cuenta, cierra todas sus sesiones web y quita su bloqueo por "
+                    "intentos fallidos. Sirve para recuperar una contraseña olvidada.",
+    )
+    cambiar.add_argument("usuario", metavar="USUARIO")
+    cambiar.add_argument("--contrasena-stdin", action="store_true", help=stdin_help)
+    sub.add_parser("usuarios", help="lista las cuentas de la API")
+    token = sub.add_parser(
+        "crear-token-procesador", help="crea un token para que el procesador suba documentos",
+        description="Crea un token del procesador para la cuenta indicada. Solo sirve para subir documentos; "
+                    "no vence hasta que se revoca. Se muestra una sola vez.",
+    )
+    token.add_argument("usuario", metavar="USUARIO")
+    token.add_argument("--nombre", metavar="NOMBRE", help="para reconocerlo después (p. ej. «PC del investigador»)")
+    tokens = sub.add_parser("tokens", help="lista los tokens del procesador y las sesiones web activas")
+    tokens.add_argument("usuario", nargs="?", metavar="USUARIO", help="solo los de esta cuenta")
+    revocar = sub.add_parser(
+        "revocar", help="revoca un token o sesión (o todos los de una cuenta)",
+        description="Revoca un token del procesador o una sesión web por su número (ver «tokens»), o todos los "
+                    "de una cuenta con --usuario.",
+    )
+    which = revocar.add_mutually_exclusive_group(required=True)
+    which.add_argument("numero", nargs="?", type=int, metavar="NÚMERO", help="número del token o sesión")
+    which.add_argument("--usuario", metavar="USUARIO", help="revoca todos los tokens y sesiones de la cuenta")
+    registro = sub.add_parser("registro", help="muestra las últimas acciones registradas (quién, qué, cuándo)")
+    registro.add_argument("--limite", type=int, default=30, metavar="N", help="acciones que se muestran (30 por defecto)")
 
 
 def _migrations_dir(arg: Path | None, cwd: Path) -> Path:
@@ -327,14 +386,10 @@ _SEARCH_NOT_READY = (
 
 
 def _check_docs(conn: psycopg.Connection, docs: list[str] | None) -> list[str] | None:
-    if not docs:
-        return None
-    wanted = list(dict.fromkeys(d.strip().upper() for d in docs))
-    found = {row[0] for row in conn.execute("SELECT doc_id FROM documents WHERE doc_id = ANY(%s)", (wanted,))}
-    missing = [d for d in wanted if d not in found]
-    if missing:
-        raise CliError("No hay ningún documento cargado con DOC_ID " + ", ".join(missing) + ".")
-    return wanted
+    try:
+        return check_doc_ids(conn, docs)
+    except UnknownDocuments as exc:
+        raise CliError(str(exc)) from None
 
 
 def _cmd_buscar(args: argparse.Namespace) -> int:
@@ -400,6 +455,122 @@ def _cmd_verificar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _read_password(args: argparse.Namespace) -> str:
+    if args.contrasena_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        password = getpass.getpass("Contraseña (no se ve al escribir): ")
+        if getpass.getpass("Repite la contraseña: ") != password:
+            raise CliError("Las contraseñas no coinciden.")
+    check_rules(password)  # antes de conectar
+    return password
+
+
+def _when(value: datetime | None) -> str:
+    return value.astimezone().strftime("%Y-%m-%d %H:%M") if value else "—"
+
+
+def _cmd_crear_usuario(args: argparse.Namespace) -> int:
+    password = _read_password(args)
+    _, conn = _connection_from_environment()
+    with conn:
+        create_user(conn, args.usuario, password, args.nombre)
+    print(f"Cuenta creada: {args.usuario.strip().lower()}")
+    return 0
+
+
+def _cmd_cambiar_contrasena(args: argparse.Namespace) -> int:
+    password = _read_password(args)
+    _, conn = _connection_from_environment()
+    with conn:
+        closed = change_password(conn, args.usuario, password)
+    print(f"Contraseña cambiada: {args.usuario.strip().lower()} · sesiones web cerradas: {closed}")
+    return 0
+
+
+def _cmd_usuarios(args: argparse.Namespace) -> int:
+    _, conn = _connection_from_environment()
+    with conn:
+        users = list_users(conn)
+    if not users:
+        print("No hay cuentas. Crea una con «crear-usuario».")
+    for username, display, created, changed, disabled in users:
+        state = f" · desactivada el {_when(disabled)}" if disabled else ""
+        print(f"  {username}" + (f" ({display})" if display else "")
+              + f" · creada {_when(created)} · contraseña cambiada {_when(changed)}{state}")  # fmt: skip
+    return 0
+
+
+def _cmd_crear_token(args: argparse.Namespace) -> int:
+    _, conn = _connection_from_environment()
+    with conn:
+        token_id, token = create_processor_token(conn, args.usuario, args.nombre)
+    print(f"Token del procesador n.º {token_id} para {args.usuario.strip().lower()}:")
+    print(f"  {token}")
+    print("Guárdalo ahora: no se vuelve a mostrar. Solo sirve para subir documentos; se revoca con "
+          f"«revocar {token_id}».")  # fmt: skip
+    return 0
+
+
+def _cmd_tokens(args: argparse.Namespace) -> int:
+    _, conn = _connection_from_environment()
+    with conn:
+        rows = list_tokens(conn, args.usuario)
+    if not rows:
+        print("No hay tokens ni sesiones activas.")
+    for token_id, username, kind, label, created, used, expires in rows:
+        what = f"procesador{f' «{label}»' if label else ''}" if kind == "processor" else "sesión web"
+        until = "no vence" if expires is None else f"vence {_when(expires)} (o a las 12 h sin uso)"
+        print(f"  n.º {token_id} · {username} · {what} · creado {_when(created)} · último uso {_when(used)} · {until}")
+    return 0
+
+
+def _cmd_revocar(args: argparse.Namespace) -> int:
+    _, conn = _connection_from_environment()
+    with conn:
+        if args.usuario:
+            count = revoke_user_tokens(conn, args.usuario)
+            print(f"Revocados {count} token(s) y sesión(es) de {args.usuario.strip().lower()}.")
+        else:
+            owner = revoke_token(conn, args.numero)
+            print(f"Revocado el n.º {args.numero} ({owner}).")
+    return 0
+
+
+_ACTIONS = {
+    "login": "inició sesión", "login_failed": "intento fallido", "login_blocked": "intento bloqueado",
+    "logout": "cerró sesión", "user_created": "cuenta creada", "password_changed": "contraseña cambiada",
+    "token_created": "token creado", "token_revoked": "token revocado",
+    "document_uploaded": "subió un documento", "document_replaced": "reemplazó un documento",
+}  # fmt: skip
+
+
+def _cmd_registro(args: argparse.Namespace) -> int:
+    if not 1 <= args.limite <= 1000:
+        raise CliError("--limite debe estar entre 1 y 1000.")
+    _, conn = _connection_from_environment()
+    with conn:
+        rows = list_audit(conn, args.limite)
+    if not rows:
+        print("El registro está vacío.")
+    for at, username, action, origin, detail in rows:
+        extra = ", ".join(f"{k}: {v}" for k, v in detail.items()) if detail else ""
+        print(f"  {_when(at)} · {username} · {_ACTIONS.get(action, action)} · desde "
+              f"{'la API' if origin == 'api' else 'un comando'}" + (f" · {extra}" if extra else ""))  # fmt: skip
+    return 0
+
+
+_ACCOUNT_COMMANDS = {
+    "crear-usuario": _cmd_crear_usuario,
+    "cambiar-contrasena": _cmd_cambiar_contrasena,
+    "usuarios": _cmd_usuarios,
+    "crear-token-procesador": _cmd_crear_token,
+    "tokens": _cmd_tokens,
+    "revocar": _cmd_revocar,
+    "registro": _cmd_registro,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -420,8 +591,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_buscar(args)
         if args.command == "verificar":
             return _cmd_verificar(args)
+        if args.command in _ACCOUNT_COMMANDS:
+            return _ACCOUNT_COMMANDS[args.command](args)
         raise CliError(f"Subcomando desconocido: {args.command}")
-    except (CliError, ConfigError, MigrationError, LoadError, MatrixError) as exc:
+    except (CliError, ConfigError, MigrationError, LoadError, MatrixError, AuthError, PasswordError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

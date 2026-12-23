@@ -71,11 +71,43 @@ Plan y decisiones: CLAUDE.md §15. Variables de entorno: [.env.example](.env.exa
 .venv\Scripts\python -m api.web --puerto 8765
 ```
 
-- `GET /health` es la única ruta sin sesión: consulta la base y responde `{"estado": "ok", ...}`, o 503 si la base no
+- `GET /health` es la única ruta sin sesión: consulta la base y responde `{"status": "ok", "database": "ok"}`, o 503 si la base no
   responde. No devuelve datos.
 - Los errores salen en español con la forma `{"error": "mensaje"}`. Todas las respuestas llevan `Cache-Control: no-store`.
 - La documentación interactiva (`/docs`) está apagada; se enciende para pruebas locales con `API_DOCS=1`.
 - Usa el mismo `DATABASE_URL` que los comandos (variable de entorno o `.env`).
+
+**Cuentas y sesiones.** Toda ruta salvo `/health` y `/auth/login` exige `Authorization: Bearer <token>`.
+
+```powershell
+.venv\Scripts\python -m api.db crear-usuario investigador --nombre "Nombre del investigador"   # pide la contraseña dos veces
+.venv\Scripts\python -m api.db crear-token-procesador investigador --nombre "PC del investigador"  # se muestra una sola vez
+.venv\Scripts\python -m api.db tokens            # tokens del procesador y sesiones web activas, con su número
+.venv\Scripts\python -m api.db revocar 3         # o: revocar --usuario investigador (todos los de la cuenta)
+.venv\Scripts\python -m api.db cambiar-contrasena investigador   # recuperar una contraseña; cierra sus sesiones web
+.venv\Scripts\python -m api.db usuarios
+.venv\Scripts\python -m api.db registro          # últimas acciones: quién, qué, cuándo, desde dónde
+```
+
+- `POST /auth/login` con `{"username": "...", "password": "..."}` devuelve el token de sesión. La sesión vence a
+  las 12 h sin uso y a los 30 días como máximo. `POST /auth/logout` la invalida y `GET /auth/me` dice quién eres.
+- Con 5 intentos fallidos en 15 minutos, la cuenta queda bloqueada 15 minutos (respuesta 429). Los mensajes no
+  dicen si una cuenta existe.
+- El token del procesador solo sirve para subir documentos (con él, la API responde 403 en las demás rutas). No vence:
+  vale hasta que se revoca.
+- Contraseñas: 12 caracteres como mínimo, guardadas con argon2id. Nunca se pasan como argumento de un comando.
+
+**Rutas de la biblioteca** (sesión web obligatoria):
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /search?q=…` | Lo mismo que `buscar`. Opciones: `doc` (repetible), `limit` (1–200), `synonyms` y `approximate` (`true`/`false`). Cada resultado trae `page_label`, las páginas con `confidence` e `is_sure`, `source` (`exact`/`approximate`), `text` y `highlights`. |
+| `POST /verify` | `{"quote": "…", "doc_ids": […]}`. Lo mismo que `verificar`: `verdict`, `verdict_code` (`match`, `partial`, `not_found`), `similarity` y cada aparición con su propio veredicto. Nunca usa sinónimos. |
+| `GET /documents` | Lista de documentos (ficha, páginas, resumen de páginas impresas), sin texto. |
+| `GET /documents/{doc_id}` | Ficha de un documento, con su número de fragmentos y las páginas impresas por verificar. |
+
+- El registro de acceso de la API guarda método, ruta, código y milisegundos, **sin la consulta**: las búsquedas y
+  las citas no quedan en los registros. `python -m api.web` apaga el registro de acceso de uvicorn por eso.
 
 ## Búsqueda y verificador de citas: prueba local
 

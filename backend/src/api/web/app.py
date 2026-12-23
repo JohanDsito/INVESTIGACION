@@ -6,20 +6,28 @@ uvicorn, con la configuración del entorno.
 - Sin documentación interactiva (``/docs``, ``/openapi.json``) salvo con ``API_DOCS=1``.
 - Todas las respuestas llevan ``Cache-Control: no-store``: pueden contener texto con derechos de
   autor y no deben quedar guardadas en cachés intermedias ni del navegador.
+- Registro de acceso propio (``api.web.access``): método, ruta **sin la consulta**, código y
+  milisegundos. Las búsquedas van en la consulta (``/search?q=…``) y pueden ser frases copiadas de
+  un libro: no se registran. El registro de acceso de uvicorn se apaga al arrancar.
 """
 
 from __future__ import annotations
 
+import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
 from api import __version__
 
-from . import health
+from . import auth, health, library
 from .database import Database
 from .errors import install_error_handlers
 from .settings import Settings, load_settings
+
+
+access_log = logging.getLogger("api.web.access")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,10 +54,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handlers(app)
 
     @app.middleware("http")
-    async def no_store(request: Request, call_next):
+    async def no_store_and_log(request: Request, call_next):
+        start = time.perf_counter()
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
+        ms = (time.perf_counter() - start) * 1000
+        access_log.info("%s %s %s %.0f ms", request.method, request.url.path, response.status_code, ms)
         return response
 
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(library.router)
     return app

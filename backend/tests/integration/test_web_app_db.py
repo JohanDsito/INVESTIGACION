@@ -34,7 +34,7 @@ def test_health_queries_the_database(migrated_db):
     with _client(migrated_db) as client:
         r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"estado": "ok", "base_de_datos": "ok"}
+    assert r.json() == {"status": "ok", "database": "ok"}
     assert r.headers["cache-control"] == "no-store"
 
 
@@ -101,10 +101,10 @@ def test_validation_errors_name_the_field_without_echoing_the_input(unreachable_
     assert r.status_code == 422
     assert r.json() == {
         "error": "Los datos enviados no son válidos.",
-        "campos": [{"campo": "query.limite", "problema": "debe ser un número entero"}],
+        "fields": [{"field": "query.limite", "problem": "debe ser un número entero"}],
     }
     assert "texto-enviado" not in r.text
-    assert missing.json()["campos"] == [{"campo": "query.limite", "problema": "falta"}]
+    assert missing.json()["fields"] == [{"field": "query.limite", "problem": "falta"}]
 
 
 def test_unexpected_errors_are_generic_and_the_log_has_no_message(unreachable_url, caplog):

@@ -482,8 +482,44 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - `/docs`, `/redoc` y `/openapi.json` apagados salvo con `API_DOCS=1`. `Cache-Control: no-store` en todas las respuestas. Sin dirección de base, el arranque termina con un mensaje en español y sin traza.
    - Probado contra Supabase desde este PC: `/health` 200.
    - Aviso pendiente: Starlette 1.11 anuncia que su cliente de pruebas dejará httpx por `httpx2`. Solo afecta a las pruebas; si llega a romperlas, se revisa la licencia de `httpx2` antes de cambiar.
-2. Inicio de sesión y registro de acciones: migración `0011` (esquema `admin`), comandos de usuarios y tokens, rutas `/auth`.
-3. Rutas de búsqueda, verificador y documentos.
+2. ~~Inicio de sesión y registro de acciones: migración `0011` (esquema `admin`), comandos de usuarios y tokens, rutas `/auth`.~~ Hecha.
+   - **Valores aprobados (23 dic. 2026):**
+     - sesión web: 12 h sin uso y 30 días como máximo;
+     - bloqueo: 5 fallos en 15 min bloquean 15 min, por nombre de usuario (exista o no) y sin revelar si la cuenta existe;
+     - token del procesador: sin vencimiento hasta revocarlo y asociado a su cuenta;
+     - contraseñas: 12 caracteres como mínimo.
+   - **Migración `0011_auth.sql`** (esquema `admin`, con RLS y sin permisos para `anon` ni `authenticated`):
+     - `users`, `sessions` (solo el SHA-256 del token), `login_locks` y `audit_log`;
+     - `audit_log` no se modifica, ni se borra, ni se vacía (triggers);
+     - guarda quién (`user_id` y el nombre usado), qué, cuándo y desde dónde (`api` o `command`);
+     - acciones: inicio de sesión (también los fallidos y los bloqueados), cierre de sesión, cuenta creada, contraseña cambiada, token creado o revocado, y documento subido o reemplazado (estas dos se usan en la tarea 6).
+   - **Lógica en `api.auth`**, sin FastAPI:
+     - contraseñas con argon2-cffi 25.1.0: argon2id con los parámetros por defecto (64 MiB, 3 pasadas), 40 ms en local;
+     - un usuario inexistente se compara contra un hash de relleno, para que tarde lo mismo;
+     - el hash se recalcula al entrar si cambian los parámetros;
+     - el bloqueo se serializa con `SELECT … FOR UPDATE` sobre `login_locks`.
+   - **Rutas:** `POST /auth/login` (401 o 429 con `Retry-After`; el intento fallido se confirma antes de responder), `POST /auth/logout` (204) y `GET /auth/me`.
+     - Dependencias: `require_web` y `require_any` (esta acepta también el token del procesador). El token del procesador responde 403 fuera de la subida.
+     - Las claves del JSON pasaron al inglés, como las rutas (`/health` → `{"status": "ok", "database": "ok"}`; 422 → `fields`/`field`/`problem`). Los mensajes siguen en español.
+   - **Comandos:** `crear-usuario`, `cambiar-contrasena` (recuperación: cierra las sesiones web y quita el bloqueo), `usuarios`, `crear-token-procesador` (el token se muestra una sola vez), `tokens`, `revocar NÚMERO | --usuario U` y `registro`. La contraseña se pide dos veces sin mostrarla, o con `--contrasena-stdin`; nunca como argumento.
+   - **Pruebas:**
+     - todas las rutas del esquema de la API (`app.openapi()`) responden 401 sin sesión;
+     - ninguna ruta se oculta del esquema;
+     - contraseñas y tokens no llegan al registro;
+     - `anon` y `authenticated` no alcanzan el esquema `admin` (base que imita los permisos de Supabase).
+     - Con FastAPI 0.168, `app.routes` guarda los routers incluidos en una estructura privada: por eso el recorrido usa el esquema público.
+3. ~~Rutas de búsqueda, verificador y documentos.~~ Hecha.
+   - **Rutas** (`api.web.library`; todas con `require_web`, de modo que el token del procesador recibe 403):
+     - `GET /search` (`q`, `doc` repetible, `limit` 1–200, `synonyms`, `approximate`);
+     - `POST /verify` (`quote` hasta 20.000 caracteres, `doc_ids`);
+     - `GET /documents` y `GET /documents/{doc_id}` (ficha, número de fragmentos y páginas impresas por verificar; sin texto).
+   - **Páginas:** cada una lleva `confidence`, `needs_review`, `raw`, `is_sure` (solo verdadero si es segura) y su etiqueta (`label`). En el verificador, cada aparición lleva su propio `verdict`.
+   - **Errores** en español: un DOC_ID no cargado o una consulta solo con exclusiones dan 400; un documento inexistente, 404.
+   - **Código compartido:** la comprobación de DOC_ID (`check_doc_ids`) y la ficha pasan a `api.library`, que usan la API y los comandos.
+   - **Registro de acceso propio** (`api.web.access`): método, ruta **sin la consulta**, código y milisegundos.
+     - Las búsquedas van en la URL y pueden ser frases copiadas de un libro: no se registran.
+     - `python -m api.web` apaga el registro de acceso de uvicorn; en Render se hará igual (`--no-access-log`, tarea 4).
+   - **Con los libros** (criterio 4): para cinco consultas (frase de la PDF 40, «capital cultural», exclusión, título con OCR dañado, «sociólogo»), la API devuelve los mismos fragmentos, en el mismo orden y con las mismas páginas, totales y origen que `search()`. El verificador da lo mismo que `verify()`: la frase da «p. 44» segura, y «Qualitative» encuentra la p. 59 como «revisar».
 4. Publicar en Render (región Virginia, la de Supabase `us-east-1`) y medir allí búsqueda y verificador, con confirmación. Si es lento, se proponen soluciones antes de seguir.
 5. R2: bucket privado, enlaces firmados y descarga del PDF.
 6. Subida: rutas de la API y `processor subir`. Prueba real con un documento de dominio público.

@@ -1,5 +1,7 @@
 """Errores de la API, siempre en español y con la misma forma: ``{"error": "mensaje"}``.
 
+Las claves del JSON van en inglés, como las rutas; los mensajes, en español.
+
 - Los mensajes por defecto de FastAPI ("Not Found", "Method Not Allowed"…) se traducen.
 - Los datos no válidos (422) dicen qué campo falla y por qué, sin repetir lo que se envió.
 - Si la base no responde (sin conexión libre o conexión caída): 503.
@@ -80,7 +82,7 @@ def _problem(err: dict) -> dict:
     except (KeyError, IndexError):
         problem = "valor no válido"
     field = ".".join(str(part) for part in err.get("loc", ()) if part not in ("body",)) or "petición"
-    return {"campo": field, "problema": problem}
+    return {"field": field, "problem": problem}
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -90,7 +92,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        return error_response(422, campos=[_problem(e) for e in exc.errors()])
+        return error_response(422, fields=[_problem(e) for e in exc.errors()])
 
     @app.exception_handler(PoolTimeout)
     async def pool_timeout(request: Request, exc: PoolTimeout):

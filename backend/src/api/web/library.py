@@ -1,0 +1,152 @@
+"""Rutas de búsqueda, verificador de citas y documentos (Paso API, tarea 3; CLAUDE.md §15).
+
+Todas exigen sesión web (:func:`api.web.auth.require_web`): devuelven texto con derechos de
+autor. La página de cada resultado va con su confianza y su etiqueta completa (regla "mejor nulo
+que equivocado"): ``is_sure`` solo es verdadero si la página impresa es segura.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from api.library import UnknownDocuments, check_doc_ids, get_document, list_documents
+from api.search.compile import QueryError
+from api.search.engine import APPROXIMATE, DEFAULT_LIMIT, Hit, search
+from api.search.pages import PageRef, page_label
+from api.search.verify import MATCH, NOT_FOUND, PARTIAL, QuoteMatch, normalize, verdict_for, verify
+
+from .auth import require_web
+from .database import get_conn
+
+router = APIRouter(dependencies=[Depends(require_web)])
+
+MAX_LIMIT = 200
+MAX_QUERY = 500
+MAX_QUOTE = 20_000
+_VERDICT_CODES = {MATCH: "match", PARTIAL: "partial", NOT_FOUND: "not_found"}
+
+
+def _page(p: PageRef) -> dict:
+    return {
+        "pdf_page": p.pdf_page,
+        "printed_page": p.printed_page,
+        "confidence": p.confidence,
+        "needs_review": p.needs_review,
+        "raw": p.raw,
+        "is_sure": p.is_sure,
+        "label": page_label(p),
+    }
+
+
+def _hit(h: Hit) -> dict:
+    approximate = h.source == APPROXIMATE
+    return {
+        "ref": h.ref,
+        "doc_id": h.doc_id,
+        "title": h.title,
+        "source_file": h.source_file,
+        "chunk_index": h.chunk_index,
+        "source": "approximate" if approximate else "exact",
+        "source_label": h.source,
+        "score": h.score,
+        "similarity": h.similarity,
+        "page_label": h.page_label,
+        "match_pages": [_page(p) for p in h.match_pages],
+        "pages": [_page(p) for p in h.pages],
+        "text": h.text,
+        "highlights": [list(span) for span in h.highlights],
+    }
+
+
+def _documents(conn: psycopg.Connection, doc_ids: list[str] | None) -> list[str] | None:
+    try:
+        return check_doc_ids(conn, doc_ids)
+    except UnknownDocuments as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/search")
+def search_route(
+    q: Annotated[str, Query(min_length=1, max_length=MAX_QUERY)],
+    doc: Annotated[list[str] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    synonyms: bool = True,
+    approximate: bool = True,
+    conn: psycopg.Connection = Depends(get_conn),
+) -> dict:
+    docs = _documents(conn, doc)
+    try:
+        result = search(conn, q, doc_ids=docs, limit=limit, approximate=approximate, synonyms=synonyms)
+    except QueryError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {
+        "query": q,
+        "doc_ids": docs,
+        "warnings": list(result.warnings),
+        "notes": list(result.notes),
+        "synonyms": synonyms,
+        "approximate": approximate,
+        "total": result.total,
+        "approximate_total": result.approximate_total,
+        "hits": [_hit(h) for h in result.hits],
+    }
+
+
+class VerifyIn(BaseModel):
+    quote: str = Field(min_length=1, max_length=MAX_QUOTE)
+    doc_ids: list[str] | None = Field(default=None, max_length=100)
+
+
+def _match(m: QuoteMatch) -> dict:
+    verdict = verdict_for(m.similarity)
+    return {
+        "doc_id": m.doc_id,
+        "title": m.title,
+        "source_file": m.source_file,
+        "similarity": round(m.similarity, 1),
+        "verdict": verdict,
+        "verdict_code": _VERDICT_CODES[verdict],
+        "page_label": m.page_label,
+        "pages": [_page(p) for p in m.pages],
+        "passage": m.passage,
+    }
+
+
+@router.post("/verify")
+def verify_route(body: VerifyIn, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    if not normalize(body.quote)[0]:
+        raise HTTPException(400, "Escribe la cita que quieres verificar.")
+    docs = _documents(conn, body.doc_ids)
+    result = verify(conn, body.quote, doc_ids=docs)
+    return {
+        "doc_ids": docs,
+        "similarity": round(result.similarity, 1),
+        "verdict": result.verdict,
+        "verdict_code": _VERDICT_CODES[result.verdict],
+        "pieces": result.pieces,
+        "uses_synonyms": False,
+        "matches": [_match(m) for m in result.matches],
+        "closest": _match(result.closest) if result.closest else None,
+    }
+
+
+def _jsonable(row: dict) -> dict:
+    return {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in row.items()}
+
+
+@router.get("/documents")
+def documents_route(conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    docs = [_jsonable(d) for d in list_documents(conn)]
+    return {"count": len(docs), "documents": docs}
+
+
+@router.get("/documents/{doc_id}")
+def document_route(doc_id: str, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    doc = get_document(conn, doc_id)
+    if doc is None:
+        raise HTTPException(404, f"No existe el documento {doc_id.strip().upper()}.")
+    return _jsonable(doc)

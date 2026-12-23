@@ -189,3 +189,28 @@ def test_the_owner_still_reads_and_writes(supabase_like_db, make_document):
         result = load_document(conn, make_document(doc_id=None))
         assert result.doc_id == "DOC-064"
         assert conn.execute("SELECT count(*) FROM chunks").fetchone()[0] == 4
+
+
+# --- Esquema admin: cuentas, sesiones y registro de acciones (0011) ---------------------------------
+
+
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+def test_public_roles_cannot_reach_the_admin_schema(supabase_like_db, role):
+    with psycopg.connect(supabase_like_db) as conn:
+        assert conn.execute("SELECT has_schema_privilege(%s, 'admin', 'USAGE')", (role,)).fetchone()[0] is False
+        conn.execute(f"SET ROLE {role}")
+        for table in ("admin.users", "admin.sessions", "admin.login_locks", "admin.audit_log"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(f"SELECT * FROM {table}")
+            conn.rollback()
+            conn.execute(f"SET ROLE {role}")
+
+
+def test_admin_auth_tables_have_rls(supabase_like_db):
+    with psycopg.connect(supabase_like_db) as conn:
+        without = conn.execute(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'admin' AND c.relkind = 'r' AND NOT c.relrowsecurity "
+            "AND c.relname IN ('users', 'sessions', 'login_locks', 'audit_log')"
+        ).fetchall()
+    assert without == []

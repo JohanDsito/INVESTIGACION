@@ -17,4 +17,4 @@ router = APIRouter()
 @router.get("/health")
 def health(conn: psycopg.Connection = Depends(get_conn)) -> dict:
     conn.execute("SELECT 1").fetchone()
-    return {"estado": "ok", "base_de_datos": "ok"}
+    return {"status": "ok", "database": "ok"}
