@@ -2,6 +2,10 @@
 
 - Se comparan con ``f_norm_term`` (sin tildes, minúsculas, espacios simples), la misma
   normalización que impide repetir un término en su grupo.
+- Singular y plural: cada palabra escrita coincide también sin su "-s" o "-es" finales
+  ("calidades" → "calidad", "instituciones" → "institución", "rendimientos escolares" →
+  "rendimiento escolar"). Sin raíces: "educativa" no activa "educación" (decisión del
+  23 dic. 2026). Solo en ese sentido: "calidad" no activa un término "calidades".
 - Entre las palabras sueltas gana la coincidencia más larga, de izquierda a derecha:
   "calidad de la educación" antes que "calidad". La puntuación pegada a una palabra
   ("calidad,") no cuenta.
@@ -43,22 +47,28 @@ def find_synonyms(conn: psycopg.Connection, words: str, phrases: tuple[str, ...]
         {"t": tokens, "p": list(phrases)},
     ).fetchone()
 
-    candidates = {p for p in norm_phrases if p}
-    for i in range(len(norm_tokens)):
-        for j in range(i + 1, len(norm_tokens) + 1):
-            if not norm_tokens[j - 1]:
-                break  # una ficha sin letras corta la secuencia
-            candidates.add(" ".join(norm_tokens[i:j]))
-    synonyms = _synonyms_of(conn, sorted(candidates)) if candidates else {}
+    terms = _terms(conn) if (any(norm_tokens) or any(norm_phrases)) else {}
+    by_length: dict[int, list[tuple[str, ...]]] = {}
+    for key in terms:
+        by_length.setdefault(len(key), []).append(key)
 
-    expansions: list[Expansion] = []
+    def match(words: list[str]) -> str | None:
+        """El término (normalizado) que coincide con ``words``, admitiendo plurales."""
+        if tuple(words) in terms:
+            return terms[tuple(words)]  # tal cual, antes que como plural de otro término
+        for key in by_length.get(len(words), ()):
+            if all(_same_or_plural(w, t) for w, t in zip(words, key)):
+                return terms[key]
+        return None
+
+    found: list[tuple[Expansion, str]] = []  # (expansión, término normalizado)
     rest_words: list[str] = []
     i = 0
     while i < len(tokens):
         for j in range(len(tokens), i, -1):  # la coincidencia más larga primero
-            key = " ".join(norm_tokens[i:j])
-            if all(norm_tokens[i:j]) and key in synonyms:
-                expansions.append(Expansion(" ".join(tokens[i:j]), synonyms[key]))
+            key = match(norm_tokens[i:j]) if all(norm_tokens[i:j]) else None
+            if key is not None:
+                found.append((Expansion(" ".join(tokens[i:j]), ()), key))
                 i = j
                 break
         else:
@@ -68,11 +78,47 @@ def find_synonyms(conn: psycopg.Connection, words: str, phrases: tuple[str, ...]
 
     rest_phrases: list[str] = []
     for phrase, norm in zip(phrases, norm_phrases):
-        if norm in synonyms:
-            expansions.append(Expansion(phrase, synonyms[norm], quoted=True))
+        key = match(norm.split()) if norm else None
+        if key is not None:
+            found.append((Expansion(phrase, (), quoted=True), key))
         else:
             rest_phrases.append(phrase)
+
+    synonyms = _synonyms_of(conn, sorted({key for _, key in found})) if found else {}
+    expansions = []
+    for expansion, key in found:
+        if synonyms.get(key):
+            expansions.append(Expansion(expansion.written, synonyms[key], expansion.quoted))
+        elif expansion.quoted:
+            rest_phrases.append(expansion.written)  # término sin sinónimos: queda como estaba
+        else:
+            rest_words.extend(expansion.written.split())
     return SynonymSplit(tuple(rest_words), tuple(rest_phrases), tuple(expansions))
+
+
+def _same_or_plural(word: str, term_word: str) -> bool:
+    """``word`` es ``term_word`` o su plural en "-s" / "-es" (ya normalizadas, sin tildes)."""
+    return word == term_word or (
+        len(term_word) > 0
+        and (word == term_word + "s" or word == term_word + "es")
+    )
+
+
+def _terms(conn: psycopg.Connection) -> dict[tuple[str, ...], str]:
+    """Los términos que tienen algún sinónimo, normalizados y partidos en palabras.
+
+    Uno sin sinónimos no se reconoce, para que no tape a uno más corto que sí los tiene.
+    """
+    return {
+        tuple(norm.split()): norm
+        for (norm,) in conn.execute(
+            """
+            SELECT DISTINCT f_norm_term(t.term) FROM synonym_terms t
+            WHERE EXISTS (SELECT 1 FROM synonym_terms o
+                          WHERE o.group_id = t.group_id AND f_norm_term(o.term) <> f_norm_term(t.term))
+            """
+        )
+    }
 
 
 def _synonyms_of(conn: psycopg.Connection, candidates: list[str]) -> dict[str, tuple[str, ...]]:

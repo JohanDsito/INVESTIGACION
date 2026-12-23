@@ -7,6 +7,10 @@
   y por la coincidencia más larga; una frase entre comillas se expande si es un término.
 - Orden sin inflar: cada término con sus sinónimos cuenta como una unidad (la mejor
   alternativa, con la puntuación media de sus palabras), con el peso de las palabras escritas.
+- Los sinónimos pesan menos que lo escrito: factor configurable, 0,7 por defecto
+  (decisión del 23 dic. 2026).
+- Singular y plural: "calidades" e "instituciones" activan "calidad" e "institución"
+  (quitando "-s" o "-es", sin raíces: "educativa" no activa "educación").
 
 Los términos de las pruebas son inventados para la prueba (la lista real está pendiente con
 el cliente, CLAUDE.md §10).
@@ -61,6 +65,8 @@ def db(migrated_db, make_document):
         load_document(conn, _doc(make_document, "DOC-100", "a", PAGES))
         _group(conn, "calidad", "calidad", "calidad de la educación", "eficiencia interna", "rendimiento escolar")
         _group(conn, "evaluación", "rendimiento escolar", "resultados de las pruebas")
+        _group(conn, "institución", "institución", "establecimiento educativo")
+        _group(conn, "educación", "educación", "instrucción pública")
         conn.commit()
         yield conn
 
@@ -94,12 +100,66 @@ def test_synonyms_can_be_turned_off(db):
     assert result.query.expansions == () and result.notes == ()
 
 
-def test_written_term_wins_the_tie_and_synonyms_do_not_inflate(db):
+def test_synonyms_weigh_less_and_do_not_inflate(db):
     """Página 1 ("calidad") y página 2 ("eficiencia interna") tienen igual longitud."""
     hits = {h.chunk_index: h for h in search(db, "calidad", approximate=False).hits}
+    assert hits[2].score == pytest.approx(0.7 * hits[1].score, rel=1e-9)  # no el doble: dos palabras
+
+
+def test_synonym_weight_is_configurable(db):
+    hits = {h.chunk_index: h for h in search(db, "calidad", approximate=False, synonym_weight=1.0).hits}
     assert hits[1].score == pytest.approx(hits[2].score, rel=1e-9)
-    pages = _pages(search(db, "calidad", approximate=False))
-    assert pages.index(1) < pages.index(2)  # desempate: la palabra tal como se escribió
+    pages = _pages(search(db, "calidad", approximate=False, synonym_weight=1.0))
+    assert pages.index(1) < pages.index(2)  # empate: va primero la palabra tal como se escribió
+    with pytest.raises(ValueError):
+        search(db, "calidad", synonym_weight=1.5)
+
+
+SCHOOL = {
+    1: "El sistema escolar de Colombia.",
+    2: "La escuela de Colombia, la escuela rural y la escuela urbana.",
+    3: "El sistema escolar aparece una sola vez en este pasaje largo. "
+    + "Los maestros discutieron largamente sobre la reforma curricular, los presupuestos "
+    "regionales y la formación docente. " * 10,
+    4: "La escuela, la escuela y la escuela.",
+}
+
+
+def test_written_term_ranks_above_a_synonym_unless_the_synonym_is_clearly_more_relevant(
+    migrated_db, make_document
+):
+    from api.db.load_json import load_document
+
+    with psycopg.connect(migrated_db) as conn:
+        load_document(conn, _doc(make_document, "DOC-200", "c", list(SCHOOL.values())))
+        _group(conn, "escuela", "sistema escolar", "escuela")
+        pages = _pages(search(conn, "sistema escolar", approximate=False))
+    assert sorted(pages) == [1, 2, 3, 4]
+    # Longitud parecida: lo escrito (una vez) va por encima de "escuela" (tres veces).
+    assert pages.index(1) < pages.index(2)
+    # Claramente más relevante: un pasaje corto centrado en "escuela" frente a una sola
+    # mención de lo escrito en un pasaje largo.
+    assert pages.index(4) < pages.index(3)
+
+
+def test_plural_activates_the_singular_term(db):
+    result = search(db, "calidades", approximate=False)
+    assert _expansions(result) == [
+        ("calidades", ("calidad de la educación", "eficiencia interna", "rendimiento escolar"))
+    ]
+    assert sorted(_pages(result)) == [1, 2, 4]
+    assert _expansions(search(db, "instituciones", approximate=False)) == [
+        ("instituciones", ("establecimiento educativo",))
+    ]
+    assert _expansions(search(db, "rendimientos escolares", approximate=False))[0][0] == "rendimientos escolares"
+    assert _expansions(search(db, '"Eficiencias Internas"', approximate=False))[0][0] == "Eficiencias Internas"
+
+
+def test_word_families_do_not_activate_synonyms(db):
+    """Sin raíces: "educativa" no es "educación" (aunque la búsqueda por raíz los junte)."""
+    assert search(db, "educativa", approximate=False).query.expansions == ()
+    assert search(db, "educacional", approximate=False).query.expansions == ()
+    assert _expansions(search(db, "educaciones", approximate=False)) == [("educaciones", ("instrucción pública",))]
 
 
 def test_without_matching_terms_the_rank_is_unchanged(db):
@@ -179,10 +239,11 @@ def test_compile_without_synonym_tables_content(migrated_db):
 # --- es_rank_groups: orden con alternativas ----------------------------------------------------
 
 
-def _groups_rank(conn, body, lexemes, slot, alt, clause, weight):
+def _groups_rank(conn, body, lexemes, slot, alt, clause, weight, factor=None):
+    factor = factor if factor is not None else [1.0] * len(lexemes)
     return conn.execute(
-        "SELECT es_rank_groups(%s, %s::text[], %s::int[], %s::int[], %s::int[], %s::float8[])",
-        (body, lexemes, slot, alt, clause, weight),
+        "SELECT es_rank_groups(%s, %s::text[], %s::int[], %s::int[], %s::int[], %s::float8[], %s::float8[])",
+        (body, lexemes, slot, alt, clause, weight, factor),
     ).fetchone()[0]
 
 
@@ -227,3 +288,15 @@ def test_groups_rank_weights_each_clause(db):
     single = _groups_rank(db, body, lexemes, slots, slots, slots, [1.0] * len(slots))
     double = _groups_rank(db, body, lexemes, slots, slots, slots, [2.0] * len(slots))
     assert double == pytest.approx(2 * single)
+
+
+def test_groups_rank_applies_the_alternative_factor(db):
+    lexemes, slots = db.execute(
+        "SELECT lexemes, word_of FROM es_query_words(ARRAY['calidad', 'escuela'])"
+    ).fetchone()
+    alts = list(slots)  # dos alternativas de una cláusula: "calidad" (escrita) y "escuela"
+    args = (lexemes, slots, alts, [1] * len(slots), [1.0] * len(slots))
+    factor = [1.0 if s == 1 else 0.7 for s in slots]
+    written = _groups_rank(db, "La calidad del sistema", *args, factor)
+    synonym = _groups_rank(db, "La escuela del sistema", *args, factor)
+    assert synonym == pytest.approx(0.7 * written)

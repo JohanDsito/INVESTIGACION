@@ -26,7 +26,7 @@ from typing import Sequence
 import psycopg
 from psycopg import sql
 
-from .compile import CompiledQuery, compile_query, exclusion_condition, match_condition
+from .compile import SYNONYM_WEIGHT, CompiledQuery, compile_query, exclusion_condition, match_condition
 from .pages import (
     PageRef,
     is_overlap_duplicate,
@@ -108,7 +108,7 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
     where = [match_condition(query, sql.Identifier("c", "text"))]
     params: dict = {"lex": list(query.rank_lexemes), "wo": list(query.rank_word_of),
                     "alt": list(query.rank_alt_of), "cl": list(query.rank_clause_of),
-                    "wt": list(query.rank_weight_of),
+                    "wt": list(query.rank_weight_of), "fx": list(query.rank_factor_of),
                     "exact": list(query.exact_words), "window": window}  # fmt: skip
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
@@ -119,7 +119,8 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
             SELECT c.id, c.chunk_index, c.text, c.overlap_prev,
                    d.doc_id, d.source_file, d.title,
                    es_rank_groups(c.text, %(lex)s::text[], %(wo)s::integer[], %(alt)s::integer[],
-                                  %(cl)s::integer[], %(wt)s::double precision[]) AS score
+                                  %(cl)s::integer[], %(wt)s::double precision[],
+                                  %(fx)s::double precision[]) AS score
             FROM chunks c
             JOIN documents d ON d.id = c.document_id
             WHERE {where}
@@ -277,15 +278,17 @@ def search(
     approximate: bool = True,
     threshold: float = DEFAULT_THRESHOLD,
     synonyms: bool = True,
+    synonym_weight: float = SYNONYM_WEIGHT,
 ) -> SearchResult:
     """Busca ``text`` (sintaxis de :mod:`.query`) y devuelve los mejores ``limit`` fragmentos.
 
     Primero las coincidencias por palabras; si sobran puestos y ``approximate`` está activo,
     las aproximadas con parecido ``>= threshold`` (0–1). Si las coincidencias por palabras
     llenan los ``limit`` puestos, la búsqueda aproximada no se hace. Con ``synonyms`` (por
-    defecto) se buscan también los sinónimos de la lista; ``result.notes`` dice cuáles.
+    defecto) se buscan también los sinónimos de la lista, con peso ``synonym_weight`` frente
+    a lo escrito (0,7); ``result.notes`` dice cuáles se añadieron.
     """
-    query = compile_query(conn, parse_query(text), synonyms=synonyms)
+    query = compile_query(conn, parse_query(text), synonyms=synonyms, synonym_weight=synonym_weight)
     rows, total = _ranked_rows(conn, query, doc_ids, window=_window(limit))
     _highlight(conn, query, rows)
     rows = _drop_overlap_duplicates(rows)[:limit]

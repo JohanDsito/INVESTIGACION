@@ -11,7 +11,8 @@ El análisis de palabras lo hace PostgreSQL con el mismo analizador del índice
   sinónimos de varias palabras, como frase);
 - ``excluded_phrases``: frases que no deben aparecer;
 - ``rank_*``: raíces para ordenar con ``es_rank_groups`` y resaltar (palabra, alternativa,
-  cláusula y peso de cada raíz; sin sinónimos, cada palabra es su propia cláusula);
+  cláusula, peso de la cláusula y factor de la alternativa: 1 para lo escrito y
+  ``synonym_weight`` para un sinónimo; sin sinónimos, cada palabra es su propia cláusula);
 - ``expansions``: qué sinónimos se añadieron, para mostrarlo ("también se buscó…");
 - ``exact_words``: las palabras con contenido tal como se escribieron (sin mayúsculas ni
   tildes), para desempatar: a igual relevancia va primero el fragmento que las contiene;
@@ -31,6 +32,9 @@ from psycopg import sql
 
 from .query import ParsedQuery
 from .synonyms import Expansion, find_synonyms
+
+
+SYNONYM_WEIGHT = 0.7  # peso de un sinónimo frente a lo escrito (decisión del 23 dic. 2026)
 
 
 class QueryError(Exception):
@@ -76,6 +80,7 @@ class CompiledQuery:
     rank_alt_of: tuple[int, ...] = ()
     rank_clause_of: tuple[int, ...] = ()
     rank_weight_of: tuple[float, ...] = ()
+    rank_factor_of: tuple[float, ...] = ()
 
     @property
     def notes(self) -> tuple[str, ...]:
@@ -121,7 +126,7 @@ def _clauses(conn: psycopg.Connection, expansions) -> tuple[list[Clause], list[E
     return clauses, kept, plain
 
 
-def _rank_arrays(conn: psycopg.Connection, plain: str, clauses: list[Clause]):
+def _rank_arrays(conn: psycopg.Connection, plain: str, clauses: list[Clause], synonym_weight: float):
     """Raíces y su palabra, alternativa, cláusula y peso para ``es_rank_groups``.
 
     Las palabras sueltas (y las de frases sin sinónimos) son cada una su propia cláusula con
@@ -134,20 +139,21 @@ def _rank_arrays(conn: psycopg.Connection, plain: str, clauses: list[Clause]):
         "CROSS JOIN LATERAL es_query_words(regexp_split_to_array(u.t, '\\s+')) AS q ORDER BY u.i",
         (texts,),
     ).fetchall()
-    lexemes, slots, alts, clause_ids, weights = [], [], [], [], []
+    lexemes, slots, alts, clause_ids, weights, factors = [], [], [], [], [], []
     base_lexemes, base_slots = rows[0]
     lexemes += base_lexemes
     slots += base_slots
     alts += base_slots
     clause_ids += base_slots
     weights += [1.0] * len(base_slots)
+    factors += [1.0] * len(base_slots)
     next_id = max(base_slots, default=0) + 1
     k = 1
     for clause in clauses:
         clause_id = next_id
         next_id += 1
         weight = float(len(set(rows[k][1])))  # palabras con contenido de lo escrito
-        for _ in clause.alternatives:
+        for n_alt, _ in enumerate(clause.alternatives):
             alt_lexemes, alt_slots = rows[k]
             k += 1
             alt_id = next_id
@@ -159,11 +165,21 @@ def _rank_arrays(conn: psycopg.Connection, plain: str, clauses: list[Clause]):
             alts += [alt_id] * len(alt_slots)
             clause_ids += [clause_id] * len(alt_slots)
             weights += [weight] * len(alt_slots)
-    return lexemes, slots, alts, clause_ids, weights
+            factors += [1.0 if n_alt == 0 else synonym_weight] * len(alt_slots)  # la 0 es lo escrito
+    return lexemes, slots, alts, clause_ids, weights, factors
 
 
-def compile_query(conn: psycopg.Connection, parsed: ParsedQuery, *, synonyms: bool = True) -> CompiledQuery:
-    """Compila la consulta. Con ``synonyms`` (por defecto) añade los sinónimos de la lista."""
+def compile_query(
+    conn: psycopg.Connection,
+    parsed: ParsedQuery,
+    *,
+    synonyms: bool = True,
+    synonym_weight: float = SYNONYM_WEIGHT,
+) -> CompiledQuery:
+    """Compila la consulta. Con ``synonyms`` (por defecto) añade los sinónimos de la lista,
+    que en el orden pesan ``synonym_weight`` (entre 0 y 1) frente a lo escrito."""
+    if not 0 < synonym_weight <= 1:
+        raise ValueError("synonym_weight debe estar entre 0 (excluido) y 1.")
     if parsed.is_empty:
         raise QueryError("Escribe al menos una palabra para buscar (las exclusiones solas no bastan).")
     warnings = list(parsed.warnings)
@@ -188,7 +204,7 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery, *, synonyms: bo
         ]
     )
     (tsquery,) = conn.execute(sql.SQL("SELECT ({})::text").format(tsquery_sql)).fetchone()
-    lexemes, word_of, alt_of, clause_of, weight_of = _rank_arrays(conn, plain, clauses)
+    lexemes, word_of, alt_of, clause_of, weight_of, factor_of = _rank_arrays(conn, plain, clauses, synonym_weight)
     if not tsquery:
         raise QueryError(
             "La búsqueda solo tiene palabras vacías (de, la, el…). Añade alguna palabra con contenido."
@@ -245,6 +261,7 @@ def compile_query(conn: psycopg.Connection, parsed: ParsedQuery, *, synonyms: bo
         rank_alt_of=tuple(alt_of),
         rank_clause_of=tuple(clause_of),
         rank_weight_of=tuple(weight_of),
+        rank_factor_of=tuple(factor_of),
     )
 
 
