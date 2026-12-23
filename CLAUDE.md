@@ -382,6 +382,8 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **PowerShell 5.1** parte los argumentos que llevan comillas dobles dentro (`'"capital cultural" -habitus'` llega como `capital` y `cultural -habitus`; verificado). Las frases se escriben con comillas latinas o curvas, que llegan intactas; las citas largas, con `--archivo`.
    - Con los libros, desde la línea de comandos: una frase de la PDF 40 da "p. 44" y el título bien escrito encuentra "nunliiative" en la p. 59.
 
+**Aplicado en Supabase (23 dic. 2026, con confirmación del desarrollador):** migraciones 0007–0010 sin errores, por el Session pooler; repetir `migrar` no cambia nada. Las funciones nuevas (`es_rank`, `es_query_words`, `es_phrase_words`, `es_phrase_count` y `es_rank_groups`, solo con la firma de 0010) no se pueden ejecutar como `anon` ni como `authenticated` ni como PUBLIC (`anon` recibe «permiso denegado»); ninguna de las 19 funciones de `public` queda expuesta. Siguen las 11 tablas con RLS y sin políticas. Espacio: 12,1 MB (2,4 %), igual que antes. `buscar` y `verificar` responden allí sin errores (sin resultados: los libros no se cargan en Supabase).
+
 **Criterios de aceptación del Paso 3**
 1. Una frase conocida de *Respuestas* devuelve su fragmento con la página impresa correcta (PDF 40 → 44, alta). Las frases se toman del JSON al ejecutar: el repositorio no guarda texto de los libros.
 2. Una cita bien escrita de *El oficio* ("Qualitative…") encuentra el pasaje con OCR dañado ("nunliiative…") y su página.
