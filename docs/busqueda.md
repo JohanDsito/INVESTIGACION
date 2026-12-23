@@ -106,6 +106,20 @@ estos tres resultados:
   "coincide", porque el escáner cometió errores. En las pruebas (con errores de escáner
   simulados), ninguna cita correcta se perdió, ni siquiera con una de cada cinco letras dañada.
 
+## Cuánto tarda
+
+Medido en un computador de desarrollo con una biblioteca simulada de 15.000 páginas (el
+tamaño previsto para tu biblioteca completa):
+
+- Casi todas las búsquedas responden en menos de un segundo.
+- Las palabras que aparecen en casi todos los documentos ("campo", "sociólogo" en una
+  biblioteca de Bourdieu) pueden tardar uno o dos segundos, porque hay que ordenar miles de
+  fragmentos. Añadir una segunda palabra lo acelera: "habitus campo" tarda la cuarta parte.
+- El verificador de citas responde en menos de medio segundo.
+
+Cuando el sistema esté publicado en internet los tiempos pueden ser algo mayores; se volverán
+a medir allí.
+
 ## Página de cada resultado
 
 Cada resultado indica la **página impresa** en la que está la coincidencia, no solo la del

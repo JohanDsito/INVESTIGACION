@@ -6,12 +6,13 @@ Comprueba si una cita está en la biblioteca y dónde (documento, páginas, pasa
    palabras cortadas a final de línea unidas de nuevo. Las citas largas se parten en trozos
    (:func:`split_pieces`).
 2. Candidatos de dos fuentes, las dos con índice:
-   - trigramas (``word_similarity`` ≥ 0,6 con ``chunks_text_trgm_idx``): el pasaje casi igual;
+   - trigramas (``word_similarity`` ≥ 0,8 con ``chunks_text_trgm_idx``): el pasaje casi igual;
    - palabras de la cita (índice de texto completo): los fragmentos que reúnen más palabras,
      pesando más las raras. Encuentra pasajes con OCR dañado aunque los trigramas no basten:
      las palabras que quedaron intactas bastan. Con umbrales de trigramas más bajos el índice
      no filtra (con 0,4 devolvía 1.933 de 1.967 fragmentos) y cada cita tardaba ~0,7 s con
-     solo dos libros.
+     solo dos libros; con 0,6 y 15.000 páginas, una mediana de 1,6 s y hasta 5,6 s. Con 0,8:
+     0,24 s y 0,54 s, y la calibración da los mismos números (tarea 7, 23 dic. 2026).
 3. Cada candidato se alinea con ``difflib.SequenceMatcher(autojunk=False)`` sobre el texto
    de sus páginas y las vecinas (:func:`align`), así que una cita que cruza de página tiene
    las dos. Antes, una votación barata (grupos de 4 letras y palabras enteras) propone dónde
@@ -45,7 +46,7 @@ MATCH_THRESHOLD = 95.0
 PARTIAL_THRESHOLD = 75.0
 
 PIECE_CHARS = 400  # largo máximo (normalizado) de un trozo de cita
-CANDIDATE_THRESHOLD = 0.6  # word_similarity mínimo para ser candidato por trigramas
+CANDIDATE_THRESHOLD = 0.8  # word_similarity mínimo para ser candidato por trigramas (tarea 7)
 CANDIDATES_PER_PIECE = 8  # por cada fuente de candidatos
 WORD_ANCHORS = 4  # ventanas que proponen las palabras enteras
 GRAM = 4  # largo de los grupos de letras que votan dónde está el pasaje

@@ -340,10 +340,27 @@ _REPORTS = pytest.StashKey[dict[str, list[str]]]()
 SEARCH_SECTION = "Búsqueda en español: pares de prueba"
 SIZE_SECTION = "Espacio: medición con los dos libros"
 VERIFY_SECTION = "Verificador de citas: calibración de umbrales"
+TIMING_SECTION = "Tiempos de respuesta con 15.000 páginas simuladas"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--medir-tiempos", action="store_true", default=False,
+        help="Mide los tiempos de búsqueda y verificación con 15.000 páginas simuladas (3–4 min).",
+    )  # fmt: skip
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.stash[_REPORTS] = {SEARCH_SECTION: [], SIZE_SECTION: [], VERIFY_SECTION: []}
+    config.stash[_REPORTS] = {SEARCH_SECTION: [], SIZE_SECTION: [], VERIFY_SECTION: [], TIMING_SECTION: []}
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--medir-tiempos"):
+        return
+    skip = pytest.mark.skip(reason="medición de tiempos: se activa con --medir-tiempos")
+    for item in items:
+        if "timing" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture
@@ -362,6 +379,12 @@ def size_report(request: pytest.FixtureRequest) -> list[str]:
 def verify_report(request: pytest.FixtureRequest) -> list[str]:
     """Líneas que se muestran al final de pytest, en la sección "Verificador de citas"."""
     return request.config.stash[_REPORTS][VERIFY_SECTION]
+
+
+@pytest.fixture(scope="session")
+def timing_report(request: pytest.FixtureRequest) -> list[str]:
+    """Líneas que se muestran al final de pytest, en la sección "Tiempos de respuesta"."""
+    return request.config.stash[_REPORTS][TIMING_SECTION]
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config) -> None:
