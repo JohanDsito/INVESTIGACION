@@ -84,8 +84,33 @@ Conviene saber:
 - Las aproximadas solo aparecen si sobran puestos después de las exactas. Si una búsqueda tiene
   muchas coincidencias exactas, no se buscan aproximadas.
 - Las exclusiones (`-palabra`) y el filtro por documento también se aplican a las aproximadas.
+- **La búsqueda aproximada se corta a los 2 segundos.** En una biblioteca grande puede tardar
+  más; entonces no se muestran aproximadas y un aviso lo dice. Puedes lanzarla a propósito,
+  sin ese límite, eligiendo uno o más documentos (en la interfaz será un botón): en un
+  documento tarda menos de medio segundo.
 - Un resultado aproximado puede ser solo parecido, no lo que buscabas: revisa siempre el texto
   antes de citarlo.
+
+## Palabras muy comunes
+
+Ordenar por relevancia obliga a revisar cada fragmento que coincide. Si una búsqueda coincide
+con **más de 1.000 fragmentos** (contando los sinónimos), el sistema no los ordena: muestra
+algunos **sin ordenar por relevancia**, en el orden de la biblioteca (por documento y página),
+y lo avisa así:
+
+> "calidad" aparece en 4.250 fragmentos: demasiados para ordenarlos por relevancia, así que
+> se muestran sin ordenar por relevancia (por documento y página). Añade otra palabra
+> (p. ej.: calidad Banco Mundial) o elige un documento.
+
+En tu biblioteca pasará con las palabras centrales de la tesis: "calidad", "educación",
+"educativa". Para obtener los mejores resultados primero:
+
+- **Añade otra palabra:** "calidad Banco Mundial", "calidad evaluación docente".
+- **O elige un documento:** dentro de un documento casi ninguna palabra pasa de 1.000
+  fragmentos.
+
+Si la búsqueda tiene una frase (o un sinónimo de varias palabras), el número del aviso es un
+máximo ("hasta 4.250"): cuenta también fragmentos con esas palabras no seguidas.
 
 ## Verificador de citas
 
@@ -113,17 +138,19 @@ estos tres resultados:
 
 ## Cuánto tarda
 
-Medido en un computador de desarrollo con una biblioteca simulada de 15.000 páginas (el
-tamaño previsto para tu biblioteca completa):
+Medido con el sistema publicado en internet (servicios gratuitos) y una biblioteca de prueba
+de 15.000 páginas, el tamaño previsto para tu biblioteca completa:
 
-- Casi todas las búsquedas responden en menos de un segundo.
-- Las palabras que aparecen en casi todos los documentos ("campo", "sociólogo" en una
-  biblioteca de Bourdieu) pueden tardar uno o dos segundos, porque hay que ordenar miles de
-  fragmentos. Añadir una segunda palabra lo acelera: "habitus campo" tarda la cuarta parte.
-- El verificador de citas responde en menos de medio segundo.
+- Casi todas las búsquedas responden en menos de un segundo, también las de palabras muy
+  comunes (que salen sin ordenar, ver arriba).
+- Una palabra común dentro de un solo documento, con sus sinónimos, puede tardar unos dos o
+  tres segundos.
+- La búsqueda aproximada se corta a los 2 segundos.
+- El verificador de citas responde en uno o dos segundos.
+- Si nadie ha usado el sistema en los últimos 15 minutos, la primera consulta tarda alrededor
+  de un minuto: el servidor gratuito se apaga y tiene que despertar.
 
-Cuando el sistema esté publicado en internet los tiempos pueden ser algo mayores; se volverán
-a medir allí.
+Detalle de las mediciones en `docs/api.md`.
 
 ## Página de cada resultado
 

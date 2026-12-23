@@ -1,0 +1,140 @@
+# API — tiempos medidos en Render (Paso API, tarea 4)
+
+Medición del 23 dic. 2026. La API completa (rutas, cuentas, despliegue) se documenta en la
+tarea 7; aquí van los tiempos y las decisiones que salieron de ellos.
+
+## Montaje
+
+- **API:** Render, plan gratis (0,1 CPU, 512 MB), región Virginia.
+- **Base:** un **segundo proyecto de Supabase**, solo para medir (plan gratis, `us-east-1`,
+  Session pooler). La base del cliente no se tocó.
+- **Corpus:** *Don Quijote* (Proyecto Gutenberg n.º 2000, dominio público), convertido al JSON
+  del procesador con `backend/tools/medicion_render.py corpus` y cargado 21 veces:
+  **14.889 páginas y 66.969 fragmentos, 228,8 MB.**
+  - **El tamaño depende de la densidad del texto.** Este corpus da 4,5 fragmentos por página;
+    los dos libros de prueba dan 3,6. Con los libros, 15.000 páginas se proyectaban en
+    ~195 MB (39 %), y con este corpus ocupan 228,8 MB (46 % de 0,5 GB). La proyección de
+    `docs/modelo_datos.md` §8 sigue siendo una estimación: hay que volver a medir con los
+    documentos reales del cliente.
+  - Sinónimos de prueba: «caballero», «hidalgo» y «caballero andante» (una frase).
+- **Método:** `medicion_render.py medir URL --json corpus.json`, mediana de 3.
+  - **Servidor:** tiempo dentro de la API (`Server-Timing`), consultas a la base incluidas.
+  - **Total:** desde un PC en Colombia hasta Virginia, ida y vuelta incluida.
+
+## Antes y después
+
+Antes: la búsqueda tal como quedó en el Paso 3. Después: decisiones B y D (ver abajo). Mismas
+consultas, misma base, mismo servicio. Tiempos en ms.
+
+| Operación | Servidor antes | Servidor después | Total antes | Total después | Resultado después |
+|---|---:|---:|---:|---:|---|
+| Inicio de sesión (argon2id) | 1.353 | 1.376 | 1.678 | 1.698 | sin cambios (decisión: se deja) |
+| `/health` | 10 | 9 | 598 | 384 | |
+| «caballero» (sinónimos por defecto) | **10.345** | **183** | 11.896 | 518 | hasta 18.711, sin ordenar |
+| «caballero» con sinónimos | **10.088** | **189** | 10.640 | 530 | hasta 18.711, sin ordenar |
+| «caballero» sin sinónimos | **5.895** | **173** | 6.752 | 563 | 17.451, sin ordenar |
+| Dos palabras («molinos viento») | 283 | 337 | 664 | 1.009 | 252, ordenadas |
+| Frase («en un lugar de la Mancha») | 320 | 328 | 649 | 674 | 105, ordenadas |
+| Exclusión («Dulcinea -Toboso») | 1.069 | 98 | 1.696 | 439 | 2.814, **sin ordenar** |
+| Sin tildes («insula gobernador») | 859 | 79 | 1.217 | 510 | 1.806, **sin ordenar** |
+| Con errores, aproximada («Dulsinea del Tovoso señora») | **4.340** | **2.058** | 5.188 | 2.629 | aproximada **cortada**, 0 resultados (antes 20) |
+| Sin resultados («xqzw») | 75 | 74 | 431 | 409 | |
+| *Nuevo:* «caballero» en un documento | — | 2.277 | — | 2.637 | 891, ordenadas |
+| *Nuevo:* aproximada completa en un documento | — | 410 | — | 774 | 20 aproximadas |
+| Verificar: cita copiada | 1.080 | 1.277 | 2.614 | 2.600 | coincide, 100 % |
+| Verificar: cita copiada (otra) | 1.472 | 1.360 | 1.895 | 1.792 | coincide, 100 % |
+| Verificar: OCR dañado al 10 % | 1.065 | 1.265 | 1.701 | 1.905 | revisar, 89,7 % |
+| Verificar: cita inventada | 883 | 744 | 1.414 | 1.186 | no encontrada, 38,3 % |
+
+El verificador no cambió: sus diferencias (±200 ms) son variación entre mediciones, igual que
+la de «dos palabras».
+
+## Diagnóstico (antes de las decisiones)
+
+Desde el PC, directo a la base de medición, el tiempo se iba casi todo en la CPU de Supabase,
+no en Render: ordenar obliga a analizar de nuevo el texto de cada candidato (`es_tsvector` no
+se guarda; decisión de espacio del Paso 2).
+
+| Consulta | Tiempo desde el PC | Consultas a la base |
+|---|---:|---:|
+| «caballero» sin sinónimos | 7.655 ms | 6 |
+| «caballero» con sinónimos | 11.683 ms | 13 |
+| «Dulsinea del Tovoso señora» | 6.002 ms | 13 |
+| «molinos viento» | 1.190 ms | 8 |
+
+## Decisiones (23 dic. 2026)
+
+- **Palabras muy comunes: opción B.** Se descartaron:
+  - A (guardar las formas analizadas): 115 MB más, y seguía lenta;
+  - C (plan de pago): fuera del presupuesto.
+- **Búsqueda aproximada: opción D**, corte a los 2 s con aviso, más lo de la E: si se cortó, la
+  respuesta indica que se puede lanzar a propósito, filtrada por documento y sin el corte. En
+  la interfaz (Paso 4) será un botón.
+- **Inicio de sesión:** argon2id se deja como está. 1,4 s una vez por sesión es aceptable.
+
+### B: umbral de coincidencias
+
+1. Antes de ordenar se cuentan las coincidencias **solo con el índice**, con el `tsquery`, que
+   ya incluye los sinónimos. Cuesta 3–52 ms con 15.000 páginas.
+   - Contar con la condición completa costaba 3,8 s con sinónimos: un sinónimo de varias
+     palabras («caballero andante») obliga a comprobar la frase en cada candidato.
+   - Sin frases el recuento es exacto. Con frases es un máximo, y el aviso dice «hasta N».
+2. Si pasa del umbral, se toma una muestra (2–130 ms) y se muestra **sin ordenar por
+   relevancia**, por documento y página.
+   - `ranked: false`, `order: "library"`, `order_label: "sin ordenar por relevancia (por
+     documento y página)"` y `score: null` en cada resultado.
+   - Un aviso sugiere añadir una palabra o elegir un documento: «"calidad" aparece en N
+     fragmentos: demasiados para ordenarlos por relevancia, así que se muestran sin ordenar
+     por relevancia (por documento y página). Añade otra palabra (p. ej.: calidad Banco
+     Mundial) o elige un documento.»
+   - El ejemplo va **sin comillas**: con comillas (rectas, curvas o latinas) la consulta sería
+     una frase exacta.
+   - Probado con «calidad», «educación» y «educativa»; esta última cuenta también los
+     fragmentos con «educación», porque coinciden por familia.
+
+**Medición del umbral.** `search()` completo, en la base de medición, sin la red (desde el PC,
+descontando 100 ms por consulta):
+
+| Consulta | Documentos | Candidatos | En la base | Por candidato |
+|---|---:|---:|---:|---:|
+| «caballero» sin sinónimos | 1 | 831 | 855 ms | 1,03 ms |
+| «caballero» sin sinónimos | 2 | 1.662 | 1.391 ms | 0,84 ms |
+| «caballero» sin sinónimos | 3 | 2.493 | 1.910 ms | 0,77 ms |
+| «caballero» con sinónimos | 1 | 891 | 1.339 ms | 1,50 ms |
+| «caballero» con sinónimos | 2 | 1.782 | 2.568 ms | 1,44 ms |
+| «caballero» con sinónimos | 3 | 2.673 | 3.325 ms | 1,24 ms |
+| «señora» | 1 | 1.412 | 2.293–2.500 ms | 1,6–1,8 ms |
+| «señora» | 2 | 2.824 | 4.289–4.297 ms | 1,5 ms |
+
+**Umbral fijado: 1.000 coincidencias** (`RANK_LIMIT` en `api.search.engine`; en la API,
+`API_RANK_LIMIT`, 0 = ordenar siempre). Con 1.500, «señora» ya pasaba de 2,3 s en la base.
+
+**Salvedades del umbral:**
+
+- **El costo por candidato varía mucho**: de 0,4 ms («Dulcinea -Toboso»: 2.814 candidatos en
+  1,07 s antes del cambio) a 2,5 ms («caballero» con sinónimos en un documento: 891 en 2,3 s en
+  Render). Un umbral por número de coincidencias es grueso:
+  - deja sin ordenar consultas que ya eran rápidas (la exclusión y «sin tildes» de la tabla);
+  - deja ordenar algunas que tardan más de 2 s («caballero» con sinónimos en un documento).
+- La CPU de Supabase gratis es compartida: los tiempos varían entre mediciones.
+
+### D + E: corte de la búsqueda aproximada
+
+- La consulta aproximada corre en un punto de guardado con un `statement_timeout` local de
+  2.000 ms (`APPROXIMATE_TIMEOUT_MS`; en la API, `API_APPROXIMATE_TIMEOUT_MS`, 0 = sin corte).
+  Al salir, el límite general (30 s) y el umbral de trigramas vuelven a su valor.
+- Si se corta: `approximate_status: "cut"`, `approximate_total: null` y un aviso. Sin
+  documentos: «Puedes lanzarla a propósito, sin límite de tiempo, eligiendo uno o más
+  documentos». Con documentos: «…en los documentos elegidos».
+- `approximate_full=true` (en el comando, `--aproximada-completa`) la hace sin el corte y
+  **exige** uno o más `doc`; si no, responde 400. Sigue valiendo el límite general de 30 s.
+- Otros estados: `off` (desactivada), `not_needed` (las exactas llenan los puestos) y `done`.
+- Con el corte, una búsqueda con errores en toda la biblioteca puede quedar **sin resultados**
+  (en la medición, antes daba 20 aproximadas). En un documento, la búsqueda completa tarda
+  0,4 s.
+
+## Pendiente de medir
+
+- Con los documentos reales del cliente: tamaño por página y costo por candidato.
+- Con la API conectada a la base real (en la misma región): `/health` y una búsqueda sin
+  documentos (la base real no tiene libros cargados).
