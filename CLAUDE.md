@@ -393,3 +393,98 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 6. Nunca se muestra como segura una página dudosa.
 7. Una cita inventada sale "no encontrada".
 8. Tiempo de respuesta a 15.000 páginas medido y documentado.
+
+## 15. Paso API — API, inicio de sesión, R2 y publicación (plan aprobado el 23 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance:** API con FastAPI, inicio de sesión desde el principio (la API expone textos con derechos de autor), subida desde el procesador, Cloudflare R2 y publicación en Render. **Fuera:** las rutas de evidencias (guardar, descartar, restaurar) van en el Paso 4, junto con el botón "Guardar como evidencia"; la interfaz web; la búsqueda semántica.
+
+**Riesgo principal:** Render gratis da 512 MB y **0,1 CPU**. El verificador usa mucha CPU (`difflib`): 200–400 ms en local podrían ser segundos allí. Por eso se publica y se mide en la tarea 4, antes de R2 y de la subida.
+
+**Diseño**
+- Aplicación FastAPI dentro del paquete `api` del backend. Rutas en inglés, mensajes en español. Pool pequeño de conexiones (`psycopg-pool`) por el Session pooler.
+- Rutas:
+  - `GET /health`: sin sesión y sin datos; solo comprueba la base.
+  - `POST /auth/login`, `POST /auth/logout` y `GET /auth/me`.
+  - `GET /search`, con los mismos parámetros que `buscar`.
+  - `POST /verify`.
+  - `GET /documents` y `GET /documents/{doc_id}`.
+  - `GET /documents/{doc_id}/pdf`: enlace firmado de R2 que vence en 5 minutos o menos. El bucket es privado.
+  - Las rutas de la subida.
+- **Inicio de sesión propio** (decisión del 23 dic. 2026, opción a): usuarios en la base, contraseñas con argon2id y token de sesión opaco enviado en cada petición (`Authorization: Bearer`). En la base solo se guarda el hash del token. Las sesiones vencen y cerrar sesión las invalida. Los intentos fallidos se limitan.
+  - El procesador usa su propio token, revocable.
+  - Todas las tablas de autenticación van en el esquema `admin`, que la API de Supabase no expone.
+  - Comandos: `crear-usuario` (pide la contraseña sin mostrarla), `crear-token-procesador` y `revocar`.
+  - Recuperar una contraseña: con un comando del desarrollador.
+- **Cuentas:** dos, separadas y con los mismos permisos: el investigador y el desarrollador (mantenimiento). Cada una tiene su propia contraseña.
+- **Registro de acciones** (decisión del 23 dic. 2026): la base guarda quién hizo cada acción y cuándo: inicio de sesión (también los fallidos, con el nombre intentado), cierre de sesión, subida y reemplazo de documentos, y creación y revocación de tokens. El registro no se edita ni se borra. En el Paso 4 se suman guardar, descartar y restaurar evidencias (`evidence_events` recibe entonces quién lo hizo).
+- **Subida:** comando `processor subir salida\libro.json --pdf libro.pdf`.
+  1. La API comprueba por `sha256` que el PDF no esté ya cargado y devuelve enlaces firmados de R2.
+  2. El procesador sube **directo a R2** el PDF y el JSON completo comprimido (`docs/<sha256>/original.pdf` y `docs/<sha256>/procesado.json.gz`), sin pasar por la memoria de Render.
+  3. Envía a la API solo las páginas y los fragmentos, sin `lines` ni cajas de palabras.
+  4. La API comprueba que los archivos estén en R2, carga la base y avisa del espacio.
+  - Repetir la subida no duplica nada.
+  - El procesador sube con `urllib` (biblioteca estándar): **sin dependencias nuevas** y nunca con psycopg.
+- **Seguridad:**
+  - Toda ruta salvo `/health` exige sesión; una prueba recorre todas las rutas y exige 401 sin ella.
+  - CORS queda cerrado hasta que exista la interfaz.
+  - Los registros no guardan texto de los documentos.
+  - Los secretos van en variables de entorno de Render; en el repositorio solo un `.env.example` sin valores.
+  - Regla de §13: toda tabla nueva en `public` activa RLS y toda función nueva en `public` hace REVOKE EXECUTE … FROM PUBLIC.
+- **Anti-pausa de Supabase** (decisión del 23 dic. 2026): GitHub Actions llama a `/health` **cada 2–3 días**, no cada semana, porque la pausa llega a los 7 días. Esa llamada despierta Render y consulta la base. Si la llamada falla, el flujo termina en error y GitHub lo muestra.
+- **R2:** el bucket lo crea el desarrollador con la guía de Claude. **Si al crearlo Cloudflare pide un medio de pago, se detiene el trabajo y se avisa al desarrollador: esa decisión es suya.**
+- **Medición en Render** (decisión del 23 dic. 2026, opción a con condición):
+  - Se mide en un **segundo proyecto de Supabase**, solo para medir. Se llena con un libro en español de dominio público, procesado y copiado hasta unas 15.000 páginas, y se borra al terminar. La base del cliente no se toca.
+  - Antes, el desarrollador confirma cuántos proyectos activos tiene (el plan gratis permite dos por cuenta).
+  - Si no hay espacio: opción b. Se mide en la base real con un documento pequeño de dominio público y las 15.000 páginas solo en local.
+- **Dependencias nuevas** (solo backend; licencias en la tarea 0):
+  - FastAPI y uvicorn.
+  - argon2-cffi, para cifrar las contraseñas.
+  - boto3, para firmar los enlaces de R2.
+  - psycopg-pool.
+  - httpx, solo en las pruebas.
+- **Pruebas:**
+  - La API se prueba con el cliente de pruebas de FastAPI contra el clúster desechable.
+  - R2 se sustituye por un almacén en memoria; la prueba real con R2 es aparte y manual.
+
+**Tareas**
+0. ~~Verificar límites actuales y licencias; plan en este archivo y `docs/licencias.md`.~~ Hecha (23 dic. 2026, páginas oficiales).
+   - **Render** (`render.com/docs/free`, `render.com/docs/compute-plans`):
+     - Free: 0,1 CPU y 512 MB. 750 horas gratis por espacio de trabajo y mes: un servicio siempre encendido usa ~744, y el que se apaga no consume. Si se acaban, Render suspende los servicios gratis hasta el mes siguiente.
+     - Se apaga tras 15 min sin tráfico y despierta en ~1 min. Disco efímero, sin SSH; puede reiniciarse en cualquier momento.
+     - **Tráfico iniciado por el servicio:** Render puede suspender un servicio gratis que genere un volumen de tráfico "inusualmente alto" hacia afuera, incluidos una base externa y un almacenamiento externo. No da cifra. Es otra razón para que los PDF y JSON vayan directo del PC a R2 y nunca pasen por Render.
+     - La página no dice si el plan gratis puede elegir región: se comprueba al crear el servicio (tarea 4).
+   - **Supabase** (`compute-and-disk`, `connection-management`, `connecting-to-postgres`, `pricing`, `billing-faq`):
+     - Nano (gratis): 60 conexiones directas, 200 clientes del pooler y un pool de 15 por rol. "Los recursos del plan gratis pueden cambiar."
+     - La conexión directa es solo IPv6 en el plan gratis; el pooler en modo sesión (puerto 5432) es IPv4 y es el recomendado para un backend persistente. Se sigue con él. El pool de la API será pequeño (máximo 4), para dejar sitio a los comandos.
+     - **Dos proyectos gratis activos por organización**, contando los de todos sus propietarios y administradores; los pausados no cuentan.
+     - Pausa tras 1 semana de inactividad. Las páginas no dicen qué cuenta como actividad: por eso la llamada anti-pausa hace una consulta real a la base.
+   - **GitHub Actions** (`events-that-trigger-workflows`, `about-billing-for-github-actions`, `notifications-for-workflow-runs`):
+     - El cron va en UTC, corre solo en la rama por defecto y como mínimo cada 5 min.
+     - **Puede retrasarse o descartarse con carga alta** (sobre todo en punto): se programa fuera de la hora en punto.
+     - Cron previsto: `23 9 */2 * *`, a las 9:23 UTC los días impares, nunca más de 2 días entre llamadas. Si se pierde una, quedan 4 días hasta la pausa.
+     - La desactivación automática tras 60 días sin actividad solo se documenta para repositorios **públicos**.
+     - En privados, GitHub Free incluye 12 USD de cómputo al mes (unos 2.000 min de Linux, cálculo propio). Cada llamada usa 1–2 min, porque espera a que Render despierte.
+     - Los avisos de los flujos programados van al usuario que creó el flujo. La página no dice si el aviso por fallo está activo por defecto: el desarrollador lo revisa en su configuración de notificaciones de GitHub (Actions → avisar de los fallos).
+   - **Licencias:** árbol completo revisado (28 paquetes), todos MIT, BSD, Apache, PSF o MIT-0, salvo dos:
+     - psycopg-pool (LGPL-3.0), con la misma nota que psycopg;
+     - certifi (MPL-2.0), que solo entra por httpx, es decir, solo en las pruebas.
+     - Detalle en `docs/licencias.md`.
+1. Esqueleto de la API: configuración, pool, `/health`, errores en español.
+2. Inicio de sesión y registro de acciones: migración `0011` (esquema `admin`), comandos de usuarios y tokens, rutas `/auth`.
+3. Rutas de búsqueda, verificador y documentos.
+4. Publicar en Render (región Virginia, la de Supabase `us-east-1`) y medir allí búsqueda y verificador, con confirmación. Si es lento, se proponen soluciones antes de seguir.
+5. R2: bucket privado, enlaces firmados y descarga del PDF.
+6. Subida: rutas de la API y `processor subir`. Prueba real con un documento de dominio público.
+7. Anti-pausa (GitHub Actions cada 2–3 días), `docs/api.md`, README y comprobación final con la base real.
+
+**Criterios de aceptación del Paso API**
+1. Sin sesión válida, toda ruta salvo `/health` responde 401.
+2. Las contraseñas se guardan con argon2id; los intentos fallidos se limitan; cerrar sesión invalida el token; las sesiones vencen.
+3. Hay dos cuentas separadas, y el registro de acciones dice quién inició sesión y quién subió cada documento.
+4. La búsqueda y el verificador dan por la API lo mismo que las funciones (en local: PDF 40 → "p. 44").
+5. Una subida deja el PDF y el JSON en R2, con nombre por `sha256`, y las páginas y fragmentos en la base. Repetirla no duplica nada.
+6. El PDF solo se descarga con sesión, mediante un enlace que vence en 5 minutos o menos.
+7. La API está publicada en Render, con los tiempos medidos allí y documentados. La llamada anti-pausa corre cada 2–3 días y falla de forma visible.
+8. No hay secretos en el repositorio ni en los registros.

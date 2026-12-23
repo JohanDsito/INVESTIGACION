@@ -36,6 +36,37 @@ Estas librerías van **solo en el backend**. El procesador, que se instala en el
 instala desde PyPI en el servidor. La LGPL no obliga a publicar el código del sistema que la usa así; si algún día se
 modificara psycopg o se distribuyera dentro de un ejecutable, habría que revisar de nuevo las obligaciones.
 
+## Revisadas para el Paso API (backend; se instalan en la tarea 1)
+
+Árbol completo resuelto con `pip install --dry-run --report` (sin instalar) y licencia tomada de los metadatos de
+cada paquete en PyPI (`License-Expression` o clasificadores), el 2026-12-23. Van **solo en el backend**.
+
+| Componente | Versión revisada | Licencia | Lo pide |
+|---|---|---|---|
+| fastapi | 0.168.4 | MIT | (directa) |
+| starlette | 1.11.2 | BSD-3-Clause | fastapi |
+| pydantic / pydantic_core | 2.14.4 / 2.50.5 | MIT | fastapi |
+| annotated-types, typing-inspection, annotated-doc | 0.8.0, 0.4.5, 0.0.7 | MIT | pydantic / fastapi |
+| anyio | 4.16.0 | MIT | starlette |
+| opentelemetry-api | 1.46.2 | Apache-2.0 | fastapi (solo la API, sin exportar nada) |
+| uvicorn | 0.58.0 | BSD-3-Clause | (directa) |
+| click, h11 | 8.5.1, 0.16.0 | BSD-3-Clause, MIT | uvicorn |
+| argon2-cffi | 25.1.0 | MIT | (directa) |
+| argon2-cffi-bindings | 26.2.0 | MIT | argon2-cffi |
+| cffi, pycparser | 2.1.1, 3.12 | MIT-0, BSD-3-Clause | argon2-cffi-bindings |
+| boto3, botocore, s3transfer | 1.45.7, 1.45.7, 0.19.5 | Apache-2.0 | (directa) |
+| jmespath, urllib3, python-dateutil | 1.1.0, 2.8.1, 4.0.0 | MIT, MIT, BSD-3-Clause | botocore |
+| psycopg-pool | 3.3.4 | LGPL-3.0-only | (directa) |
+| typing_extensions, tzdata | 4.16.0, 2026.6 | PSF-2.0, Apache-2.0 | varias (ya adoptadas en el Paso 2) |
+| httpx, httpcore, idna (**solo pruebas**) | 0.29.0, 1.0.9, 3.22 | BSD-3-Clause | cliente de pruebas de FastAPI |
+| certifi (**solo pruebas**) | 2026.11.20 | MPL-2.0 | httpx, httpcore |
+
+- **psycopg-pool** es de la misma familia que psycopg y tiene la misma licencia (LGPL-3.0); aplica la misma nota del Paso 2:
+  se usa sin modificar e instalado desde PyPI en el servidor.
+- **certifi (MPL-2.0)** solo entra por httpx, que se usa en las pruebas y no se instala en el servidor. La MPL-2.0 es
+  copyleft por archivo: solo obligaría a publicar cambios hechos a los propios archivos de certifi, que no se modifican.
+- El procesador no recibe ninguna dependencia nueva: sube con `urllib` de la biblioteca estándar.
+
 ## Descartadas
 
 | Componente | Licencia | Fuente | Motivo |
