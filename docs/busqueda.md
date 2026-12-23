@@ -26,13 +26,19 @@ dice qué añadió:
 
 - Están **activos por defecto** y se pueden desactivar en cada búsqueda.
 - Un sinónimo de varias palabras se busca como **frase** (las palabras seguidas).
-- No importan las tildes ni las mayúsculas. Si escribes un término largo ("calidad de la
-  educación"), se reconoce ese y no uno más corto que contenga ("calidad").
+- No importan las tildes ni las mayúsculas, ni el plural: "calidades" o "instituciones"
+  activan "calidad" o "institución". Las palabras de la misma familia no: "educativa" no
+  activa los sinónimos de "educación".
+- Si escribes un término largo ("calidad de la educación"), se reconoce ese y no uno más
+  corto que contenga ("calidad").
 - Entre comillas, la frase se expande solo si es exactamente un término de la lista.
 - **El menos no se expande:** `-calidad` quita solo los fragmentos que dicen "calidad", no los
   que dicen "eficiencia interna".
-- Un sinónimo cuenta igual que lo que escribiste. A igual relevancia va primero el resultado
-  con tu palabra tal como la escribiste.
+- **Un sinónimo pesa menos que lo que escribiste** (un 70 %; se puede cambiar). Por eso,
+  entre pasajes de longitud parecida, primero van los que dicen lo que escribiste, aunque otro
+  repita el sinónimo varias veces. Un sinónimo solo pasa delante cuando el pasaje es claramente
+  más relevante: por ejemplo, un párrafo corto centrado en "escuela" frente a una sola mención
+  de "sistema escolar" en un pasaje largo.
 
 ## Palabras de la misma familia
 
@@ -76,6 +82,29 @@ Conviene saber:
 - Las exclusiones (`-palabra`) y el filtro por documento también se aplican a las aproximadas.
 - Un resultado aproximado puede ser solo parecido, no lo que buscabas: revisa siempre el texto
   antes de citarlo.
+
+## Verificador de citas
+
+Sirve para comprobar que una cita de tu tesis está, tal cual, en un documento de la
+biblioteca, y en qué página. Escribes o pegas la cita y el verificador responde con uno de
+estos tres resultados:
+
+| Resultado | Qué significa |
+|---|---|
+| **coincide** (95 % o más) | El documento dice eso. Se muestran la página y el pasaje. |
+| **coincide en parte: revisar** (75–95 %) | Hay un pasaje muy parecido. Puede ser un error de lectura del escáner (OCR) o que la cita tenga palabras cambiadas: compara el pasaje con tu cita y, si hace falta, mira la página en el PDF. |
+| **no encontrada: no verificada** (menos de 75 %) | La cita no está en la biblioteca. Si se muestra un pasaje "más parecido", es solo una pista, no una coincidencia. |
+
+- No importan las mayúsculas, las tildes, la puntuación ni las palabras cortadas con guion
+  al final de la línea.
+- Si la cita aparece en varios lugares (por ejemplo, en el texto y en una nota), se muestran
+  todos.
+- Las citas largas se comprueban por partes. Si una parte no está, la cita no sale
+  "coincide".
+- **No usa sinónimos:** busca tu cita tal cual la escribiste.
+- En los documentos escaneados, una cita bien escrita suele salir "revisar" y no
+  "coincide", porque el escáner cometió errores. En las pruebas (con errores de escáner
+  simulados), ninguna cita correcta se perdió, ni siquiera con una de cada cinco letras dañada.
 
 ## Página de cada resultado
 

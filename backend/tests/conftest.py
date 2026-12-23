@@ -339,10 +339,11 @@ def book_json(request: pytest.FixtureRequest):
 _REPORTS = pytest.StashKey[dict[str, list[str]]]()
 SEARCH_SECTION = "Búsqueda en español: pares de prueba"
 SIZE_SECTION = "Espacio: medición con los dos libros"
+VERIFY_SECTION = "Verificador de citas: calibración de umbrales"
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.stash[_REPORTS] = {SEARCH_SECTION: [], SIZE_SECTION: []}
+    config.stash[_REPORTS] = {SEARCH_SECTION: [], SIZE_SECTION: [], VERIFY_SECTION: []}
 
 
 @pytest.fixture
@@ -355,6 +356,12 @@ def search_report(request: pytest.FixtureRequest) -> list[str]:
 def size_report(request: pytest.FixtureRequest) -> list[str]:
     """Líneas que se muestran al final de pytest, en la sección "Espacio"."""
     return request.config.stash[_REPORTS][SIZE_SECTION]
+
+
+@pytest.fixture(scope="session")
+def verify_report(request: pytest.FixtureRequest) -> list[str]:
+    """Líneas que se muestran al final de pytest, en la sección "Verificador de citas"."""
+    return request.config.stash[_REPORTS][VERIFY_SECTION]
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config: pytest.Config) -> None:
