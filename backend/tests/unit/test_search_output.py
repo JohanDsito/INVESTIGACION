@@ -20,11 +20,13 @@ def _hit(text, highlights=(), *, source=EXACT, pages=(SURE,), score=1.234, simil
     )  # fmt: skip
 
 
-def _result(hits, total=None, approximate_total=None, warnings=(), notes=()):
+def _result(hits, total=None, approximate_total=None, warnings=(), notes=(), *, ranked=True,
+            upper_bound=False, approximate_status="done"):
     query = SimpleNamespace(warnings=tuple(warnings), notes=tuple(notes))
     return SimpleNamespace(
         query=query, hits=tuple(hits), total=len(hits) if total is None else total,
         approximate_total=approximate_total, warnings=tuple(warnings), notes=tuple(notes),
+        ranked=ranked, total_is_upper_bound=upper_bound, approximate_status=approximate_status,
     )  # fmt: skip
 
 
@@ -97,6 +99,25 @@ def test_approximate_not_calculated_or_disabled_is_said():
     assert "aproximadas sin calcular (las exactas llenan los 1 puestos)" in full
     off = "\n".join(search_lines(_result([_hit("a")]), limit=20, approximate=False, synonyms=True))
     assert "búsqueda aproximada desactivada" in off
+
+
+def test_unranked_results_say_so():
+    result = _result([_hit("la calidad", [(3, 10)], score=None)], total=18711, ranked=False, upper_bound=True,
+                     warnings=['"calidad" aparece en hasta 18.711 fragmentos: …'])  # fmt: skip
+    text = "\n".join(search_lines(result, limit=1, approximate=True, synonyms=True))
+    assert "Coincidencias por palabras: hasta 18711 fragmento(s)" in text
+    assert "Orden: sin ordenar por relevancia (por documento y página)." in text
+    assert "coincidencia exacta · sin ordenar por relevancia" in text
+    assert "relevancia 0" not in text
+    ranked = "\n".join(search_lines(_result([_hit("a")]), limit=20, approximate=True, synonyms=True))
+    assert "Orden: por relevancia." in ranked
+
+
+def test_a_cut_approximate_search_is_said():
+    result = _result([], approximate_status="cut", warnings=["La búsqueda aproximada … se cortó …"])
+    text = "\n".join(search_lines(result, limit=20, approximate=True, synonyms=True))
+    assert "búsqueda aproximada cortada por tiempo" in text
+    assert "Aviso: La búsqueda aproximada … se cortó …" in text
 
 
 def test_warnings_notes_and_disabled_synonyms_are_shown():

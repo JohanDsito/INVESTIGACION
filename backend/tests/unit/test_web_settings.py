@@ -51,3 +51,15 @@ def test_pool_size_is_checked(tmp_path, value, ok):
 def test_docs_only_when_asked(tmp_path):
     assert load_settings({"DATABASE_URL": URL, "API_DOCS": "1"}, env_file=tmp_path / "n").docs is True
     assert load_settings({"DATABASE_URL": URL, "API_DOCS": "no"}, env_file=tmp_path / "n").docs is False
+
+
+def test_rank_limit_and_approximate_timeout(tmp_path):
+    defaults = load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "n")
+    assert (defaults.rank_limit, defaults.approximate_timeout_ms) == (1000, 2000)
+    custom = load_settings({"DATABASE_URL": URL, "API_RANK_LIMIT": "0", "API_APPROXIMATE_TIMEOUT_MS": "3500"},
+                           env_file=tmp_path / "n")  # fmt: skip
+    assert (custom.rank_limit, custom.approximate_timeout_ms) == (0, 3500)
+    with pytest.raises(ConfigError, match="API_APPROXIMATE_TIMEOUT_MS"):
+        load_settings({"DATABASE_URL": URL, "API_APPROXIMATE_TIMEOUT_MS": "60000"}, env_file=tmp_path / "n")
+    with pytest.raises(ConfigError, match="API_RANK_LIMIT"):
+        load_settings({"DATABASE_URL": URL, "API_RANK_LIMIT": "-1"}, env_file=tmp_path / "n")

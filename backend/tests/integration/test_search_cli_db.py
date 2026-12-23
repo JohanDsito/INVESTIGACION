@@ -110,6 +110,17 @@ def test_buscar_phrase_exclusion_and_approximate(db, tmp_path):
 
 
 @pytest.mark.postgres
+def test_buscar_full_approximate_needs_a_document(db, tmp_path):
+    no_doc = _run(["buscar", "obsesion administratiba", "--aproximada-completa"], tmp_path, db)
+    assert no_doc.returncode == 1 and "elige uno o más documentos" in no_doc.stderr
+    assert "Traceback" not in no_doc.stderr
+    with_doc = _run(["buscar", "obsesion administratiba", "--aproximada-completa", "--sin-aproximada",
+                     "--doc", "DOC-100"], tmp_path, db)  # fmt: skip
+    assert with_doc.returncode == 0, with_doc.stderr
+    assert "aproximada · parecido" in with_doc.stdout
+
+
+@pytest.mark.postgres
 def test_buscar_errors_are_in_spanish(db, tmp_path):
     only_excluded = _run(["buscar", "--", "-reforma"], tmp_path, db)
     assert only_excluded.returncode == 1

@@ -16,17 +16,38 @@
    (decisión del 23 dic. 2026: sin fusión RRF, que sacaba del top 20 las coincidencias por
    familia). Se les aplican las exclusiones y el filtro por documento; se resaltan las
    palabras parecidas a las buscadas.
+
+Límites (Paso API, tarea 4; decisiones del 23 dic. 2026, CLAUDE.md §15). Ordenar obliga a
+analizar de nuevo el texto de cada candidato: con palabras muy comunes, a 15.000 páginas, pasaba
+de 5 s (10 s con sinónimos) en Supabase.
+
+- **Palabras muy comunes:** antes de ordenar se cuentan las coincidencias solo con el índice
+  (el ``tsquery``, que incluye los sinónimos). Si pasan de ``rank_limit``, los resultados se
+  muestran **sin ordenar por relevancia**, en el orden de la biblioteca (documento y página), con
+  un aviso que sugiere añadir una palabra o elegir un documento. Sin frases el recuento es exacto;
+  con frases (también un sinónimo de varias palabras) es un máximo, y el aviso dice "hasta".
+- **Búsqueda aproximada:** se corta a los ``approximate_timeout_ms`` y lo avisa. Se puede lanzar
+  a propósito sin el corte (``approximate_full``), solo eligiendo documentos; sigue valiendo el
+  límite general de cada consulta de la API (30 s).
 """
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Sequence
 
 import psycopg
 from psycopg import sql
 
-from .compile import SYNONYM_WEIGHT, CompiledQuery, compile_query, exclusion_condition, match_condition
+from .compile import (
+    SYNONYM_WEIGHT,
+    CompiledQuery,
+    QueryError,
+    compile_query,
+    exclusion_condition,
+    match_condition,
+)
 from .pages import (
     PageRef,
     is_overlap_duplicate,
@@ -43,6 +64,19 @@ DEFAULT_THRESHOLD = 0.6  # parecido mínimo (word_similarity) de la búsqueda ap
 WORD_SIMILARITY = 0.5  # parecido mínimo de una palabra para resaltarla en una aproximada
 EXACT = "coincidencia exacta"
 APPROXIMATE = "aproximada"
+# Coincidencias (contando los sinónimos) por encima de las cuales no se ordena por relevancia.
+# Medido en Supabase con 15.000 páginas (docs/api.md): la búsqueda completa cuesta en la base
+# ~0,8 ms por candidato ("caballero"), ~1,45 ms con sinónimos y hasta ~1,8 ms ("señora"); con
+# 1.000 candidatos queda en unos 2 s en el peor caso medido.
+RANK_LIMIT = 1000
+APPROXIMATE_TIMEOUT_MS = 2000  # corte de la búsqueda aproximada
+REFINE_EXAMPLE = "Banco Mundial"  # palabra de ejemplo que se sugiere añadir
+UNRANKED = "sin ordenar por relevancia"
+# Estado de la búsqueda aproximada.
+APPROX_OFF = "off"  # desactivada
+APPROX_NOT_NEEDED = "not_needed"  # las coincidencias por palabras llenaban los puestos
+APPROX_DONE = "done"
+APPROX_CUT = "cut"  # se cortó por tiempo
 
 
 @dataclass(frozen=True)
@@ -58,6 +92,7 @@ class Hit:
     match_pages: tuple[PageRef, ...]  # páginas en las que cae la coincidencia
     highlights: tuple[tuple[int, int], ...]  # tramos (inicio, fin) del texto a resaltar
     source: str = EXACT  # "coincidencia exacta" o "aproximada"
+    # score es None en las aproximadas y cuando el resultado no se ordenó (``SearchResult.ranked``)
     similarity: float | None = None  # parecido 0–1 (word_similarity); solo en las aproximadas
 
     @property
@@ -78,10 +113,16 @@ class SearchResult:
     # desactivada o las coincidencias por palabras ya llenaban los puestos (contarlas
     # duplicaba el tiempo con palabras comunes: "sociólogo", de 217 a 488 ms).
     approximate_total: int | None = None
+    # False: demasiadas coincidencias para ordenarlas (``rank_limit``); se muestran en el orden
+    # de la biblioteca y ``total`` sale del índice (un máximo si ``total_is_upper_bound``).
+    ranked: bool = True
+    total_is_upper_bound: bool = False
+    approximate_status: str = APPROX_OFF
+    notices: tuple[str, ...] = ()  # avisos del motor: resultados sin ordenar, aproximada cortada
 
     @property
     def warnings(self) -> tuple[str, ...]:
-        return self.query.warnings
+        return self.query.warnings + self.notices
 
     @property
     def notes(self) -> tuple[str, ...]:
@@ -139,21 +180,95 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
     return [_Row(*row[:9], highlights=[]) for row in rows], total
 
 
-def _approximate_rows(
-    conn, query: CompiledQuery, doc_ids, window: int, threshold: float
-) -> tuple[list[_Row], int]:
-    """Fragmentos que se parecen al texto buscado y no coinciden por palabras."""
+def _index_count(conn, query: CompiledQuery, doc_ids) -> int:
+    """Fragmentos que cumplen el ``tsquery`` (con sinónimos), solo con el índice: sin analizar
+    de nuevo el texto. Exacto si la consulta no tiene frases; si las tiene, un máximo."""
+    where = [sql.SQL("es_tsvector(c.text) @@ {}::tsquery").format(sql.Literal(query.tsquery))]
+    params: dict = {}
+    if doc_ids:
+        where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
+        params["docs"] = list(doc_ids)
+    stmt = sql.SQL(
+        "SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id WHERE {}"
+    ).format(sql.SQL(" AND ").join(where))
+    return conn.execute(stmt, params).fetchone()[0]
+
+
+def _has_phrases(query: CompiledQuery) -> bool:
+    return bool(
+        query.phrases
+        or query.excluded_phrases
+        or any(a.phrase for clause in query.clauses for a in clause.alternatives)
+    )
+
+
+def _unranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> list[_Row]:
+    """Los primeros fragmentos que cumplen la consulta, sin ordenar por relevancia (sin
+    ``es_rank_groups``), presentados por documento y posición."""
+    where = [match_condition(query, sql.Identifier("c", "text"))]
+    params: dict = {"window": window}
+    if doc_ids:
+        where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
+        params["docs"] = list(doc_ids)
+    stmt = sql.SQL(
+        """
+        SELECT * FROM (
+            SELECT c.id, d.doc_id, d.source_file, d.title, c.chunk_index, c.text, c.overlap_prev
+            FROM chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE {where}
+            LIMIT %(window)s
+        ) AS s
+        ORDER BY length(doc_id), doc_id, chunk_index
+        """
+    ).format(where=sql.SQL(" AND ").join(where))
+    rows = conn.execute(stmt, params).fetchall()
+    return [_Row(*row, score=None, exact=0, highlights=[]) for row in rows]
+
+
+def _thousands(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def rank_notice(text: str, count: int, *, synonyms_added: bool, upper_bound: bool) -> str:
+    """Aviso de resultados sin ordenar. El ejemplo va sin comillas: con comillas sería una frase."""
+    text = " ".join(text.split())
+    subject = f'"{text}"' + (" (con sus sinónimos)" if synonyms_added else "")
+    amount = ("hasta " if upper_bound else "") + _thousands(count)
+    example = ""
+    if _fold(REFINE_EXAMPLE) not in _fold(text):
+        example = f" (p. ej.: {text} {REFINE_EXAMPLE})"
+    return (
+        f"{subject} aparece en {amount} fragmentos: demasiados para ordenarlos por relevancia, "
+        f"así que se muestran {UNRANKED} (por documento y página). "
+        f"Añade otra palabra{example} o elige un documento."
+    )
+
+
+def _fold(text: str) -> str:
+    plain = unicodedata.normalize("NFKD", text.lower())
+    return " ".join("".join(c for c in plain if not unicodedata.combining(c)).split())
+
+
+def cut_notice(seconds: float, *, with_docs: bool) -> str:
+    where = "en los documentos elegidos" if with_docs else "eligiendo uno o más documentos"
+    amount = f"{seconds:g}".replace(".", ",")
+    return (
+        f"La búsqueda aproximada (para errores de OCR) tardaba más de {amount} s y se cortó: no "
+        f"se muestran resultados aproximados. Puedes lanzarla a propósito, sin límite de tiempo, {where}."
+    )
+
+
+def _approximate_statement(query: CompiledQuery, doc_ids) -> sql.Composable:
     text = sql.Identifier("c", "text")
     where = [
         sql.SQL("f_unaccent(lower(%(q)s)) OPERATOR(extensions.<%%) f_unaccent(lower(c.text))"),
         sql.SQL("NOT {}").format(match_condition(query, text)),
         exclusion_condition(query, text),
     ]
-    params: dict = {"q": query.positive_text, "window": window}
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
-        params["docs"] = list(doc_ids)
-    stmt = sql.SQL(
+    return sql.SQL(
         """
         SELECT c.id, d.doc_id, d.source_file, d.title, c.chunk_index, c.text, c.overlap_prev,
                extensions.word_similarity(f_unaccent(lower(%(q)s)), f_unaccent(lower(c.text))) AS sim,
@@ -165,13 +280,38 @@ def _approximate_rows(
         LIMIT %(window)s
         """
     ).format(where=sql.SQL(" AND ").join(where))
-    # El operador <% usa este umbral; se fija solo para esta consulta y se restituye después.
-    with conn.transaction():
-        conn.execute("SELECT extensions.word_similarity('', '')")  # carga pg_trgm y su parámetro
-        (previous,) = conn.execute("SELECT current_setting('pg_trgm.word_similarity_threshold')").fetchone()
-        conn.execute("SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)", (str(threshold),))
-        rows = conn.execute(stmt, params).fetchall()
-        conn.execute("SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)", (previous,))
+
+
+def _approximate_rows(
+    conn, query: CompiledQuery, doc_ids, window: int, threshold: float, timeout_ms: int | None
+) -> tuple[list[_Row], int] | None:
+    """Fragmentos que se parecen al texto buscado y no coinciden por palabras.
+
+    ``None`` si la consulta pasa de ``timeout_ms`` (sin corte si es ``None``).
+    """
+    params: dict = {"q": query.positive_text, "window": window}
+    if doc_ids:
+        params["docs"] = list(doc_ids)
+    stmt = _approximate_statement(query, doc_ids)
+    # El operador <% usa este umbral, y el corte es un statement_timeout: los dos se fijan solo
+    # para esta consulta, dentro de un punto de guardado, y se restituyen después (si la consulta
+    # se cancela, deshacer el punto de guardado también los restituye).
+    try:
+        with conn.transaction():
+            conn.execute("SELECT extensions.word_similarity('', '')")  # carga pg_trgm y su parámetro
+            (previous, previous_timeout) = conn.execute(
+                "SELECT current_setting('pg_trgm.word_similarity_threshold'), current_setting('statement_timeout')"
+            ).fetchone()
+            conn.execute("SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)", (str(threshold),))
+            if timeout_ms:
+                conn.execute("SELECT set_config('statement_timeout', %s, true)", (str(int(timeout_ms)),))
+            rows = conn.execute(stmt, params).fetchall()
+            conn.execute("SELECT set_config('statement_timeout', %s, true)", (previous_timeout,))
+            conn.execute("SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)", (previous,))
+    except psycopg.errors.QueryCanceled:
+        if not timeout_ms:
+            raise  # el límite general de la consulta, no el corte de la aproximada
+        return None
     total = rows[0][-1] if rows else 0
     return [_Row(*row[:7], score=None, exact=0, highlights=[], similarity=row[7]) for row in rows], total
 
@@ -279,6 +419,9 @@ def search(
     threshold: float = DEFAULT_THRESHOLD,
     synonyms: bool = True,
     synonym_weight: float = SYNONYM_WEIGHT,
+    rank_limit: int | None = RANK_LIMIT,
+    approximate_timeout_ms: int | None = APPROXIMATE_TIMEOUT_MS,
+    approximate_full: bool = False,
 ) -> SearchResult:
     """Busca ``text`` (sintaxis de :mod:`.query`) y devuelve los mejores ``limit`` fragmentos.
 
@@ -287,23 +430,56 @@ def search(
     llenan los ``limit`` puestos, la búsqueda aproximada no se hace. Con ``synonyms`` (por
     defecto) se buscan también los sinónimos de la lista, con peso ``synonym_weight`` frente
     a lo escrito (0,7); ``result.notes`` dice cuáles se añadieron.
+
+    Si las coincidencias (contadas con el índice, sinónimos incluidos) pasan de ``rank_limit``
+    (``None`` o 0: sin límite), no se ordenan: ``result.ranked`` es falso y un aviso lo dice.
+    La búsqueda aproximada se corta a los ``approximate_timeout_ms`` (``None`` o 0: sin corte)
+    y lo avisa; ``approximate_full`` la hace sin corte y exige ``doc_ids``.
     """
+    if approximate_full:
+        if not doc_ids:
+            raise QueryError(
+                "La búsqueda aproximada sin límite de tiempo solo se hace en documentos concretos: "
+                "elige uno o más documentos."
+            )
+        approximate, approximate_timeout_ms = True, None
     query = compile_query(conn, parse_query(text), synonyms=synonyms, synonym_weight=synonym_weight)
-    rows, total = _ranked_rows(conn, query, doc_ids, window=_window(limit))
+    notices: list[str] = []
+    ranked, upper_bound = True, False
+    count = _index_count(conn, query, doc_ids) if rank_limit else 0
+    if rank_limit and count > rank_limit:
+        ranked, upper_bound, total = False, _has_phrases(query), count
+        rows = _unranked_rows(conn, query, doc_ids, window=_window(limit))
+        notices.append(rank_notice(query.positive_text or text, count,
+                                   synonyms_added=bool(query.expansions), upper_bound=upper_bound))  # fmt: skip
+    else:
+        rows, total = _ranked_rows(conn, query, doc_ids, window=_window(limit))
     _highlight(conn, query, rows)
     rows = _drop_overlap_duplicates(rows)[:limit]
     tagged = [(r, EXACT) for r in rows]
 
     approximate_total = None
+    status = APPROX_OFF
     free = limit - len(rows)
-    if approximate and free > 0:
-        approx, approximate_total = _approximate_rows(conn, query, doc_ids, _window(free), threshold)
-        _highlight(conn, query, approx, similar=True)
-        tagged += [(r, APPROXIMATE) for r in _drop_overlap_duplicates(approx)[:free]]
+    if approximate and free <= 0:
+        status = APPROX_NOT_NEEDED
+    elif approximate:
+        found = _approximate_rows(conn, query, doc_ids, _window(free), threshold, approximate_timeout_ms)
+        if found is None:
+            status = APPROX_CUT
+            notices.append(cut_notice(approximate_timeout_ms / 1000, with_docs=bool(doc_ids)))
+        else:
+            status = APPROX_DONE
+            approx, approximate_total = found
+            _highlight(conn, query, approx, similar=True)
+            tagged += [(r, APPROXIMATE) for r in _drop_overlap_duplicates(approx)[:free]]
 
     pages = _pages(conn, [r for r, _ in tagged])
     hits = tuple(_hit(r, pages[r.chunk_id], source) for r, source in tagged)
-    return SearchResult(query=query, hits=hits, total=total, approximate_total=approximate_total)
+    return SearchResult(
+        query=query, hits=hits, total=total, approximate_total=approximate_total, ranked=ranked,
+        total_is_upper_bound=upper_bound, approximate_status=status, notices=tuple(notices),
+    )
 
 
 def _window(limit: int) -> int:

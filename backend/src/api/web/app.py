@@ -53,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.database = database
+    app.state.settings = settings
     install_error_handlers(app)
 
     @app.middleware("http")

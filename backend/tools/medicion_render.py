@@ -215,6 +215,10 @@ SEARCHES = [
     ("sin tildes", "insula gobernador", {}),
     ("con errores (aproximada)", "Dulsinea del Tovoso señora", {}),
     ("sin resultados", "xqzw", {}),
+    # Con el primer documento de la base (FIRST_DOC se sustituye al medir).
+    ("palabra muy común en un documento", "caballero", {"doc": "FIRST_DOC"}),
+    ("aproximada completa en un documento", "Dulsinea del Tovoso señora",
+     {"doc": "FIRST_DOC", "approximate_full": "true"}),
 ]
 
 
@@ -268,6 +272,7 @@ def cmd_medir(args: argparse.Namespace) -> None:
             change_password(conn, MEASURE_USER, password)
         else:
             create_user(conn, MEASURE_USER, password, "Cuenta de medición")
+        (first_doc,) = conn.execute("SELECT doc_id FROM documents ORDER BY id LIMIT 1").fetchone()
 
     base = args.url
     print(f"API: {base}")
@@ -287,14 +292,17 @@ def cmd_medir(args: argparse.Namespace) -> None:
     print(_median_row("/health", [_request(base, "GET", "/health")[2:] for _ in range(RUNS)]))
 
     for label, q, extra in SEARCHES:
-        runs, hits = [], None
+        extra = {k: (first_doc if v == "FIRST_DOC" else v) for k, v in extra.items()}
+        runs, info = [], ""
         for _ in range(RUNS):
             status, body, total, server = _request(base, "GET", "/search", token=token, params={"q": q, **extra})
             if status != 200:
                 raise SystemExit(f"Búsqueda «{q}»: {status} {body}")
             runs.append((total, server))
-            hits = (body["total"], len(body["hits"]))
-        print(_median_row(f"buscar: {label}", runs) + f" · {hits[0]} coincidencias, {hits[1]} mostradas")
+            order = "" if body.get("ranked", True) else " (sin ordenar)"
+            info = (f" · {body['total']} coincidencias{order}, {len(body['hits'])} mostradas, "
+                    f"aproximada {body.get('approximate_status', '?')}")
+        print(_median_row(f"buscar: {label}", runs) + info)
 
     if data:
         for label, quote in _quotes(data, random.Random(20261223)):

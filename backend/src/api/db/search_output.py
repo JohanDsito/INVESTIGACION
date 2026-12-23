@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from api.search.engine import APPROXIMATE, Hit, SearchResult
+from api.search.engine import APPROX_CUT, APPROXIMATE, UNRANKED, Hit, SearchResult
 from api.search.verify import (
     MATCH_THRESHOLD,
     NOT_FOUND,
@@ -89,8 +89,10 @@ def _document(title: str | None, source_file: str) -> str:
 def _hit_lines(n: int, hit: Hit, *, full: bool) -> list[str]:
     if hit.source == APPROXIMATE:
         how = f"{APPROXIMATE} · parecido {number((hit.similarity or 0) * 100, 0)} %"
+    elif hit.score is None:
+        how = f"{hit.source} · {UNRANKED}"
     else:
-        how = f"{hit.source} · relevancia {number(hit.score or 0, 2)}"
+        how = f"{hit.source} · relevancia {number(hit.score, 2)}"
     return [
         f"{n:>3}. {hit.ref} · {hit.page_label} · {how}",
         f"     {_document(hit.title, hit.source_file)}",
@@ -110,14 +112,18 @@ def search_lines(result: SearchResult, *, limit: int, approximate: bool, synonym
     shown_approx = len(result.hits) - exact
     if not approximate:
         approx = "búsqueda aproximada desactivada"
+    elif result.approximate_status == APPROX_CUT:
+        approx = "búsqueda aproximada cortada por tiempo"
     elif result.approximate_total is None:
         approx = f"aproximadas sin calcular (las exactas llenan los {limit} puestos)"
     else:
         approx = f"{result.approximate_total} fragmento(s) más solo por la búsqueda aproximada"
-    lines.append(f"Coincidencias por palabras: {result.total} fragmento(s); {approx}.")
+    total = ("hasta " if result.total_is_upper_bound else "") + f"{result.total}"
+    lines.append(f"Coincidencias por palabras: {total} fragmento(s); {approx}.")
     if not result.hits:
         lines.append("Sin resultados.")
         return lines
+    lines.append("Orden: por relevancia." if result.ranked else f"Orden: {UNRANKED} (por documento y página).")
     lines.append(
         f"Se muestran {len(result.hits)}: {exact} exacta(s)"
         + (f" y {shown_approx} aproximada(s), siempre después de las exactas." if shown_approx else ".")

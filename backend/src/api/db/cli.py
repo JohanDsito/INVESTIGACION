@@ -153,6 +153,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     buscar.add_argument("--sin-sinonimos", action="store_true", help="no añade los sinónimos de la lista")
     buscar.add_argument("--sin-aproximada", action="store_true", help="solo coincidencias por palabras")
+    buscar.add_argument(
+        "--aproximada-completa", action="store_true",
+        help="búsqueda aproximada sin el corte de 2 s (exige --doc)",
+    )
     buscar.add_argument("--completo", action="store_true", help="muestra el fragmento entero, no un extracto")
     verificar = sub.add_parser(
         "verificar",
@@ -406,6 +410,7 @@ def _cmd_buscar(args: argparse.Namespace) -> int:
             result = search(
                 conn, text, doc_ids=docs, limit=args.limite,
                 approximate=not args.sin_aproximada, synonyms=not args.sin_sinonimos,
+                approximate_full=args.aproximada_completa,
             )
         except QueryError as exc:
             raise CliError(str(exc)) from None
@@ -413,7 +418,7 @@ def _cmd_buscar(args: argparse.Namespace) -> int:
             raise CliError(_SEARCH_NOT_READY) from None
     print(f"Consulta: {text}" + (f" · documentos: {', '.join(docs)}" if docs else ""))
     for line in search_lines(
-        result, limit=args.limite, approximate=not args.sin_aproximada,
+        result, limit=args.limite, approximate=args.aproximada_completa or not args.sin_aproximada,
         synonyms=not args.sin_sinonimos, full=args.completo,
     ):
         print(line)

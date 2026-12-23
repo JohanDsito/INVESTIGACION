@@ -3,6 +3,10 @@
 - ``DATABASE_URL`` (obligatoria): cadena de conexión. Nunca se imprime ni se registra.
 - ``API_POOL_MAX`` (1–10, por defecto 4): conexiones del pool. El pooler de Supabase da 15 por
   rol en el plan gratis; se deja sitio para los comandos (CLAUDE.md §15, tarea 0).
+- ``API_RANK_LIMIT`` (0–1.000.000; por defecto el del motor, 1.000): coincidencias por encima
+  de las cuales los resultados no se ordenan por relevancia; 0 = ordenar siempre.
+- ``API_APPROXIMATE_TIMEOUT_MS`` (0–30.000; por defecto 2.000): corte de la búsqueda aproximada;
+  0 = sin corte.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -15,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from api.db.config import ConfigError, connection_params, database_url, default_env_file
+from api.search.engine import APPROXIMATE_TIMEOUT_MS, RANK_LIMIT
 
 POOL_MAX_DEFAULT = 4
 POOL_MAX_LIMIT = 10
@@ -27,6 +32,8 @@ class Settings:
     pool_timeout: float = 10.0  # segundos esperando una conexión libre antes de responder 503
     statement_timeout_ms: int = 30_000  # ninguna consulta de la API pasa de 30 s
     docs: bool = False
+    rank_limit: int = RANK_LIMIT  # 0 = ordenar siempre por relevancia
+    approximate_timeout_ms: int = APPROXIMATE_TIMEOUT_MS  # 0 = sin corte
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -51,5 +58,7 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
     return Settings(
         database=params,
         pool_max=_int(environ, "API_POOL_MAX", POOL_MAX_DEFAULT, 1, POOL_MAX_LIMIT),
+        rank_limit=_int(environ, "API_RANK_LIMIT", RANK_LIMIT, 0, 1_000_000),
+        approximate_timeout_ms=_int(environ, "API_APPROXIMATE_TIMEOUT_MS", APPROXIMATE_TIMEOUT_MS, 0, 30_000),
         docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
     )

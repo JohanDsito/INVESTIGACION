@@ -53,13 +53,13 @@ def _doc(make_document, doc_id, sha_char, pages, doubtful_page=None):
     return data
 
 
-def _client(url):
+def _client(url, **settings):
     with psycopg.connect(url) as conn:
         if not conn.execute("SELECT 1 FROM admin.users WHERE username = 'investigador'").fetchone():
             create_user(conn, "investigador", PW)
         token = login(conn, "investigador", PW).token
         _, proc = create_processor_token(conn, "investigador")
-    client = TestClient(create_app(Settings(database=connection_params(url))))
+    client = TestClient(create_app(Settings(database=connection_params(url), **settings)))
     client.headers["Authorization"] = f"Bearer {token}"
     return client, proc
 
@@ -110,6 +110,42 @@ def test_search_options_and_approximate(api):
     assert r["hits"][0]["source"] == "approximate" and r["hits"][0]["similarity"] > 0.6
     r = client.get("/search", params={"q": "reforma", "doc": ["doc-101"]}).json()
     assert r["doc_ids"] == ["DOC-101"] and r["hits"] == []
+
+
+def test_search_says_whether_it_is_ranked(api):
+    client, _ = api
+    body = client.get("/search", params={"q": "reforma"}).json()
+    assert body["ranked"] is True and body["order"] == "relevance" and body["order_label"] == "por relevancia"
+    assert body["total_is_upper_bound"] is False
+    assert body["approximate_status"] == "done"  # un solo resultado: quedan puestos
+    assert body["hits"][0]["score"] is not None
+
+
+def test_too_many_matches_are_shown_unranked(migrated_db, make_document):
+    # Umbral bajo (API_RANK_LIMIT): "calidad" está en los dos fragmentos.
+    with psycopg.connect(migrated_db) as conn:
+        load_document(conn, _doc(make_document, "DOC-100", "a", [P2, "Otra página sobre la calidad."]))
+    client, _ = _client(migrated_db, rank_limit=1)
+    with client:
+        body = client.get("/search", params={"q": "calidad"}).json()
+        assert body["ranked"] is False and body["order"] == "library"
+        assert body["order_label"] == "sin ordenar por relevancia (por documento y página)"
+        assert body["total"] == 2
+        assert [h["score"] for h in body["hits"]] == [None, None]
+        assert any(w.startswith('"calidad" aparece en 2 fragmentos') for w in body["warnings"])
+    client, _ = _client(migrated_db, rank_limit=0)
+    with client:
+        assert client.get("/search", params={"q": "calidad"}).json()["ranked"] is True
+
+
+def test_full_approximate_search_needs_a_document(api):
+    client, _ = api
+    r = client.get("/search", params={"q": "obsesion administratiba", "approximate_full": "true"})
+    assert r.status_code == 400 and "elige uno o más documentos" in r.json()["error"]
+    body = client.get("/search", params={"q": "obsesion administratiba", "approximate_full": "true",
+                                         "doc": "DOC-100", "approximate": "false"}).json()  # fmt: skip
+    assert body["approximate"] is True and body["approximate_status"] == "done"
+    assert body["hits"][0]["source"] == "approximate"
 
 
 def test_search_errors_are_in_spanish(api):

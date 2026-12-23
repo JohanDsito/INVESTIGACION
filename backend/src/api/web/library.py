@@ -10,12 +10,12 @@ from __future__ import annotations
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from api.library import UnknownDocuments, check_doc_ids, get_document, list_documents
 from api.search.compile import QueryError
-from api.search.engine import APPROXIMATE, DEFAULT_LIMIT, Hit, search
+from api.search.engine import APPROXIMATE, DEFAULT_LIMIT, UNRANKED, Hit, search
 from api.search.pages import PageRef, page_label
 from api.search.verify import MATCH, NOT_FOUND, PARTIAL, QuoteMatch, normalize, verdict_for, verify
 
@@ -71,16 +71,26 @@ def _documents(conn: psycopg.Connection, doc_ids: list[str] | None) -> list[str]
 
 @router.get("/search")
 def search_route(
+    request: Request,
     q: Annotated[str, Query(min_length=1, max_length=MAX_QUERY)],
     doc: Annotated[list[str] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     synonyms: bool = True,
     approximate: bool = True,
+    approximate_full: bool = False,
     conn: psycopg.Connection = Depends(get_conn),
 ) -> dict:
+    """Búsqueda. ``ranked`` falso: demasiadas coincidencias para ordenarlas (se muestran "sin
+    ordenar por relevancia"). ``approximate_status`` ``cut``: la aproximada se cortó; se puede
+    repetir con ``approximate_full=true`` y uno o más ``doc``, sin el corte."""
+    settings = request.app.state.settings
     docs = _documents(conn, doc)
     try:
-        result = search(conn, q, doc_ids=docs, limit=limit, approximate=approximate, synonyms=synonyms)
+        result = search(
+            conn, q, doc_ids=docs, limit=limit, approximate=approximate, synonyms=synonyms,
+            rank_limit=settings.rank_limit, approximate_timeout_ms=settings.approximate_timeout_ms,
+            approximate_full=approximate_full,
+        )  # fmt: skip
     except QueryError as exc:
         raise HTTPException(400, str(exc)) from None
     return {
@@ -89,8 +99,13 @@ def search_route(
         "warnings": list(result.warnings),
         "notes": list(result.notes),
         "synonyms": synonyms,
-        "approximate": approximate,
+        "approximate": approximate or approximate_full,
+        "ranked": result.ranked,
+        "order": "relevance" if result.ranked else "library",
+        "order_label": "por relevancia" if result.ranked else f"{UNRANKED} (por documento y página)",
         "total": result.total,
+        "total_is_upper_bound": result.total_is_upper_bound,
+        "approximate_status": result.approximate_status,
         "approximate_total": result.approximate_total,
         "hits": [_hit(h) for h in result.hits],
     }
