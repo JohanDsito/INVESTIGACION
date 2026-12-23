@@ -1,6 +1,8 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos`` y ``uso``.
+Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos``, ``uso``,
+``buscar`` y ``verificar``. Los dos últimos son para probar a mano la búsqueda y el verificador
+de citas en una base local con los libros de prueba (los libros no se cargan en Supabase).
 Los mensajes están en español. La cadena de conexión (``DATABASE_URL``) nunca se imprime: solo se muestran servidor, puerto y base de datos.
 
 Códigos de salida: 0 bien, 1 error, 130 interrumpido.
@@ -22,9 +24,11 @@ from .ids import sync_counters
 from .load_json import LoadError, LoadResult, load_document, read_document
 from .matrix import MATRIX_FILENAME, MatrixError, read_matrix_ids
 from .migrate import Migration, MigrationError, apply_migrations, discover
+from .search_output import search_lines, verification_lines
 from .storage import StorageUsage, storage_usage, table_sizes
 
 DEFAULT_CONNECT_TIMEOUT = 15  # segundos; la URL puede fijar otro con connect_timeout
+MAX_LIMIT = 200  # resultados como máximo en ``buscar``
 
 
 class CliError(Exception):
@@ -109,6 +113,44 @@ def _build_parser() -> argparse.ArgumentParser:
             "Muestra cuánto ocupa la base de datos frente al límite del plan (0,5 GB por "
             "defecto) y el tamaño de cada tabla. Avisa al pasar el umbral (80 % por defecto)."
         ),
+    )
+    buscar = sub.add_parser(
+        "buscar",
+        help="busca en los documentos cargados (para probar a mano)",
+        description=(
+            "Busca en los fragmentos de los documentos cargados. Palabras sueltas en AND, "
+            "«frase exacta» entre comillas y -palabra para excluir. Primero las coincidencias "
+            "por palabras y, si quedan puestos, las aproximadas (errores de OCR). En PowerShell "
+            "escribe la consulta entre comillas simples y las frases con comillas latinas o "
+            "curvas: 'capital «campo científico» -habitus'."
+        ),
+    )
+    buscar.add_argument("consulta", nargs="+", metavar="CONSULTA", help="texto que se busca")
+    buscar.add_argument(
+        "--doc", action="append", metavar="DOC-NNN", dest="docs",
+        help="busca solo en este documento (se puede repetir)",
+    )
+    buscar.add_argument(
+        "--limite", type=int, default=20, metavar="N", help=f"resultados que se muestran (1–{MAX_LIMIT}; 20 por defecto)",
+    )
+    buscar.add_argument("--sin-sinonimos", action="store_true", help="no añade los sinónimos de la lista")
+    buscar.add_argument("--sin-aproximada", action="store_true", help="solo coincidencias por palabras")
+    buscar.add_argument("--completo", action="store_true", help="muestra el fragmento entero, no un extracto")
+    verificar = sub.add_parser(
+        "verificar",
+        help="verifica una cita: si está en los documentos y en qué página (para probar a mano)",
+        description=(
+            "Busca la cita tal cual (sin sinónimos) y da el veredicto: coincide (95 % o más), "
+            "coincide en parte: revisar (75–95 %) o no encontrada: no verificada (menos de 75 %), "
+            "con el documento, las páginas y el pasaje real. Para citas largas o con comillas, "
+            "guárdala en un archivo de texto UTF-8 y usa --archivo."
+        ),
+    )
+    verificar.add_argument("cita", nargs="*", metavar="CITA", help="texto de la cita")
+    verificar.add_argument("--archivo", type=Path, metavar="ARCHIVO", help="lee la cita de un archivo de texto (UTF-8)")
+    verificar.add_argument(
+        "--doc", action="append", metavar="DOC-NNN", dest="docs",
+        help="verifica solo en este documento (se puede repetir)",
     )
     return parser
 
@@ -297,6 +339,86 @@ def _cmd_sincronizar_ids(args: argparse.Namespace) -> int:
     return 0
 
 
+_SEARCH_NOT_READY = (
+    "La base de datos no tiene las funciones de búsqueda. Aplica las migraciones pendientes "
+    "con «python -m api.db migrar»."
+)
+
+
+def _check_docs(conn: psycopg.Connection, docs: list[str] | None) -> list[str] | None:
+    if not docs:
+        return None
+    wanted = list(dict.fromkeys(d.strip().upper() for d in docs))
+    found = {row[0] for row in conn.execute("SELECT doc_id FROM documents WHERE doc_id = ANY(%s)", (wanted,))}
+    missing = [d for d in wanted if d not in found]
+    if missing:
+        raise CliError("No hay ningún documento cargado con DOC_ID " + ", ".join(missing) + ".")
+    return wanted
+
+
+def _cmd_buscar(args: argparse.Namespace) -> int:
+    from api.search.compile import QueryError
+    from api.search.engine import search
+
+    if not 1 <= args.limite <= MAX_LIMIT:
+        raise CliError(f"--limite debe estar entre 1 y {MAX_LIMIT}.")
+    text = " ".join(args.consulta)
+    _, conn = _connection_from_environment()
+    with conn:
+        docs = _check_docs(conn, args.docs)
+        try:
+            result = search(
+                conn, text, doc_ids=docs, limit=args.limite,
+                approximate=not args.sin_aproximada, synonyms=not args.sin_sinonimos,
+            )
+        except QueryError as exc:
+            raise CliError(str(exc)) from None
+        except (psycopg.errors.UndefinedFunction, psycopg.errors.UndefinedTable):
+            raise CliError(_SEARCH_NOT_READY) from None
+    print(f"Consulta: {text}" + (f" · documentos: {', '.join(docs)}" if docs else ""))
+    for line in search_lines(
+        result, limit=args.limite, approximate=not args.sin_aproximada,
+        synonyms=not args.sin_sinonimos, full=args.completo,
+    ):
+        print(line)
+    return 0
+
+
+def _quote_text(args: argparse.Namespace) -> str:
+    if args.archivo is not None and args.cita:
+        raise CliError("Escribe la cita o indica --archivo, no las dos cosas.")
+    if args.archivo is not None:
+        try:
+            return args.archivo.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            raise CliError(f"No existe el archivo {args.archivo}.") from None
+        except UnicodeDecodeError:
+            raise CliError(f"El archivo {args.archivo} no está en UTF-8. Guárdalo como UTF-8.") from None
+        except OSError as exc:
+            raise CliError(f"No se pudo leer {args.archivo}: {exc.strerror}.") from None
+    return " ".join(args.cita)
+
+
+def _cmd_verificar(args: argparse.Namespace) -> int:
+    from api.search.verify import normalize, verify
+
+    quote = _quote_text(args)  # antes de conectar
+    if not normalize(quote)[0]:
+        raise CliError("Escribe la cita que quieres verificar (o indica --archivo).")
+    _, conn = _connection_from_environment()
+    with conn:
+        docs = _check_docs(conn, args.docs)
+        try:
+            result = verify(conn, quote, doc_ids=docs)
+        except (psycopg.errors.UndefinedFunction, psycopg.errors.UndefinedTable):
+            raise CliError(_SEARCH_NOT_READY) from None
+    if docs:
+        print(f"Documentos: {', '.join(docs)}")
+    for line in verification_lines(result):
+        print(line)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -313,6 +435,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_cargar_codigos(args)
         if args.command == "uso":
             return _cmd_uso(args)
+        if args.command == "buscar":
+            return _cmd_buscar(args)
+        if args.command == "verificar":
+            return _cmd_verificar(args)
         raise CliError(f"Subcomando desconocido: {args.command}")
     except (CliError, ConfigError, MigrationError, LoadError, MatrixError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

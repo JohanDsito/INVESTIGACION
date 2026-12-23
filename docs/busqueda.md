@@ -1,7 +1,11 @@
 # Búsqueda dentro de la biblioteca
 
-Guía del buscador para el investigador. Se completa al terminar el Paso 3 (tarea 8); por ahora
-recoge las decisiones que afectan a cómo se leen los resultados.
+Guía del buscador para el investigador: cómo escribir una búsqueda, cómo leer los resultados y
+cómo funciona el verificador de citas.
+
+La pantalla del buscador llega con la interfaz web (Paso 4). Mientras tanto, el buscador y el
+verificador se prueban con los comandos `buscar` y `verificar` (ver el [README](../README.md));
+lo que muestran es lo mismo que describe esta guía.
 
 ## Cómo escribir una búsqueda
 
@@ -98,7 +102,8 @@ estos tres resultados:
 - No importan las mayúsculas, las tildes, la puntuación ni las palabras cortadas con guion
   al final de la línea.
 - Si la cita aparece en varios lugares (por ejemplo, en el texto y en una nota), se muestran
-  todos.
+  todos, cada uno con su propio resultado: aunque la cita salga "coincide" en una página, en
+  otra puede salir "revisar" (por ejemplo, si allí el escáner leyó mal una palabra).
 - Las citas largas se comprueban por partes. Si una parte no está, la cita no sale
   "coincide".
 - **No usa sinónimos:** busca tu cita tal cual la escribiste.

@@ -5,8 +5,8 @@ Contexto completo del proyecto: [CLAUDE.md](CLAUDE.md).
 | Carpeta | Contenido | Estado |
 |---|---|---|
 | `procesador/` | Procesador local (Python): texto por página, OCR, página impresa, fragmentos | Fase 1 · Paso 1, terminado |
-| `db/` | Migraciones SQL del modelo de datos (Supabase / PostgreSQL) | Fase 1 · Paso 2, en curso |
-| `backend/` | Paquete `api`: herramientas de base de datos (Paso 2) y API FastAPI (Paso 3) | Fase 1 · Paso 2, en curso |
+| `db/` | Migraciones SQL: modelo de datos (Paso 2) y búsqueda (Paso 3) | Fase 1 · Pasos 2 y 3, terminados |
+| `backend/` | Paquete `api`: herramientas de base de datos (Paso 2), búsqueda y verificador de citas (Paso 3). La API FastAPI llega en el Paso API | Fase 1 · Paso 3, terminado en local |
 | `frontend/` | Interfaz web en español | Fase 1 · Paso 4 |
 | `docs/` | Decisiones, esquemas, licencias e informes | — |
 | `fixtures/` | Documentos de prueba del cliente. **No se versiona** (derechos de autor) | — |
@@ -61,3 +61,34 @@ Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_dato
 - Las pruebas crean un clúster PostgreSQL desechable con `initdb` (busca los programas en `PG_BIN`, en el PATH
   o en `C:\Program Files\PostgreSQL`). No tocan el servicio instalado ni Supabase.
 - El procesador no se conecta nunca a la base de datos: psycopg va solo en el backend.
+
+## Búsqueda y verificador de citas: prueba local
+
+Cómo buscar y leer los resultados: [docs/busqueda.md](docs/busqueda.md). Decisiones técnicas: CLAUDE.md §14.
+
+**Los libros de prueba no se cargan en Supabase** (derechos de autor). Para probar con ellos, usa una
+base local y apunta a ella con la variable de entorno, que manda sobre el `.env` (que apunta a Supabase):
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\createdb.exe" -U postgres biblioteca_local
+$env:DATABASE_URL = "postgresql://postgres@localhost:5432/biblioteca_local"   # solo en esta ventana
+.venv\Scripts\python -m api.db migrar
+.venv\Scripts\python -m api.db cargar-json "salida\1. C. Bourdieu_respuestas_por_una_antropologia.json" --doc-id DOC-901
+.venv\Scripts\python -m api.db buscar 'capital cultural'
+.venv\Scripts\python -m api.db verificar 'Some Functions of Qualitative Analysis in Social Research'
+Remove-Item Env:DATABASE_URL   # vuelve al .env
+```
+
+- `buscar CONSULTA`: palabras sueltas en AND, «frase exacta» y `-palabra` para excluir. Muestra primero
+  las coincidencias por palabras y, si quedan puestos, las aproximadas (errores de OCR), cada una con su
+  origen, su página impresa (con la marca de confianza) y un extracto con las palabras resaltadas entre `**`.
+  Opciones: `--doc DOC-NNN` (repetible), `--limite N` (20 por defecto, hasta 200), `--sin-sinonimos`,
+  `--sin-aproximada` y `--completo` (el fragmento entero en vez de un extracto).
+- `verificar CITA` o `verificar --archivo cita.txt` (texto UTF-8): veredicto (coincide, coincide en parte:
+  revisar, no encontrada: no verificada), parecido y, para cada aparición de 75 % o más, documento, páginas,
+  su propio veredicto y el pasaje real. Nunca usa sinónimos. Opción: `--doc DOC-NNN`.
+- **Comillas en PowerShell 5.1:** escribe la consulta entre comillas simples. Las comillas dobles dentro
+  de un argumento no llegan bien al programa, así que las frases van con comillas latinas o curvas:
+  `buscar 'capital «campo científico» -habitus'`. Una consulta que empieza por `-` va después de `--`:
+  `buscar -- '-habitus campo'`. Para citas largas o con comillas, usa `--archivo`.
+- Si la base no tiene las migraciones de búsqueda (0007–0010), los comandos lo dicen y piden `migrar`.
