@@ -9,6 +9,8 @@ uvicorn, con la configuración del entorno.
 - Registro de acceso propio (``api.web.access``): método, ruta **sin la consulta**, código y
   milisegundos. Las búsquedas van en la consulta (``/search?q=…``) y pueden ser frases copiadas de
   un libro: no se registran. El registro de acceso de uvicorn se apaga al arrancar.
+- ``Server-Timing: app;dur=…`` en cada respuesta: milisegundos dentro del servidor (consultas a
+  la base incluidas), para separarlos de la red al medir (tarea 4).
 """
 
 from __future__ import annotations
@@ -57,8 +59,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def no_store_and_log(request: Request, call_next):
         start = time.perf_counter()
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
         ms = (time.perf_counter() - start) * 1000
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Server-Timing"] = f"app;dur={ms:.1f}"  # tiempo del servidor, sin la red
         access_log.info("%s %s %s %.0f ms", request.method, request.url.path, response.status_code, ms)
         return response
 
