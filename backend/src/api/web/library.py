@@ -7,12 +7,14 @@ que equivocado"): ``is_sure`` solo es verdadero si la página impresa es segura.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from api.auth import Principal, record
 from api.library import UnknownDocuments, check_doc_ids, get_document, list_documents
 from api.search.compile import QueryError
 from api.search.engine import APPROXIMATE, DEFAULT_LIMIT, UNRANKED, Hit, search
@@ -27,6 +29,8 @@ router = APIRouter(dependencies=[Depends(require_web)])
 MAX_LIMIT = 200
 MAX_QUERY = 500
 MAX_QUOTE = 20_000
+PDF_LINK_SECONDS = 300  # el enlace al PDF vence en 5 minutos (criterio 6 del Paso API)
+NO_STORAGE = "El almacenamiento de los PDF no está configurado todavía."
 _VERDICT_CODES = {MATCH: "match", PARTIAL: "partial", NOT_FOUND: "not_found"}
 
 
@@ -165,3 +169,37 @@ def document_route(doc_id: str, conn: psycopg.Connection = Depends(get_conn)) ->
     if doc is None:
         raise HTTPException(404, f"No existe el documento {doc_id.strip().upper()}.")
     return _jsonable(doc)
+
+
+@router.get("/documents/{doc_id}/pdf")
+def document_pdf_route(
+    doc_id: str,
+    request: Request,
+    principal: Principal = Depends(require_web),
+    conn: psycopg.Connection = Depends(get_conn),
+) -> dict:
+    """Enlace firmado al PDF, que vence en 5 minutos. El bucket es privado: sin este enlace no
+    se puede leer. La interfaz pide el enlace (con la sesión) y lo abre. El registro de acciones
+    anota quién lo pidió y de qué documento, sin el enlace."""
+    wanted = doc_id.strip().upper()
+    row = conn.execute(
+        "SELECT doc_id, source_file, r2_pdf_key FROM documents WHERE doc_id = %s", (wanted,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"No existe el documento {wanted}.")
+    store = request.app.state.store
+    if store is None:
+        raise HTTPException(503, NO_STORAGE)
+    found_id, source_file, key = row
+    if not key:
+        raise HTTPException(404, f"El PDF de {found_id} no está guardado en el almacenamiento.")
+    url = store.presigned_get(key, expires_in=PDF_LINK_SECONDS, filename=source_file)
+    record(conn, "pdf_link", principal.username, user_id=principal.user_id, detail={"doc_id": found_id})
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=PDF_LINK_SECONDS)
+    return {
+        "doc_id": found_id,
+        "filename": source_file,
+        "url": url,
+        "expires_in": PDF_LINK_SECONDS,
+        "expires_at": expires_at.isoformat(timespec="seconds"),
+    }

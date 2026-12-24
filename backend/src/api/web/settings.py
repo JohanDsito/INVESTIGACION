@@ -7,6 +7,10 @@
   de las cuales los resultados no se ordenan por relevancia; 0 = ordenar siempre.
 - ``API_APPROXIMATE_TIMEOUT_MS`` (0–30.000; por defecto 2.000): corte de la búsqueda aproximada;
   0 = sin corte.
+- ``STORAGE_ENDPOINT``, ``STORAGE_BUCKET``, ``STORAGE_ACCESS_KEY_ID``,
+  ``STORAGE_SECRET_ACCESS_KEY`` y ``STORAGE_REGION`` (opcional): almacenamiento de archivos
+  compatible con S3 (:mod:`api.storage`). Todas o ninguna; sin ninguna, la descarga de PDF y la
+  subida responden 503. Como ``DATABASE_URL``, del entorno o del ``.env``; nunca se imprimen.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -18,8 +22,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from api.db.config import ConfigError, connection_params, database_url, default_env_file
+from api.db.config import ConfigError, connection_params, database_url, default_env_file, parse_env_file
 from api.search.engine import APPROXIMATE_TIMEOUT_MS, RANK_LIMIT
+from api.storage import StorageConfigError, StorageSettings, storage_settings
 
 POOL_MAX_DEFAULT = 4
 POOL_MAX_LIMIT = 10
@@ -34,6 +39,7 @@ class Settings:
     docs: bool = False
     rank_limit: int = RANK_LIMIT  # 0 = ordenar siempre por relevancia
     approximate_timeout_ms: int = APPROXIMATE_TIMEOUT_MS  # 0 = sin corte
+    storage: StorageSettings | None = None  # None: sin almacenamiento de archivos (503)
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -55,10 +61,17 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
     if env_file is None:
         env_file = default_env_file(Path.cwd())
     params = connection_params(database_url(environ, env_file))
+    file_values = parse_env_file(env_file) if env_file is not None and env_file.is_file() else {}
+    storage_values = {**file_values, **{k: v for k, v in environ.items() if k.startswith("STORAGE_")}}
+    try:
+        storage = storage_settings(storage_values)
+    except StorageConfigError as exc:
+        raise ConfigError(str(exc)) from None
     return Settings(
         database=params,
         pool_max=_int(environ, "API_POOL_MAX", POOL_MAX_DEFAULT, 1, POOL_MAX_LIMIT),
         rank_limit=_int(environ, "API_RANK_LIMIT", RANK_LIMIT, 0, 1_000_000),
         approximate_timeout_ms=_int(environ, "API_APPROXIMATE_TIMEOUT_MS", APPROXIMATE_TIMEOUT_MS, 0, 30_000),
+        storage=storage,
         docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
     )

@@ -14,6 +14,7 @@ dependencies = [
     "fastapi>=0.168,<1",  # MIT
     "uvicorn>=0.58,<1",  # BSD-3-Clause
     "argon2-cffi>=25.1,<26",  # MIT; contraseñas con argon2id
+    "boto3>=1.45,<2",  # Apache-2.0; firma de enlaces del almacenamiento compatible con S3
 ]
 
 [project.optional-dependencies]

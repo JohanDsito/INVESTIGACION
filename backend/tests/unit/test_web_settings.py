@@ -63,3 +63,35 @@ def test_rank_limit_and_approximate_timeout(tmp_path):
         load_settings({"DATABASE_URL": URL, "API_APPROXIMATE_TIMEOUT_MS": "60000"}, env_file=tmp_path / "n")
     with pytest.raises(ConfigError, match="API_RANK_LIMIT"):
         load_settings({"DATABASE_URL": URL, "API_RANK_LIMIT": "-1"}, env_file=tmp_path / "n")
+
+
+# --- Almacenamiento de archivos (tarea 5) ---------------------------------------------------------
+
+STORAGE = {
+    "STORAGE_ENDPOINT": "https://cuenta.r2.cloudflarestorage.com",
+    "STORAGE_BUCKET": "biblioteca",
+    "STORAGE_ACCESS_KEY_ID": "AKIDPRUEBA",
+    "STORAGE_SECRET_ACCESS_KEY": "secreto-del-almacen",
+}
+
+
+def test_storage_is_optional(tmp_path):
+    assert load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "n").storage is None
+
+
+def test_storage_from_environment_or_env_file(tmp_path):
+    s = load_settings({"DATABASE_URL": URL, **STORAGE}, env_file=tmp_path / "n")
+    assert s.storage.bucket == "biblioteca"
+    assert "secreto-del-almacen" not in repr(s)
+    env = tmp_path / ".env"
+    env.write_text("".join(f"{k}={v}\n" for k, v in STORAGE.items()), encoding="utf-8")
+    from_file = load_settings({"DATABASE_URL": URL, "STORAGE_BUCKET": "otro"}, env_file=env)
+    assert from_file.storage.bucket == "otro"  # el entorno manda sobre el archivo
+    assert from_file.storage.access_key_id == "AKIDPRUEBA"
+
+
+def test_incomplete_storage_fails_naming_what_is_missing(tmp_path):
+    with pytest.raises(ConfigError) as info:
+        load_settings({"DATABASE_URL": URL, "STORAGE_SECRET_ACCESS_KEY": "secreto-del-almacen"}, env_file=tmp_path / "n")
+    assert "STORAGE_ENDPOINT" in str(info.value)
+    assert "secreto-del-almacen" not in str(info.value)

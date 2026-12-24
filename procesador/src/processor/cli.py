@@ -1,6 +1,7 @@
 """Programa de línea de comandos.
 
     python -m processor procesar ARCHIVO.pdf --salida CARPETA [opciones]
+    python -m processor subir SALIDA.json --pdf ARCHIVO.pdf [--reemplazar] [--doc-id DOC-NNN] [--api URL]
 
 Códigos de salida: 0 = bien, 1 = error, 130 = interrumpido (Ctrl+C; se puede reanudar).
 """
@@ -8,11 +9,15 @@ Códigos de salida: 0 = bien, 1 = error, 130 = interrumpido (Ctrl+C; se puede re
 from __future__ import annotations
 
 import argparse
+import getpass
+import os
 import sys
+from pathlib import Path
 
 from processor.chunking import ChunkConfig
 from processor.ocr import DEFAULT_DPI, DEFAULT_LANG, OcrUnavailableError
 from processor.pipeline import InvalidPdfError, ProcessConfig, ProgressEvent, process_pdf
+from processor.upload import TOKEN_ENV, UploadError, settings, upload
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -27,7 +32,52 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--dpi", type=int, default=DEFAULT_DPI, help=f"Resolución del OCR (por defecto {DEFAULT_DPI}).")
     p.add_argument("--tamano", type=int, default=1000, help="Tamaño objetivo del fragmento en caracteres.")
     p.add_argument("--solapamiento", type=int, default=200, help="Solapamiento entre fragmentos en caracteres.")
+    s = sub.add_parser(
+        "subir",
+        help="Sube un documento procesado (PDF y JSON) a la biblioteca.",
+        description=(
+            "Sube el PDF y su JSON a la biblioteca: los archivos van directo al almacenamiento y "
+            "las páginas y fragmentos a la base de datos, por la API. Repetirlo no duplica nada. "
+            f"El token se lee de {TOKEN_ENV} (entorno o .env de esta carpeta) o se pide sin mostrarlo."
+        ),
+    )
+    s.add_argument("json", help="JSON generado por «procesar».")
+    s.add_argument("--pdf", required=True, help="El PDF que se procesó.")
+    s.add_argument("--reemplazar", action="store_true", help="Vuelve a cargar un documento ya subido (p. ej., tras reprocesarlo).")
+    s.add_argument("--doc-id", default=None, help="DOC_ID de la matriz (ej.: DOC-001). Opcional.")
+    s.add_argument("--api", default=None, help="Dirección de la API (https://…). Por defecto, PROCESSOR_API_URL.")
     return parser
+
+
+def _cmd_subir(args: argparse.Namespace) -> int:
+    try:
+        api_url, token = settings(os.environ, Path.cwd() / ".env", args.api)
+    except UploadError as exc:
+        return _fail(str(exc))
+    if token is None:
+        if not sys.stdin.isatty():
+            return _fail(f"Falta el token del procesador: defínelo en {TOKEN_ENV}.")
+        token = getpass.getpass("Token del procesador (no se muestra): ").strip()
+        if not token:
+            return _fail("No se escribió el token.")
+    try:
+        result = upload(
+            args.json, args.pdf, api_url=api_url, token=token, replace=args.reemplazar,
+            doc_id=args.doc_id, on_step=lambda step: print(step, flush=True),
+        )  # fmt: skip
+    except UploadError as exc:
+        return _fail(str(exc))
+    except KeyboardInterrupt:
+        print("\nSubida interrumpida. Vuelve a ejecutar el mismo comando: no se duplica nada.", file=sys.stderr)
+        return 130
+    if result.status == "already_loaded":
+        print(result.message or f"Este PDF ya está cargado como {result.doc_id}.")
+        return 0
+    action = "Reemplazado" if result.status == "replaced" else "Subido"
+    print(f"{action}: {result.doc_id} · {result.pages} páginas · {result.chunks} fragmentos.")
+    for warning in result.warnings:
+        print(f"Aviso: {warning}")
+    return 0
 
 
 def _print_progress(event: ProgressEvent) -> None:
@@ -52,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
+    if args.command == "subir":
+        return _cmd_subir(args)
 
     if args.tamano <= 0:
         return _fail("El tamaño del fragmento debe ser positivo.")

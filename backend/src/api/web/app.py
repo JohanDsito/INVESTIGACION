@@ -22,8 +22,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 
 from api import __version__
+from api.storage import ObjectStore, make_store
 
-from . import auth, health, library
+from . import auth, health, library, uploads
 from .database import Database
 from .errors import install_error_handlers
 from .settings import Settings, load_settings
@@ -32,9 +33,15 @@ from .settings import Settings, load_settings
 access_log = logging.getLogger("api.web.access")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+_FROM_SETTINGS = object()
+
+
+def create_app(settings: Settings | None = None, store: ObjectStore | None | object = _FROM_SETTINGS) -> FastAPI:
+    """``store``: almacén de archivos; por defecto, el de la configuración (o ninguno)."""
     settings = settings or load_settings()
     database = Database(settings)
+    if store is _FROM_SETTINGS:
+        store = make_store(settings.storage)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -54,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.database = database
     app.state.settings = settings
+    app.state.store = store
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -69,4 +77,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(library.router)
+    app.include_router(uploads.router)
     return app
