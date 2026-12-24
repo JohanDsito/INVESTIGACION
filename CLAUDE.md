@@ -157,7 +157,7 @@ Nombres reales de los archivos (no renombrar los archivos del cliente):
 - Si usa Zotero.
 - Corrección de las listas desplegables corridas en la hoja 01.
 - Si la línea de tiempo debe usar la fecha de publicación, la del período al que se refiere el documento, o ambas.
-- Proveedor de almacenamiento y titularidad de las cuentas por decidir con el cliente (a nombre de quién quedan y quién paga si se supera lo gratis). Ver §15, tarea 5.
+- **Titularidad de las cuentas por confirmar con el cliente** (a nombre de quién quedan y quién paga si se supera lo gratis). Proveedor de almacenamiento: Backblaze B2 salvo que el cliente diga otra cosa, con la cuenta a su nombre y acceso del desarrollador (decisión del 24 dic. 2026). Ver §15, tarea 5, y `docs/guia_b2.md`.
 
 ## 11. Material de referencia (fuera del repo)
 
@@ -434,7 +434,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
   - Los secretos van en variables de entorno de Render; en el repositorio solo un `.env.example` sin valores.
   - Regla de §13: toda tabla nueva en `public` activa RLS y toda función nueva en `public` hace REVOKE EXECUTE … FROM PUBLIC.
 - **Anti-pausa de Supabase** (decisión del 23 dic. 2026): GitHub Actions llama a `/health` **cada 2–3 días**, no cada semana, porque la pausa llega a los 7 días. Esa llamada despierta Render y consulta la base. Si la llamada falla, el flujo termina en error y GitHub lo muestra.
-- **R2:** el bucket lo crea el desarrollador con la guía de Claude. **Si al crearlo Cloudflare pide un medio de pago, se detiene el trabajo y se avisa al desarrollador: esa decisión es suya.**
+- **Almacenamiento:** la cuenta y el bucket los crean el desarrollador o el cliente con la guía de Claude (`docs/guia_b2.md`). **Si al crearlos el proveedor pide un medio de pago, se detiene el trabajo y se avisa al desarrollador: esa decisión es suya.**
 - **Medición en Render** (decisión del 23 dic. 2026, opción a con condición):
   - Se mide en un **segundo proyecto de Supabase**, solo para medir. Se llena con un libro en español de dominio público, procesado y copiado hasta unas 15.000 páginas, y se borra al terminar. La base del cliente no se toca.
   - Antes, el desarrollador confirma cuántos proyectos activos tiene (el plan gratis permite dos por cuenta).
@@ -530,8 +530,14 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **B:** recuento previo solo por índice (`tsquery` con sinónimos; 3–52 ms). Si pasa de `RANK_LIMIT` (**1.000**, medido: 0,8–1,8 ms por candidato en la base; `API_RANK_LIMIT`, 0 = ordenar siempre), se muestra una muestra **sin ordenar por relevancia** (por documento y página), con `ranked: false` y un aviso que sugiere añadir una palabra (ejemplo sin comillas, que lo harían frase: «p. ej.: calidad Banco Mundial») o elegir un documento. Con frases el recuento es un máximo («hasta N»). Probado con «calidad», «educación» y «educativa».
    - **D + E:** la aproximada se corta a los 2 s (`API_APPROXIMATE_TIMEOUT_MS`, 0 = sin corte; `statement_timeout` local en un punto de guardado), con `approximate_status: "cut"` y un aviso; `approximate_full=true` (`--aproximada-completa`) la hace sin corte y exige documentos.
    - **Después:** palabras muy comunes 173–189 ms en el servidor; aproximada cortada a 2,06 s (0 resultados; en un documento, completa, 0,4 s). «caballero» con sinónimos en un documento (891, ordenada): 2,3 s. Salvedad: el costo por candidato va de 0,4 a 2,5 ms, así que el umbral por número deja sin ordenar consultas que ya eran rápidas («Dulcinea -Toboso», 2.814: 1,07 s antes).
-5. Almacenamiento: enlaces firmados y descarga del PDF. **Opción c (decisión del 24 dic. 2026):** el código sirve para cualquier almacenamiento compatible con S3 (R2, Backblaze B2…); el proveedor se elige después.
-   - **Pendiente: proveedor de almacenamiento y titularidad de las cuentas por decidir con el cliente** (a nombre de quién quedan las cuentas y quién paga si se supera lo gratis).
+5. Almacenamiento: enlaces firmados y descarga del PDF. **Opción c (decisión del 24 dic. 2026):** el código sirve para cualquier almacenamiento compatible con S3 (R2, Backblaze B2…).
+   - **Proveedor (decisión del 24 dic. 2026): Backblaze B2**, salvo que el cliente diga otra cosa. La cuenta se crearía a nombre del cliente, con acceso del desarrollador.
+   - **Pendiente: titularidad de las cuentas por confirmar con el cliente** (a nombre de quién quedan las cuentas y quién paga si se supera lo gratis).
+   - Guía paso a paso en `docs/guia_b2.md`: cuenta sin tarjeta, región **US East** (Reston, Virginia; no se puede cambiar después), bucket privado, clave limitada al bucket y al prefijo `docs/`, y topes de **0,01 USD diarios** en todas las categorías que lo admiten, con avisos por correo al 75 % y al 100 %.
+     - Los topes de B2 son diarios y en dólares. **La clase D no admite tope**: solo la generan las notificaciones de eventos, que el sistema no usa.
+     - Con esos topes, la contradicción sobre los cupos diarios gratis cuesta como mucho unos 1,20 USD al mes.
+     - Con B2, `STORAGE_REGION` es obligatoria (el código del endpoint, p. ej. `us-east-005`).
+   - **Prueba real** (cuando exista la cuenta): con la API en local, una base desechable y el bucket real, para no gastar un DOC_ID de la base real. Comprueba el vencimiento a los 300 s, el nombre del archivo al abrir el PDF, que la subida exige el `Content-Type` firmado y que todo funciona con los topes puestos.
    - Motivo: Cloudflare pide un medio de pago para activar R2, también en el plan gratis, y el uso no tiene tope (comprobado el 23 dic. 2026; detalle en `docs/api.md`).
    - `api.storage`, con dos versiones: `S3Store` (boto3, firma v4; dirección, región, bucket y claves configurables) y `MemoryStore` (en memoria, con firma y vencimiento simulados) para las pruebas.
    - Configuración: `STORAGE_ENDPOINT`, `STORAGE_REGION` (`auto` por defecto), `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID` y `STORAGE_SECRET_ACCESS_KEY`, del entorno o del `.env`. Sin ninguna, la API arranca y la ruta del PDF responde 503. Con solo algunas, el arranque falla con un mensaje en español.
@@ -541,13 +547,34 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - Fuera, hasta que haya proveedor: crear el bucket y la prueba real.
    - **Código hecho (24 dic. 2026); falta la prueba real con el proveedor.** boto3 1.45.8 instalado (licencia revisada en la tarea 0). Pruebas: firma sin red (vence en 300 s, apunta al bucket y la clave, el secreto no aparece en el enlace, la subida firma el `Content-Type`), `MemoryStore` (firma, vencimiento, enlace alterado o de otro método), configuración (todas o ninguna, el secreto fuera de `repr` y de los mensajes) y la ruta (401, 403 con el token del procesador, 404, 503, 200; registro `pdf_link` sin enlace ni firma; el enlace tampoco llega al registro de acceso).
    - Condiciones de R2 y B2 (oficial frente a foros) en `docs/api.md`. Resumen: R2 pide tarjeta y solo tiene avisos de gasto informativos de toda la cuenta, sin topes; B2 dice no pedir tarjeta y permite topes por categoría con avisos al 75 % y al 100 %.
-   - La migración `0012` **no está aplicada en Supabase** (pide confirmación). Hace falta antes de configurar el almacenamiento en Render: sin ella, pedir un enlace de PDF fallaría al registrarlo.
+   - La migración `0012` **no está aplicada en Supabase** (comprobado el 24 dic. 2026: la última aplicada es la 0011). Hace falta antes de configurar el almacenamiento en Render: sin ella, pedir un enlace de PDF fallaría al registrarlo.
+     - **No solo agrega:** borra y vuelve a crear la regla CHECK `audit_log_action_check` de `admin.audit_log`, con la misma lista más `pdf_link`.
+     - No toca filas ni otras tablas.
+     - Se aplica solo con la confirmación explícita del desarrollador, después de ver ese cambio.
 6. Subida: rutas de la API y `processor subir`, también con el almacén en memoria. La prueba real con un documento de dominio público espera al proveedor.
    - `POST /uploads` (sesión web o token del procesador): si el PDF (`sha256`) ya está cargado y no se pide reemplazar, responde «ya cargado» sin tocar nada; si no, da los enlaces firmados de subida del PDF y del JSON completo comprimido.
    - El procesador sube los dos archivos directo al almacenamiento y llama a `POST /uploads/{sha256}/complete` con las páginas y los fragmentos (sin `lines` ni cajas de palabras del OCR). La API comprueba que los dos archivos estén y midan lo declarado, carga la base, guarda las claves de los archivos, registra la subida o el reemplazo y avisa del espacio.
    - `processor subir salida\libro.json --pdf libro.pdf [--reemplazar] [--doc-id DOC-NNN] [--api URL]`: comprueba que el PDF sea el del JSON (`sha256`) antes de conectar. Token en `PROCESSOR_TOKEN` o pedido sin mostrarlo, nunca como argumento. Solo HTTPS, salvo `localhost`. Con `urllib`, sin dependencias nuevas. Repetirlo no duplica nada.
    - **Código hecho (24 dic. 2026); falta la prueba real con el proveedor.** Pruebas de las rutas con `MemoryStore` (subida con el token del procesador y con sesión web, repetir sin duplicar, reemplazar conservando el DOC_ID, archivos ausentes o incompletos → 409 sin cargar nada, JSON de otro PDF o inválido → 400, 503 sin almacenamiento, aviso de espacio) y **de extremo a extremo**: la API real con uvicorn y el almacén en memoria servido por HTTP; `processor subir` sube, el PDF se descarga por el enlace firmado, repetir no duplica y un token revocado no sube. Una prueba vigila que el procesador no importe boto3, clientes HTTP de terceros ni el código del backend.
-7. Anti-pausa (GitHub Actions cada 2–3 días), `docs/api.md`, README y comprobación final con la base real.
+7. ~~Anti-pausa (GitHub Actions cada 2–3 días), `docs/api.md`, README y comprobación final con la base real.~~ Hecha (24 dic. 2026).
+   - **Flujo** `.github/workflows/anti-pausa.yml`:
+     - cron `23 9 */2 * *`, más ejecución manual con un campo `url` para probar un fallo;
+     - solo permiso de lectura; la dirección manual llega por variable de entorno, sin interpolarse en el comando.
+   - **Script** `.github/scripts/anti_pausa.py` (solo biblioteca estándar):
+     - solo acepta un 200 con `{"status": "ok", "database": "ok"}`;
+     - hasta 6 intentos de 90 s como máximo, con 20 s entre ellos, mientras Render despierta;
+     - si ninguno sale bien, termina con código 1 y una anotación `::error`.
+     - Pruebas en `backend/tests/unit/test_anti_pausa.py`.
+   - **Comprobado en GitHub:**
+     - la ejecución normal salió en verde en 17 s (Render respondió al primer intento);
+     - con una ruta inexistente, los 6 intentos dieron 404 y la ejecución quedó en rojo, con el mensaje de error en el resumen.
+     - El aviso por correo depende de la configuración de notificaciones del desarrollador.
+   - **Comprobación final con la base real:**
+     - solo lectura: 12,4 MB (2,5 %);
+     - migraciones aplicadas hasta la 0011; la 0012 está pendiente;
+     - `/health` responde 200 a través del flujo.
+   - `docs/api.md` recoge el despliegue en Render (ajustes del servicio), la anti-pausa, los tiempos y el almacenamiento; el README enlaza todo.
+   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6), que espera la cuenta de B2 y la migración 0012.
 
 **Criterios de aceptación del Paso API**
 1. Sin sesión válida, toda ruta salvo `/health` responde 401.
