@@ -1,0 +1,43 @@
+# Llamada contra la pausa de Supabase (Paso API, tarea 7; CLAUDE.md §15).
+#
+# Supabase gratis pausa el proyecto tras 7 días sin actividad. Cada 2 días (9:23 UTC, días
+# impares; fuera de la hora en punto, porque GitHub puede retrasar o descartar los cron con
+# carga alta) se llama a /health, que despierta Render y hace una consulta a la base.
+# Si falla, la ejecución queda en rojo y GitHub avisa a quien creó el flujo (según su
+# configuración de notificaciones: Actions → avisar de los fallos).
+#
+# Prueba manual: pestaña Actions → «Anti-pausa de Supabase» → Run workflow
+# (o: gh workflow run anti-pausa.yml). El campo «url» permite probar un fallo a propósito.
+
+name: Anti-pausa de Supabase
+
+on:
+  schedule:
+    - cron: "23 9 */2 * *"
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Dirección a comprobar (vacío = /health de la API en Render)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anti-pausa
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+      - name: Llamar a /health
+        env:
+          TARGET_URL: ${{ inputs.url }}
+        run: python3 .github/scripts/anti_pausa.py "$TARGET_URL"

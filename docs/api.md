@@ -1,7 +1,60 @@
-# API — tiempos medidos en Render (Paso API, tarea 4)
+# API: despliegue, tiempos y almacenamiento (Paso API)
 
-Medición del 23 dic. 2026. La API completa (rutas, cuentas, despliegue) se documenta en la
-tarea 7; aquí van los tiempos y las decisiones que salieron de ellos.
+Rutas, cuentas y comandos: README, sección «API». Plan y decisiones: CLAUDE.md §15. Este
+documento recoge cómo está publicada la API, la llamada contra la pausa de Supabase, los tiempos
+medidos en Render y el almacenamiento de los PDF.
+
+# Despliegue
+
+## Render
+
+| Ajuste | Valor |
+|---|---|
+| Servicio | `investigacion-y1n1` (Web Service, plan **Free**, región **Virginia (US East)**) |
+| Dirección | `https://investigacion-y1n1.onrender.com` |
+| Repositorio y rama | este repositorio, `main`; cada push a `main` publica de nuevo |
+| Root Directory | vacío (raíz del repositorio) |
+| Build Command | `pip install ./backend` |
+| Start Command | `python -m api.web --host 0.0.0.0 --puerto $PORT` (sin registro de acceso de uvicorn) |
+| Health Check Path | `/health` |
+| Variables | `PYTHON_VERSION` = `3.12.2`, `DATABASE_URL` (base real, Session pooler). Opcionales: ver `.env.example`. Las `STORAGE_*` se ponen cuando exista el bucket (ver `docs/guia_b2.md`). |
+
+- La base es el proyecto de Supabase del cliente (`us-east-1`, la misma zona que Render).
+- Render gratis se apaga tras 15 min sin tráfico y tarda ~1 min en despertar.
+- Los secretos solo están en las variables de Render y en el `.env` local (fuera del
+  repositorio).
+
+## Llamada contra la pausa de Supabase
+
+Supabase gratis pausa el proyecto tras 7 días sin actividad. El flujo de GitHub Actions
+`.github/workflows/anti-pausa.yml` ejecuta `.github/scripts/anti_pausa.py`:
+
+- **Cuándo:** `23 9 */2 * *`, a las 9:23 UTC (4:23 en Colombia) los días impares del mes. Nunca
+  pasan más de 2 días entre llamadas; si GitHub descarta una (puede hacerlo con carga alta),
+  quedan 4 días de margen. Va fuera de la hora en punto, la de más carga.
+- **Qué hace:** llama a `GET /health`, que despierta Render y hace `SELECT 1` en la base. Solo
+  cuenta como éxito un 200 con `{"status": "ok", "database": "ok"}`. Mientras Render despierta
+  puede responder 502/503 o tardar: hasta 6 intentos, de 90 s como máximo cada uno, con 20 s
+  entre ellos.
+- **Si falla:** el script termina con código 1 y una anotación de error. La ejecución queda en
+  rojo en la pestaña **Actions** y GitHub avisa por correo a quien creó el flujo, si en su
+  configuración (Settings → Notifications → Actions) está activado el aviso de fallos. **Esa
+  casilla la revisa el desarrollador.**
+- **Prueba manual:** Actions → «Anti-pausa de Supabase» → **Run workflow**, o
+  `gh workflow run anti-pausa.yml`. El campo `url` permite probar un fallo a propósito (por
+  ejemplo, una ruta que no existe).
+- **Costo:** 1–2 min de Actions por llamada, unos 15–30 min al mes, dentro de lo gratis de un
+  repositorio privado.
+- **Salvedades:**
+  - Supabase no documenta qué cuenta como actividad; por eso la llamada hace una consulta real.
+  - GitHub desactiva los flujos programados tras 60 días sin actividad en el repositorio; la
+    documentación lo dice solo para repositorios **públicos**. Si este repositorio pasa 60
+    días sin cambios, conviene mirar que el flujo siga activo.
+
+# Tiempos medidos en Render (tarea 4)
+
+Medición del 23 dic. 2026, en un proyecto de Supabase aparte, solo para medir (lo borra el
+desarrollador).
 
 ## Montaje
 
@@ -136,16 +189,16 @@ descontando 100 ms por consulta):
 ## Pendiente de medir
 
 - Con los documentos reales del cliente: tamaño por página y costo por candidato.
-- Con la API conectada a la base real (en la misma región): `/health` y una búsqueda sin
-  documentos (la base real no tiene libros cargados).
 
 # Almacenamiento de archivos (Paso API, tareas 5 y 6)
 
 **Decisión del 24 dic. 2026 (opción c):** el código sirve para cualquier almacenamiento
-compatible con S3 (`api.storage.S3Store`). **El proveedor y la titularidad de las cuentas están
-por decidir con el cliente**: a nombre de quién quedan las cuentas y quién paga si se supera lo
-gratis. Mientras tanto, las pruebas usan un almacén en memoria (`MemoryStore`) que imita los
-enlaces firmados y su vencimiento.
+compatible con S3 (`api.storage.S3Store`). Las pruebas usan un almacén en memoria
+(`MemoryStore`) que imita los enlaces firmados y su vencimiento.
+
+**Proveedor (decisión del 24 dic. 2026): Backblaze B2**, salvo que el cliente diga otra cosa. La
+cuenta se crearía a nombre del cliente, con acceso del desarrollador. **Pendiente: titularidad de
+las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`.
 
 ## Rutas
 
@@ -165,7 +218,12 @@ enlaces firmados y su vencimiento.
 ## Configuración
 
 `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` y
-`STORAGE_REGION` (opcional, `auto` por defecto). Van todas o ninguna; ver `.env.example`.
+`STORAGE_REGION` (`auto` por defecto, el valor de R2; **con B2 es obligatoria**: el código de
+región del endpoint, p. ej. `us-east-005`). Van todas o ninguna; ver `.env.example`.
+
+- Los enlaces firmados solo firman `host` y, en la subida, `content-type`. No llevan parámetros
+  de suma de control (comprobado con boto3 1.45.8), que algunos servicios compatibles con S3
+  rechazan.
 
 - boto3 se carga solo si el almacenamiento está configurado. Suma unos 22 MB de memoria de Python
   y 0,7 s la primera vez (medido en local con `tracemalloc`).
@@ -208,24 +266,41 @@ conviene volver a mirar las páginas de precios en vivo.
 - La descarga es gratis hasta 3 veces el almacenamiento medio del mes; después, 0,01 USD por GB.
 - Las operaciones de clase A, B y C son gratis en pago por uso. La clase D cuesta 0,004 USD por
   cada 10.000 llamadas, con 2.500 diarias gratis.
-- **Topes y avisos:** el panel tiene «Caps & Alerts», con topes por categoría (almacenamiento,
-  descarga y operaciones de clase B y C). Avisan por correo o SMS al 75 % y al 100 % del tope.
+- **Topes y avisos** («Caps & Alerts»; corregido y ampliado el 24 dic. 2026 con las páginas de
+  topes):
+  - Son topes **diarios en dólares** (los contadores vuelven a cero a las 00:00 GMT).
+  - Se ponen en almacenamiento y en las operaciones de clase A, B y C. La ayuda antigua muestra
+    también la descarga como categoría.
+  - **La clase D no admite tope** (solo la generan las notificaciones de eventos, que el sistema
+    no usa).
+  - Los avisos llegan **por correo** al 75 % y al 100 % del tope. La documentación no menciona
+    SMS: la versión anterior de este documento lo decía por error.
+  - La documentación no dice qué pasa al llegar al tope.
   - Sin topes el uso (y el cobro) es ilimitado: hay que configurarlos a mano.
-- **Contradicción a aclarar:** un artículo de ayuda habla de topes diarios gratis (1 GB de
-  descarga al día y cupos de clase B y C), mientras la página de precios dice que esas
-  operaciones son gratis. Puede depender de si la cuenta tiene medio de pago; no lo verifiqué.
+- **Regiones:** se elige al crear la cuenta y **no se puede cambiar**. US East está en Reston,
+  Virginia. El endpoint S3 tiene la forma `https://s3.<región>.backblazeb2.com` (ejemplo de la
+  documentación: `us-east-005`). Admite enlaces firmados (solo firma v4) y direcciones con el
+  bucket en la ruta. No documenta `response-content-disposition` ni la duración máxima de un
+  enlace firmado: se comprueba en la prueba real.
+- **Claves:** la clave maestra no funciona con la API compatible con S3. Las claves normales se
+  limitan a un bucket y a un prefijo, y el secreto se muestra una sola vez.
+- **Contradicción sin aclarar:** un artículo de ayuda habla de cupos diarios gratis (1 GB de
+  descarga al día y 2.500 operaciones de clase B y C), mientras la página de precios dice que
+  esas operaciones son gratis. **Se neutraliza con topes de 0,01 USD diarios en cada
+  categoría** (ver `docs/guia_b2.md` §4): como mucho, unos 1,20 USD al mes.
 
 **Foros (no oficial):** no busqué opiniones de usuarios sobre B2.
 
 ### Qué falta para la prueba real
 
-Elegir el proveedor y la titularidad de la cuenta. Después:
+Pasos de la cuenta, el bucket, la clave y los topes: `docs/guia_b2.md`. Después:
 
-1. Crear un bucket privado y una clave limitada a ese bucket.
-2. Poner las variables `STORAGE_*` en `.env` y en Render.
-3. Subir un documento de dominio público con `processor subir`.
-4. Abrir el PDF por `GET /documents/{doc_id}/pdf` y comprobar que el enlace vence a los 5
-   minutos y que sin firma no se puede leer.
-5. Verificar con el proveedor elegido lo que solo se probó en memoria: que la descarga respeta el
-   nombre del archivo (`response-content-disposition`) y que la subida exige el `Content-Type`
-   firmado.
+1. Aplicar la migración 0012 en Supabase (con confirmación).
+2. Probar con el bucket real y un documento de dominio público, con la API en local y una base
+   desechable (para no gastar un DOC_ID de la base real):
+   - subir con `processor subir`, repetir sin duplicar y descargar;
+   - el enlace del PDF vence a los 300 s y sin firma no se puede leer;
+   - la descarga respeta el nombre del archivo (`response-content-disposition`);
+   - la subida exige el `Content-Type` firmado.
+3. Poner las variables `STORAGE_*` en Render y en el `.env`, y borrar del bucket los archivos de
+   la prueba.

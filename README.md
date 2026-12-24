@@ -77,9 +77,18 @@ Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_dato
   o en `C:\Program Files\PostgreSQL`). No tocan el servicio instalado ni Supabase.
 - El procesador no se conecta nunca a la base de datos: psycopg va solo en el backend.
 
-## API (Paso API, en curso)
+## API
 
-Plan y decisiones: CLAUDE.md §15. Variables de entorno: [.env.example](.env.example).
+Plan y decisiones: CLAUDE.md §15. Variables de entorno: [.env.example](.env.example). Despliegue en Render,
+llamada contra la pausa de Supabase, tiempos medidos y almacenamiento: [docs/api.md](docs/api.md). Cuenta de
+almacenamiento (Backblaze B2): [docs/guia_b2.md](docs/guia_b2.md).
+
+- **Publicada en** `https://investigacion-y1n1.onrender.com` (Render gratis, Virginia), con la base real de Supabase.
+  Tarda ~1 min en responder si llevaba 15 min sin uso.
+- **Anti-pausa:** GitHub Actions llama a `/health` cada 2 días ([.github/workflows/anti-pausa.yml](.github/workflows/anti-pausa.yml));
+  si falla, la ejecución queda en rojo en la pestaña Actions. Prueba manual: `gh workflow run anti-pausa.yml`.
+- **Almacenamiento de los PDF:** código listo para cualquier servicio compatible con S3; sin configurar todavía en Render
+  (la ruta del PDF y la subida responden 503 hasta entonces).
 
 ```powershell
 .venv\Scripts\python -m api.web            # arranca la API en http://127.0.0.1:8000 (solo este PC)
