@@ -54,7 +54,7 @@ cada paquete en PyPI (`License-Expression` o clasificadores), el 2026-12-23. Van
 | argon2-cffi | 25.1.0 | MIT | (directa) |
 | argon2-cffi-bindings | 26.2.0 | MIT | argon2-cffi |
 | cffi, pycparser | 2.1.1, 3.12 | MIT-0, BSD-3-Clause | argon2-cffi-bindings |
-| boto3, botocore, s3transfer | 1.45.7, 1.45.7, 0.19.5 | Apache-2.0 | (directa) |
+| boto3, botocore, s3transfer | 1.45.7, 1.45.7, 0.19.5 (instaladas el 24 dic.: 1.45.8, 1.45.8, 0.19.5; misma licencia) | Apache-2.0 | (directa) |
 | jmespath, urllib3, python-dateutil | 1.1.0, 2.8.1, 4.0.0 | MIT, MIT, BSD-3-Clause | botocore |
 | psycopg-pool | 3.3.4 | LGPL-3.0-only | (directa) |
 | typing_extensions, tzdata | 4.16.0, 2026.6 | PSF-2.0, Apache-2.0 | varias (ya adoptadas en el Paso 2) |

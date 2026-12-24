@@ -32,6 +32,21 @@ Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng
 - Si se interrumpe (Ctrl+C, apagón), repetir el mismo comando continúa donde quedó.
 - El OCR necesita Tesseract y los datos de idioma (ver CLAUDE.md §12).
 
+**Subir a la biblioteca** (Paso API, tarea 6):
+
+```powershell
+$env:PROCESSOR_API_URL = "https://…"   # o en el .env de la carpeta actual
+.venv\Scripts\python -m processor subir "salida\libro.json" --pdf "ruta\al\libro.pdf"
+```
+
+- Comprueba antes de conectar que el PDF sea el del JSON (`sha256`). Sube el PDF y el JSON completo comprimido
+  directo al almacenamiento, y las páginas y fragmentos a la base por la API.
+- El token del procesador se lee de `PROCESSOR_TOKEN` (entorno o `.env` de la carpeta actual) o se pide sin
+  mostrarlo; nunca como argumento. Solo `https://`, salvo `localhost`.
+- Repetirlo no duplica nada: si el PDF ya está cargado, avisa y no sube. `--reemplazar` lo vuelve a cargar
+  (conserva el DOC_ID); `--doc-id DOC-NNN` fija el DOC_ID de la matriz.
+- Necesita que la API tenga almacenamiento configurado (`STORAGE_*`); el proveedor está por decidir (CLAUDE.md §15).
+
 ## Base de datos: migraciones (backend)
 
 Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_datos.md](docs/modelo_datos.md).
@@ -105,6 +120,14 @@ Plan y decisiones: CLAUDE.md §15. Variables de entorno: [.env.example](.env.exa
 | `POST /verify` | `{"quote": "…", "doc_ids": […]}`. Lo mismo que `verificar`: `verdict`, `verdict_code` (`match`, `partial`, `not_found`), `similarity` y cada aparición con su propio veredicto. Nunca usa sinónimos. |
 | `GET /documents` | Lista de documentos (ficha, páginas, resumen de páginas impresas), sin texto. |
 | `GET /documents/{doc_id}` | Ficha de un documento, con su número de fragmentos y las páginas impresas por verificar. |
+| `GET /documents/{doc_id}/pdf` | Enlace firmado al PDF (`url`, `expires_in: 300`), que lo abre en el navegador. El registro de acciones anota quién lo pidió, sin el enlace. 503 si no hay almacenamiento configurado. |
+
+**Subida** (sesión web o token del procesador; la usa `processor subir`):
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /uploads` | `{"sha256", "source_file", "pdf_size", "json_size", "replace"}`. Si el PDF ya está cargado y no se pide reemplazar: `already_loaded`. Si no, enlaces firmados de subida (1 h) para el PDF y el JSON completo. |
+| `POST /uploads/{sha256}/complete` | Con `pdf_size`, `json_size`, `replace` y `doc_id` en la consulta y el JSON sin `lines` ni `ocr` en el cuerpo. Comprueba los archivos, carga la base, registra la subida y avisa del espacio. |
 
 - El registro de acceso de la API guarda método, ruta, código y milisegundos, **sin la consulta**: las búsquedas y
   las citas no quedan en los registros. `python -m api.web` apaga el registro de acceso de uvicorn por eso.

@@ -138,3 +138,94 @@ descontando 100 ms por consulta):
 - Con los documentos reales del cliente: tamaño por página y costo por candidato.
 - Con la API conectada a la base real (en la misma región): `/health` y una búsqueda sin
   documentos (la base real no tiene libros cargados).
+
+# Almacenamiento de archivos (Paso API, tareas 5 y 6)
+
+**Decisión del 24 dic. 2026 (opción c):** el código sirve para cualquier almacenamiento
+compatible con S3 (`api.storage.S3Store`). **El proveedor y la titularidad de las cuentas están
+por decidir con el cliente**: a nombre de quién quedan las cuentas y quién paga si se supera lo
+gratis. Mientras tanto, las pruebas usan un almacén en memoria (`MemoryStore`) que imita los
+enlaces firmados y su vencimiento.
+
+## Rutas
+
+- `GET /documents/{doc_id}/pdf`, solo con sesión web.
+  - Devuelve `{"doc_id", "filename", "url", "expires_in": 300, "expires_at"}`. El enlace abre el
+    PDF en el navegador (`inline`, con su nombre de archivo).
+  - Responde 404 si el documento no existe o no tiene el PDF guardado, y 503 sin almacenamiento.
+  - El registro de acciones anota `pdf_link` con quién, cuándo y `{"doc_id"}`, sin el enlace ni la
+    firma (migración 0012).
+- `POST /uploads` y `POST /uploads/{sha256}/complete`, con sesión web o token del procesador.
+  Las usa `processor subir`; el detalle está en el README.
+  - Los archivos van del PC al almacenamiento sin pasar por Render, con enlaces de subida que
+    vencen en 1 hora.
+  - Antes de cargar, la API comprueba que los dos archivos existan y midan lo declarado.
+  - El registro anota `document_uploaded` o `document_replaced`, con `via: processor` o `web`.
+
+## Configuración
+
+`STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` y
+`STORAGE_REGION` (opcional, `auto` por defecto). Van todas o ninguna; ver `.env.example`.
+
+- boto3 se carga solo si el almacenamiento está configurado. Suma unos 22 MB de memoria de Python
+  y 0,7 s la primera vez (medido en local con `tracemalloc`).
+- Las claves solo las tiene la API (en Render). El procesador nunca las ve: sube con los enlaces
+  firmados que le da la API.
+
+## Proveedores: condiciones verificadas el 24 dic. 2026
+
+Verificado sin crear nada, con búsquedas en las páginas de cada proveedor. Antes de decidir,
+conviene volver a mirar las páginas de precios en vivo.
+
+### Cloudflare R2
+
+**Documentación oficial:**
+- Para usar R2 hay que activar una «suscripción a R2» con el proceso de compra del panel, aunque
+  se use solo lo gratis.
+- Gratis cada mes: 10 GB de almacenamiento, 1 millón de operaciones de clase A (escrituras) y 10
+  millones de clase B (lecturas). La descarga no se cobra.
+- Por encima: 4,50 USD por millón de operaciones A y 0,36 USD por millón de B. El almacenamiento,
+  0,015 USD por GB al mes según la página de precios de Workers; la de R2 no da esa cifra.
+- **Avisos de gasto:** existen «budget alerts», un correo cuando el gasto por uso de **toda la
+  cuenta** pasa de un importe en dólares. Son solo informativos: no pausan ni limitan nada.
+  - Solo para cuentas de pago por uso.
+  - Los avisos por producto y por métrica piden el plan Professional o superior.
+  - **Los límites que bloquean el gasto solo existen para Workers y Durable Objects, no para R2.**
+
+**Foros de Cloudflare (no oficial):**
+- Piden tarjeta también para lo gratis.
+- Un usuario vio un cargo de 5 USD al añadirla; según otra respuesta del foro, es una retención
+  temporal para verificar la tarjeta.
+- Sin tope de uso: lo que pase de lo gratis se cobra.
+- La página comercial de R2 dice «sin tarjeta», pero es antigua y contradice el proceso actual.
+
+### Backblaze B2
+
+**Documentación oficial:**
+- La página de alta dice «No credit card required», y un artículo de ayuda dice que la cuenta no
+  necesita medio de pago para empezar.
+- Los primeros 10 GB de almacenamiento son gratis siempre. Después, 6,95 USD por TB al mes.
+- La descarga es gratis hasta 3 veces el almacenamiento medio del mes; después, 0,01 USD por GB.
+- Las operaciones de clase A, B y C son gratis en pago por uso. La clase D cuesta 0,004 USD por
+  cada 10.000 llamadas, con 2.500 diarias gratis.
+- **Topes y avisos:** el panel tiene «Caps & Alerts», con topes por categoría (almacenamiento,
+  descarga y operaciones de clase B y C). Avisan por correo o SMS al 75 % y al 100 % del tope.
+  - Sin topes el uso (y el cobro) es ilimitado: hay que configurarlos a mano.
+- **Contradicción a aclarar:** un artículo de ayuda habla de topes diarios gratis (1 GB de
+  descarga al día y cupos de clase B y C), mientras la página de precios dice que esas
+  operaciones son gratis. Puede depender de si la cuenta tiene medio de pago; no lo verifiqué.
+
+**Foros (no oficial):** no busqué opiniones de usuarios sobre B2.
+
+### Qué falta para la prueba real
+
+Elegir el proveedor y la titularidad de la cuenta. Después:
+
+1. Crear un bucket privado y una clave limitada a ese bucket.
+2. Poner las variables `STORAGE_*` en `.env` y en Render.
+3. Subir un documento de dominio público con `processor subir`.
+4. Abrir el PDF por `GET /documents/{doc_id}/pdf` y comprobar que el enlace vence a los 5
+   minutos y que sin firma no se puede leer.
+5. Verificar con el proveedor elegido lo que solo se probó en memoria: que la descarga respeta el
+   nombre del archivo (`response-content-disposition`) y que la subida exige el `Content-Type`
+   firmado.

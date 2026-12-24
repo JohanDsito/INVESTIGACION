@@ -157,6 +157,7 @@ Nombres reales de los archivos (no renombrar los archivos del cliente):
 - Si usa Zotero.
 - Corrección de las listas desplegables corridas en la hoja 01.
 - Si la línea de tiempo debe usar la fecha de publicación, la del período al que se refiere el documento, o ambas.
+- Proveedor de almacenamiento y titularidad de las cuentas por decidir con el cliente (a nombre de quién quedan y quién paga si se supera lo gratis). Ver §15, tarea 5.
 
 ## 11. Material de referencia (fuera del repo)
 
@@ -529,8 +530,23 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **B:** recuento previo solo por índice (`tsquery` con sinónimos; 3–52 ms). Si pasa de `RANK_LIMIT` (**1.000**, medido: 0,8–1,8 ms por candidato en la base; `API_RANK_LIMIT`, 0 = ordenar siempre), se muestra una muestra **sin ordenar por relevancia** (por documento y página), con `ranked: false` y un aviso que sugiere añadir una palabra (ejemplo sin comillas, que lo harían frase: «p. ej.: calidad Banco Mundial») o elegir un documento. Con frases el recuento es un máximo («hasta N»). Probado con «calidad», «educación» y «educativa».
    - **D + E:** la aproximada se corta a los 2 s (`API_APPROXIMATE_TIMEOUT_MS`, 0 = sin corte; `statement_timeout` local en un punto de guardado), con `approximate_status: "cut"` y un aviso; `approximate_full=true` (`--aproximada-completa`) la hace sin corte y exige documentos.
    - **Después:** palabras muy comunes 173–189 ms en el servidor; aproximada cortada a 2,06 s (0 resultados; en un documento, completa, 0,4 s). «caballero» con sinónimos en un documento (891, ordenada): 2,3 s. Salvedad: el costo por candidato va de 0,4 a 2,5 ms, así que el umbral por número deja sin ordenar consultas que ya eran rápidas («Dulcinea -Toboso», 2.814: 1,07 s antes).
-5. R2: bucket privado, enlaces firmados y descarga del PDF.
-6. Subida: rutas de la API y `processor subir`. Prueba real con un documento de dominio público.
+5. Almacenamiento: enlaces firmados y descarga del PDF. **Opción c (decisión del 24 dic. 2026):** el código sirve para cualquier almacenamiento compatible con S3 (R2, Backblaze B2…); el proveedor se elige después.
+   - **Pendiente: proveedor de almacenamiento y titularidad de las cuentas por decidir con el cliente** (a nombre de quién quedan las cuentas y quién paga si se supera lo gratis).
+   - Motivo: Cloudflare pide un medio de pago para activar R2, también en el plan gratis, y el uso no tiene tope (comprobado el 23 dic. 2026; detalle en `docs/api.md`).
+   - `api.storage`, con dos versiones: `S3Store` (boto3, firma v4; dirección, región, bucket y claves configurables) y `MemoryStore` (en memoria, con firma y vencimiento simulados) para las pruebas.
+   - Configuración: `STORAGE_ENDPOINT`, `STORAGE_REGION` (`auto` por defecto), `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID` y `STORAGE_SECRET_ACCESS_KEY`, del entorno o del `.env`. Sin ninguna, la API arranca y la ruta del PDF responde 503. Con solo algunas, el arranque falla con un mensaje en español.
+   - boto3 se carga solo si el almacenamiento está configurado (medido: ~22 MB y 0,7 s la primera vez).
+   - `GET /documents/{doc_id}/pdf` (solo sesión web): JSON con un enlace firmado que vence en **300 s**, que abre el PDF en el navegador con su nombre. Responde 404 si el documento no existe o no tiene PDF, y 503 sin almacenamiento. El enlace y la firma no se registran.
+   - **Registro de acciones** (decisión del 24 dic. 2026): quién pidió cada enlace de PDF, cuándo y de qué documento, sin el enlace ni la firma. Migración `0012` (acción `pdf_link`).
+   - Fuera, hasta que haya proveedor: crear el bucket y la prueba real.
+   - **Código hecho (24 dic. 2026); falta la prueba real con el proveedor.** boto3 1.45.8 instalado (licencia revisada en la tarea 0). Pruebas: firma sin red (vence en 300 s, apunta al bucket y la clave, el secreto no aparece en el enlace, la subida firma el `Content-Type`), `MemoryStore` (firma, vencimiento, enlace alterado o de otro método), configuración (todas o ninguna, el secreto fuera de `repr` y de los mensajes) y la ruta (401, 403 con el token del procesador, 404, 503, 200; registro `pdf_link` sin enlace ni firma; el enlace tampoco llega al registro de acceso).
+   - Condiciones de R2 y B2 (oficial frente a foros) en `docs/api.md`. Resumen: R2 pide tarjeta y solo tiene avisos de gasto informativos de toda la cuenta, sin topes; B2 dice no pedir tarjeta y permite topes por categoría con avisos al 75 % y al 100 %.
+   - La migración `0012` **no está aplicada en Supabase** (pide confirmación). Hace falta antes de configurar el almacenamiento en Render: sin ella, pedir un enlace de PDF fallaría al registrarlo.
+6. Subida: rutas de la API y `processor subir`, también con el almacén en memoria. La prueba real con un documento de dominio público espera al proveedor.
+   - `POST /uploads` (sesión web o token del procesador): si el PDF (`sha256`) ya está cargado y no se pide reemplazar, responde «ya cargado» sin tocar nada; si no, da los enlaces firmados de subida del PDF y del JSON completo comprimido.
+   - El procesador sube los dos archivos directo al almacenamiento y llama a `POST /uploads/{sha256}/complete` con las páginas y los fragmentos (sin `lines` ni cajas de palabras del OCR). La API comprueba que los dos archivos estén y midan lo declarado, carga la base, guarda las claves de los archivos, registra la subida o el reemplazo y avisa del espacio.
+   - `processor subir salida\libro.json --pdf libro.pdf [--reemplazar] [--doc-id DOC-NNN] [--api URL]`: comprueba que el PDF sea el del JSON (`sha256`) antes de conectar. Token en `PROCESSOR_TOKEN` o pedido sin mostrarlo, nunca como argumento. Solo HTTPS, salvo `localhost`. Con `urllib`, sin dependencias nuevas. Repetirlo no duplica nada.
+   - **Código hecho (24 dic. 2026); falta la prueba real con el proveedor.** Pruebas de las rutas con `MemoryStore` (subida con el token del procesador y con sesión web, repetir sin duplicar, reemplazar conservando el DOC_ID, archivos ausentes o incompletos → 409 sin cargar nada, JSON de otro PDF o inválido → 400, 503 sin almacenamiento, aviso de espacio) y **de extremo a extremo**: la API real con uvicorn y el almacén en memoria servido por HTTP; `processor subir` sube, el PDF se descarga por el enlace firmado, repetir no duplica y un token revocado no sube. Una prueba vigila que el procesador no importe boto3, clientes HTTP de terceros ni el código del backend.
 7. Anti-pausa (GitHub Actions cada 2–3 días), `docs/api.md`, README y comprobación final con la base real.
 
 **Criterios de aceptación del Paso API**
