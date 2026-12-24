@@ -547,10 +547,12 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - Fuera, hasta que haya proveedor: crear el bucket y la prueba real.
    - **Código hecho (24 dic. 2026); falta la prueba real con el proveedor.** boto3 1.45.8 instalado (licencia revisada en la tarea 0). Pruebas: firma sin red (vence en 300 s, apunta al bucket y la clave, el secreto no aparece en el enlace, la subida firma el `Content-Type`), `MemoryStore` (firma, vencimiento, enlace alterado o de otro método), configuración (todas o ninguna, el secreto fuera de `repr` y de los mensajes) y la ruta (401, 403 con el token del procesador, 404, 503, 200; registro `pdf_link` sin enlace ni firma; el enlace tampoco llega al registro de acceso).
    - Condiciones de R2 y B2 (oficial frente a foros) en `docs/api.md`. Resumen: R2 pide tarjeta y solo tiene avisos de gasto informativos de toda la cuenta, sin topes; B2 dice no pedir tarjeta y permite topes por categoría con avisos al 75 % y al 100 %.
-   - La migración `0012` **no está aplicada en Supabase** (comprobado el 24 dic. 2026: la última aplicada es la 0011). Hace falta antes de configurar el almacenamiento en Render: sin ella, pedir un enlace de PDF fallaría al registrarlo.
-     - **No solo agrega:** borra y vuelve a crear la regla CHECK `audit_log_action_check` de `admin.audit_log`, con la misma lista más `pdf_link`.
-     - No toca filas ni otras tablas.
-     - Se aplica solo con la confirmación explícita del desarrollador, después de ver ese cambio.
+   - **0012 aplicada en la base real (24 dic. 2026, con confirmación del desarrollador).**
+     - **No solo agrega:** borra y vuelve a crear la regla CHECK `audit_log_action_check` de `admin.audit_log`, con la misma lista más `pdf_link`. No toca filas ni otras tablas.
+     - Antes de aplicarla se comprobó contra la base que la lista nueva era la actual más `pdf_link`: mismo orden, sin duplicados.
+     - Después, en solo lectura: la última migración es la 0012; la regla tiene las 11 acciones y está validada; las 3 filas de `audit_log` siguen; RLS activo; `anon` sin USAGE en `admin`; repetir `migrar` no cambia nada.
+     - `/health` responde 200.
+   - **Topes de B2:** si se alcanza uno, B2 bloquea esa operación hasta el día siguiente (00:00 GMT). Las páginas oficiales no lo describen: es regla de operación, por confirmar la primera vez que pase. **Si una descarga o subida falla sin explicación, lo primero que se revisa son los topes** (`docs/api.md`).
 6. Subida: rutas de la API y `processor subir`, también con el almacén en memoria. La prueba real con un documento de dominio público espera al proveedor.
    - `POST /uploads` (sesión web o token del procesador): si el PDF (`sha256`) ya está cargado y no se pide reemplazar, responde «ya cargado» sin tocar nada; si no, da los enlaces firmados de subida del PDF y del JSON completo comprimido.
    - El procesador sube los dos archivos directo al almacenamiento y llama a `POST /uploads/{sha256}/complete` con las páginas y los fragmentos (sin `lines` ni cajas de palabras del OCR). La API comprueba que los dos archivos estén y midan lo declarado, carga la base, guarda las claves de los archivos, registra la subida o el reemplazo y avisa del espacio.
@@ -571,10 +573,10 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - El aviso por correo depende de la configuración de notificaciones del desarrollador.
    - **Comprobación final con la base real:**
      - solo lectura: 12,4 MB (2,5 %);
-     - migraciones aplicadas hasta la 0011; la 0012 está pendiente;
+     - migraciones aplicadas hasta la 0011 (la 0012 se aplicó después, con confirmación);
      - `/health` responde 200 a través del flujo.
    - `docs/api.md` recoge el despliegue en Render (ajustes del servicio), la anti-pausa, los tiempos y el almacenamiento; el README enlaza todo.
-   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6), que espera la cuenta de B2 y la migración 0012.
+   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6). Solo espera la cuenta de B2 en US East. Se hará en el PC del desarrollador con la API local, una base desechable y el bucket real, sin gastar DOC-064 (aprobado el 24 dic. 2026).
 
 **Criterios de aceptación del Paso API**
 1. Sin sesión válida, toda ruta salvo `/health` responde 401.

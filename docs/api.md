@@ -207,7 +207,7 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     PDF en el navegador (`inline`, con su nombre de archivo).
   - Responde 404 si el documento no existe o no tiene el PDF guardado, y 503 sin almacenamiento.
   - El registro de acciones anota `pdf_link` con quién, cuándo y `{"doc_id"}`, sin el enlace ni la
-    firma (migración 0012).
+    firma (migración 0012, aplicada en la base real el 24 dic. 2026).
 - `POST /uploads` y `POST /uploads/{sha256}/complete`, con sesión web o token del procesador.
   Las usa `processor subir`; el detalle está en el README.
   - Los archivos van del PC al almacenamiento sin pasar por Render, con enlaces de subida que
@@ -275,7 +275,11 @@ conviene volver a mirar las páginas de precios en vivo.
     no usa).
   - Los avisos llegan **por correo** al 75 % y al 100 % del tope. La documentación no menciona
     SMS: la versión anterior de este documento lo decía por error.
-  - La documentación no dice qué pasa al llegar al tope.
+  - **Si se alcanza un tope, B2 bloquea esa operación hasta el día siguiente** (00:00 GMT, 19:00
+    en Colombia). Las páginas oficiales de topes revisadas el 24 dic. 2026 no lo describen; se
+    toma como regla de operación y se confirma la primera vez que pase.
+  - **Si una descarga o una subida falla sin explicación, lo primero que hay que revisar son los
+    topes** (B2 Cloud Storage → Caps & Alerts) y el correo de avisos del 75 % y del 100 %.
   - Sin topes el uso (y el cobro) es ilimitado: hay que configurarlos a mano.
 - **Regiones:** se elige al crear la cuenta y **no se puede cambiar**. US East está en Reston,
   Virginia. El endpoint S3 tiene la forma `https://s3.<región>.backblazeb2.com` (ejemplo de la
@@ -295,7 +299,7 @@ conviene volver a mirar las páginas de precios en vivo.
 
 Pasos de la cuenta, el bucket, la clave y los topes: `docs/guia_b2.md`. Después:
 
-1. Aplicar la migración 0012 en Supabase (con confirmación).
+1. ~~Aplicar la migración 0012 en Supabase.~~ Aplicada el 24 dic. 2026.
 2. Probar con el bucket real y un documento de dominio público, con la API en local y una base
    desechable (para no gastar un DOC_ID de la base real):
    - subir con `processor subir`, repetir sin duplicar y descargar;

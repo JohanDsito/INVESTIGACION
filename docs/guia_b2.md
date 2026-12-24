@@ -105,9 +105,11 @@ mayores que los topes.
   Notifications), que el sistema no usa: **no activarlas**. Además, tiene 2.500 llamadas
   gratis al día.
 - Los avisos llegan **por correo** al 75 % y al 100 % de cada tope, de forma automática.
-- La documentación no dice qué pasa al llegar al tope. Lo esperable es que las operaciones de
-  esa categoría fallen hasta el día siguiente: en el sistema, una subida o la apertura de un PDF
-  daría error. Nada se cobra de más.
+- **Si se alcanza un tope, B2 bloquea esa operación hasta el día siguiente.** En el sistema,
+  una subida o la apertura de un PDF daría error, y nada se cobra de más. (Las páginas oficiales
+  de topes no lo describen; ver `docs/api.md`.)
+- **Si una descarga o una subida falla sin explicación, lo primero que hay que revisar son los
+  topes** y los correos de aviso.
 
 **Pasos:**
 
@@ -153,8 +155,7 @@ comprobaciones (clase B); cada PDF abierto, 1 descarga (clase B).
 
 ## 6. Lo que hace el desarrollador después
 
-1. **Migración 0012 en Supabase**, con confirmación: sin ella, pedir un enlace de PDF falla al
-   registrarlo.
+1. ~~Migración 0012 en Supabase.~~ Aplicada el 24 dic. 2026.
 2. **Prueba real**, con el bucket de verdad y un documento de dominio público. Propuesta: la API
    en el PC con una base desechable, no la de Supabase. Así el documento de prueba no gasta un
    DOC_ID de la base real (los números nunca se reutilizan). Comprueba:
