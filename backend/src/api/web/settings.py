@@ -11,6 +11,9 @@
   ``STORAGE_SECRET_ACCESS_KEY`` y ``STORAGE_REGION`` (opcional): almacenamiento de archivos
   compatible con S3 (:mod:`api.storage`). Todas o ninguna; sin ninguna, la descarga de PDF y la
   subida responden 503. Como ``DATABASE_URL``, del entorno o del ``.env``; nunca se imprimen.
+- ``FRONTEND_DIR`` (opcional): carpeta de la interfaz compilada (``npm run build``), con su
+  ``index.html``. Sin ella se busca ``frontend/dist`` en la carpeta de trabajo y en la de arriba;
+  si no está, la API funciona igual y ``/`` responde 404.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -40,6 +43,7 @@ class Settings:
     rank_limit: int = RANK_LIMIT  # 0 = ordenar siempre por relevancia
     approximate_timeout_ms: int = APPROXIMATE_TIMEOUT_MS  # 0 = sin corte
     storage: StorageSettings | None = None  # None: sin almacenamiento de archivos (503)
+    frontend_dir: Path | None = None  # interfaz compilada; None: no se sirve
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -53,6 +57,25 @@ def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: in
     if not low <= value <= high:
         raise ConfigError(f"{name} debe estar entre {low} y {high} (se recibió {value}).")
     return value
+
+
+def find_frontend(start: Path) -> Path | None:
+    """``frontend/dist`` con su ``index.html``, en ``start`` o en la carpeta de arriba."""
+    for folder in (start, start.parent):
+        candidate = folder / "frontend" / "dist"
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None
+
+
+def _frontend(environ: Mapping[str, str]) -> Path | None:
+    raw = environ.get("FRONTEND_DIR", "").strip()
+    if not raw:
+        return find_frontend(Path.cwd())
+    folder = Path(raw)
+    if not (folder / "index.html").is_file():
+        raise ConfigError(f"FRONTEND_DIR no contiene la interfaz compilada (falta index.html en {folder}).")
+    return folder
 
 
 def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | None = None) -> Settings:
@@ -74,4 +97,5 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
         approximate_timeout_ms=_int(environ, "API_APPROXIMATE_TIMEOUT_MS", APPROXIMATE_TIMEOUT_MS, 0, 30_000),
         storage=storage,
         docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
+        frontend_dir=_frontend(environ),
     )

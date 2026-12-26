@@ -28,3 +28,7 @@ desktop.ini
 
 # Carpetas de herramientas externas
 .github/modernize/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

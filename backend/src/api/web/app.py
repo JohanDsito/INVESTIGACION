@@ -9,6 +9,11 @@ uvicorn, con la configuración del entorno.
 - Registro de acceso propio (``api.web.access``): método, ruta **sin la consulta**, código y
   milisegundos. Las búsquedas van en la consulta (``/search?q=…``) y pueden ser frases copiadas de
   un libro: no se registran. El registro de acceso de uvicorn se apaga al arrancar.
+- Si existe la interfaz compilada (``settings.frontend_dir``), ``/`` da su ``index.html`` y
+  ``/assets/…`` sus archivos (con caché larga: su nombre cambia en cada compilación). Mismo
+  origen que la API: CORS sigue cerrado (CLAUDE.md §16).
+- Cabeceras de seguridad en todas las respuestas: CSP estricta (solo archivos propios, sin código
+  en línea, sin marcos), ``nosniff``, sin ``Referer``, y HSTS cuando la petición llegó por HTTPS.
 - ``Server-Timing: app;dur=…`` en cada respuesta: milisegundos dentro del servidor (consultas a
   la base incluidas), para separarlos de la red al medir (tarea 4).
 """
@@ -20,6 +25,8 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from api import __version__
 from api.storage import ObjectStore, make_store
@@ -31,6 +38,29 @@ from .settings import Settings, load_settings
 
 
 access_log = logging.getLogger("api.web.access")
+
+CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])  # fmt: skip
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+ASSET_CACHE = "public, max-age=31536000, immutable"
+_DOCS_PATHS = ("/docs", "/openapi.json")  # la documentación interactiva carga scripts de otro sitio
 
 
 _FROM_SETTINGS = object()
@@ -69,7 +99,15 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
         start = time.perf_counter()
         response = await call_next(request)
         ms = (time.perf_counter() - start) * 1000
-        response.headers["Cache-Control"] = "no-store"
+        path = request.url.path
+        cacheable = path.startswith("/assets/") and response.status_code == 200
+        response.headers["Cache-Control"] = ASSET_CACHE if cacheable else "no-store"
+        for name, value in SECURITY_HEADERS.items():
+            if name == "Content-Security-Policy" and settings.docs and path.startswith(_DOCS_PATHS):
+                continue
+            response.headers[name] = value
+        if request.headers.get("x-forwarded-proto", request.url.scheme) == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         response.headers["Server-Timing"] = f"app;dur={ms:.1f}"  # tiempo del servidor, sin la red
         access_log.info("%s %s %s %.0f ms", request.method, request.url.path, response.status_code, ms)
         return response
@@ -79,4 +117,14 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
     app.include_router(library.router)
     app.include_router(uploads.router)
     app.include_router(evidences.router)
+
+    if settings.frontend_dir is not None:
+        index = settings.frontend_dir / "index.html"
+
+        @app.get("/")
+        def interface() -> FileResponse:
+            """La interfaz (sin texto de documentos: los pide luego con la sesión)."""
+            return FileResponse(index, media_type="text/html; charset=utf-8")
+
+        app.mount("/assets", StaticFiles(directory=settings.frontend_dir / "assets", check_dir=False), name="assets")
     return app

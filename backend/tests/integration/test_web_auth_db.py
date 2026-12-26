@@ -16,7 +16,8 @@ from api.web.settings import Settings
 pytestmark = pytest.mark.postgres
 
 PW = "clave de prueba larga"
-OPEN_ROUTES = {("GET", "/health"), ("POST", "/auth/login")}
+# "/" es la página de la interfaz (sin texto de documentos), si está compilada.
+OPEN_ROUTES = {("GET", "/health"), ("POST", "/auth/login"), ("GET", "/")}
 
 
 @pytest.fixture

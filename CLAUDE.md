@@ -683,7 +683,19 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - `GET /lists` da los textos de cada código solo para leer, más el nombre de cada campo en la hoja 09 (para las etiquetas del formulario).
    - Límite de 20.000 caracteres por campo, con mensaje en español.
    - Pruebas (`test_web_evidences_db.py`, 36): las 7 rutas dan 401 sin sesión y 403 con el token del procesador; guardar desde fragmento y desde el verificador; página inferida nunca segura; extracto que no está → 400 sin gastar EVID_ID; edición con quién y aviso de exportada; descartar y restaurar con quién; el registro no guarda cita, motivo ni valores. Suite completa: 756 pasan.
-3. Esqueleto del frontend: inicio de sesión, cliente de la API, sesión, aviso de arranque, cabeceras de seguridad; servido por la API.
+3. ~~Esqueleto del frontend: inicio de sesión, cliente de la API, sesión, aviso de arranque, cabeceras de seguridad; servido por la API.~~ Hecha (26 dic. 2026), en local.
+   - **Frontend** en `frontend/`, con las versiones exactas de la tarea 0 (90 paquetes en Windows; el lock tiene 136 con los de otras plataformas). `.node-version` = 24 en la raíz.
+   - `src/api.ts`: cliente de la API.
+     - Token en `Authorization`; un 401 con sesión vuelve al inicio con el aviso.
+     - Aviso «Despertando el servidor…» si una respuesta tarda más de 3 s.
+     - Las lecturas se reintentan hasta 90 s si la red falla o hay 502/504; las escrituras no. Un 503 de la propia API no se reintenta.
+   - `src/session.ts`: token y usuario en `sessionStorage` (decisión de detalle: se conserva al recargar, se borra al cerrar la pestaña; nunca en la URL ni en cookies).
+   - `src/Login.tsx` y `src/App.tsx`: inicio de sesión, comprobación de la sesión guardada (`/auth/me`), cierre de sesión (aunque falle la red), y las cuatro secciones aún vacías.
+   - **Backend:** `/` y `/assets/…` si existe `frontend/dist` (o `FRONTEND_DIR`). Cabeceras de seguridad en todas las respuestas (CSP estricta sin código en línea, `nosniff`, sin `Referer`, sin marcos, HSTS por HTTPS). Caché larga solo para `/assets/`.
+   - **Pruebas:** 24 de Vitest (cliente y aplicación) y 9 de pytest (página, archivos, salida de la carpeta, cabeceras, HSTS, sin interfaz).
+   - **Comprobado en Chrome** con API y base locales desechables: la página carga con la CSP sin errores; entrar, recargar, foco visible y cerrar sesión (sesión revocada; `login` y `logout` en el registro). La ventana estrecha queda para la tarea 7.
+   - **Vitest no funciona desde Git Bash** en este PC (la unidad llega como `c:` y carga sus módulos dos veces): usar PowerShell.
+   - **Pendiente del desarrollador:** cambiar el Build Command de Render a `pip install ./backend && cd frontend && npm ci --include=dev && npm run build` (ver `docs/api.md`). Sin ese cambio, `/` responde 404 en Render y la API sigue igual.
 4. Biblioteca, buscador y apertura del PDF.
 5. Verificador de citas.
 6. Guardar evidencia y Mis evidencias.

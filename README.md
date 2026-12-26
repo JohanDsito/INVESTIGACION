@@ -142,6 +142,23 @@ almacenamiento (Backblaze B2): [docs/guia_b2.md](docs/guia_b2.md).
 - El registro de acceso de la API guarda método, ruta, código y milisegundos, **sin la consulta**: las búsquedas y
   las citas no quedan en los registros. `python -m api.web` apaga el registro de acceso de uvicorn por eso.
 
+## Interfaz web (frontend)
+
+React + Vite + TypeScript, en `frontend/`. La sirve la misma API. Necesita Node 24 (`.node-version`).
+Los comandos van en **PowerShell**: en Git Bash, Vitest no encuentra las pruebas (la ruta llega con la unidad
+en minúscula, `c:`, y carga sus módulos dos veces).
+
+```powershell
+cd frontend
+npm ci            # instala las versiones exactas de package-lock.json
+npm test          # pruebas (Vitest + Testing Library)
+npm run build     # comprueba los tipos y compila en frontend/dist
+npm run dev       # desarrollo en http://localhost:5173, con la API local en el puerto 8000
+```
+
+Con `frontend/dist` compilado, `python -m api.web` (desde la raíz del repositorio) sirve la interfaz en
+`http://127.0.0.1:8000/`. Detalle: `docs/api.md` («Interfaz web»).
+
 ## Búsqueda y verificador de citas: prueba local
 
 Cómo buscar y leer los resultados: [docs/busqueda.md](docs/busqueda.md). Decisiones técnicas: CLAUDE.md §14.

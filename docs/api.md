@@ -14,7 +14,7 @@ medidos en Render y el almacenamiento de los PDF.
 | Dirección | `https://investigacion-y1n1.onrender.com` |
 | Repositorio y rama | este repositorio, `main`; cada push a `main` publica de nuevo |
 | Root Directory | vacío (raíz del repositorio) |
-| Build Command | `pip install ./backend` |
+| Build Command | `pip install ./backend` hoy. **Desde el Paso 4, tarea 3:** `pip install ./backend && cd frontend && npm ci --include=dev && npm run build` (lo cambia el desarrollador en Render; sin ese cambio la API funciona igual, pero `/` responde 404) |
 | Start Command | `python -m api.web --host 0.0.0.0 --puerto $PORT` (sin registro de acceso de uvicorn) |
 | Health Check Path | `/health` |
 | Variables | `PYTHON_VERSION` = `3.12.2`, `DATABASE_URL` (base real, Session pooler). Opcionales: ver `.env.example`. Las `STORAGE_*` se ponen cuando exista el bucket (ver `docs/guia_b2.md`). |
@@ -23,6 +23,10 @@ medidos en Render y el almacenamiento de los PDF.
 - Render gratis se apaga tras 15 min sin tráfico y tarda ~1 min en despertar.
 - Los secretos solo están en las variables de Render y en el `.env` local (fuera del
   repositorio).
+- **Interfaz (Paso 4):** la sirve la misma API. Render compila el frontend con la versión de Node de
+  `.node-version` (24) y `npm ci --include=dev` (la documentación de Render no dice si `NODE_ENV` deja fuera
+  las herramientas de compilación). La API busca `frontend/dist` en la carpeta de trabajo (o en
+  `FRONTEND_DIR`).
 
 ## Llamada contra la pausa de Supabase
 
@@ -357,3 +361,27 @@ existe, 422 si el cuerpo no tiene la forma esperada.
 - El registro de acciones guarda quién guardó, editó, descartó o restauró, sin la cita, el motivo ni los valores
   editados (solo los nombres de los campos).
 - Límite por campo: 20.000 caracteres.
+
+# Interfaz web (Paso 4, tarea 3)
+
+- `GET /` da la página (`frontend/dist/index.html`) y `/assets/…` sus archivos. La página no lleva texto de
+  documentos: lo pide después, con la sesión. Sin la interfaz compilada, `/` responde 404 y la API sigue igual.
+- Cabeceras en **todas** las respuestas:
+  - `Content-Security-Policy`: solo archivos y llamadas al propio servidor, sin código en línea, sin
+    `eval`, sin marcos (`frame-ancestors 'none'`), sin `<object>` y sin `<base>`. Se omite solo en `/docs` y
+    `/openapi.json` cuando `API_DOCS=1` (la documentación interactiva carga scripts de otro sitio).
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
+    `Permissions-Policy` (sin cámara, micrófono, ubicación, pagos ni USB), `Cross-Origin-Opener-Policy: same-origin`.
+  - `Strict-Transport-Security` (1 año) cuando la petición llegó por HTTPS (`X-Forwarded-Proto` en Render).
+- Caché: `/assets/…` se guarda un año (su nombre cambia en cada compilación); todo lo demás, `no-store`.
+- Sesión en el navegador: el token va en `sessionStorage` (se conserva al recargar y se borra al cerrar la
+  pestaña) y en la cabecera `Authorization`, nunca en la URL ni en una cookie. Un 401 con sesión vuelve al
+  inicio de sesión con el aviso.
+- Servidor dormido: si una respuesta tarda más de 3 s aparece «Despertando el servidor… La primera vez del día
+  puede tardar hasta un minuto». Las lecturas (GET) se reintentan cada 3 s, hasta 90 s, si la red falla o la
+  pasarela responde 502/504; las escrituras no se reintentan, para no guardar dos veces. Si Render está
+  dormido, **la página misma** tarda en aparecer (ese aviso solo sirve con la página ya cargada).
+- Comprobado en Chrome (26 dic. 2026, API y base locales desechables): la página carga con la política activa,
+  sin errores en la consola; entrar, recargar (sigue la sesión), foco del teclado visible y cerrar sesión (la
+  sesión queda revocada en la base y el registro tiene `login` y `logout`). La ventana estrecha queda por
+  comprobar en la tarea 7 (Chrome no dejó achicarla).
