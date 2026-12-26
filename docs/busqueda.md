@@ -136,6 +136,20 @@ estos tres resultados:
   "coincide", porque el escáner cometió errores. En las pruebas (con errores de escáner
   simulados), ninguna cita correcta se perdió, ni siquiera con una de cada cinco letras dañada.
 
+## Más resultados
+
+La búsqueda muestra 20 resultados. **Mostrar más** agrega otros 20 debajo, hasta 200. Los que
+ya estaban no se mueven ni cambian: el orden es siempre el mismo (a igual relevancia, o sin
+ordenar, decide el documento y la posición del fragmento). Si llegas a 200, añade una palabra o
+elige un documento para ver otros.
+
+## Abrir el PDF en la página del resultado
+
+**Abrir PDF en esa página** abre el documento en otra pestaña, en la página **del archivo PDF**
+donde está la coincidencia, no en la página impresa: en *Respuestas*, el resultado marcado
+«p. 44» abre la página 40 del PDF, que es la que lleva impreso el 44. El enlace vale 5 minutos;
+si el navegador bloquea la pestaña, aparece un enlace para abrirla a mano.
+
 ## Cuánto tarda
 
 Medido con el sistema publicado en internet (servicios gratuitos) y una biblioteca de prueba

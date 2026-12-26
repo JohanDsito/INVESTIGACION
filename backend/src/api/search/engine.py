@@ -171,7 +171,7 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
                 WHERE f_unaccent(lower(cand.text)) ~ ('\\m' || w || '\\M'))::integer AS exact,
                count(*) OVER () AS total
         FROM cand
-        ORDER BY round(score::numeric, 9) DESC, exact DESC, doc_id, chunk_index
+        ORDER BY round(score::numeric, 9) DESC, exact DESC, length(doc_id), doc_id, chunk_index
         LIMIT %(window)s
         """
     ).format(where=sql.SQL(" AND ").join(where))
@@ -202,28 +202,53 @@ def _has_phrases(query: CompiledQuery) -> bool:
     )
 
 
+UNRANKED_BATCH = 500  # candidatos por tanda al comprobar frases y exclusiones (vía sin ordenar)
+
+
 def _unranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> list[_Row]:
-    """Los primeros fragmentos que cumplen la consulta, sin ordenar por relevancia (sin
-    ``es_rank_groups``), presentados por documento y posición."""
-    where = [match_condition(query, sql.Identifier("c", "text"))]
-    params: dict = {"window": window}
+    """Los primeros fragmentos que cumplen la consulta en el orden de la biblioteca (documento y
+    posición), sin ordenar por relevancia (sin ``es_rank_groups``).
+
+    El orden es total y no depende de ``window``: los primeros 20 son los mismos al pedir 20 que
+    al pedir 40 (la interfaz agrega los nuevos debajo; CLAUDE.md §16, tarea 4). En dos pasos:
+
+    1. Con el índice, todos los candidatos del ``tsquery`` (que incluye a los que cumplen la
+       consulta), ya ordenados, sin analizar ningún texto.
+    2. Las frases y las exclusiones de frases (que obligan a analizar el texto) se comprueban
+       por tandas, en ese orden, hasta llenar ``window``. Ordenar después de comprobar las
+       frases en todos los candidatos costaba ~5 veces más ("campo" con sinónimos, 10.403
+       candidatos a 15.000 páginas: 934 ms frente a 193 ms con 20 resultados).
+    """
+    where = [sql.SQL("es_tsvector(c.text) @@ {}::tsquery").format(sql.Literal(query.tsquery))]
+    params: dict = {}
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
         params["docs"] = list(doc_ids)
-    stmt = sql.SQL(
-        """
-        SELECT * FROM (
-            SELECT c.id, d.doc_id, d.source_file, d.title, c.chunk_index, c.text, c.overlap_prev
-            FROM chunks c
-            JOIN documents d ON d.id = c.document_id
-            WHERE {where}
-            LIMIT %(window)s
-        ) AS s
-        ORDER BY length(doc_id), doc_id, chunk_index
-        """
-    ).format(where=sql.SQL(" AND ").join(where))
-    rows = conn.execute(stmt, params).fetchall()
-    return [_Row(*row, score=None, exact=0, highlights=[]) for row in rows]
+    order = sql.SQL("ORDER BY length(d.doc_id), d.doc_id, c.chunk_index")
+    columns = sql.SQL("c.id, d.doc_id, d.source_file, d.title, c.chunk_index, c.text, c.overlap_prev")
+    base = sql.SQL("FROM chunks c JOIN documents d ON d.id = c.document_id")
+    if not _has_phrases(query):  # el tsquery es toda la condición
+        stmt = sql.SQL("SELECT {} {} WHERE {} {} LIMIT %(window)s").format(
+            columns, base, sql.SQL(" AND ").join(where), order
+        )
+        rows = conn.execute(stmt, {**params, "window": window}).fetchall()
+        return [_Row(*row, score=None, exact=0, highlights=[]) for row in rows]
+
+    ids_stmt = sql.SQL("SELECT c.id {} WHERE {} {}").format(base, sql.SQL(" AND ").join(where), order)
+    ids = [row[0] for row in conn.execute(ids_stmt, params).fetchall()]
+    check = sql.SQL("SELECT {} {} WHERE c.id = ANY(%(ids)s) AND {}").format(
+        columns, base, match_condition(query, sql.Identifier("c", "text"))
+    )
+    found: list[tuple] = []
+    batch = max(window, UNRANKED_BATCH)
+    for i in range(0, len(ids), batch):
+        part = ids[i : i + batch]
+        position = {chunk_id: n for n, chunk_id in enumerate(part)}
+        rows = conn.execute(check, {"ids": part}).fetchall()
+        found.extend(sorted(rows, key=lambda row: position[row[0]]))
+        if len(found) >= window:
+            break
+    return [_Row(*row, score=None, exact=0, highlights=[]) for row in found[:window]]
 
 
 def _thousands(n: int) -> str:
@@ -276,7 +301,7 @@ def _approximate_statement(query: CompiledQuery, doc_ids) -> sql.Composable:
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
         WHERE {where}
-        ORDER BY sim DESC, d.doc_id, c.chunk_index
+        ORDER BY sim DESC, length(d.doc_id), d.doc_id, c.chunk_index
         LIMIT %(window)s
         """
     ).format(where=sql.SQL(" AND ").join(where))

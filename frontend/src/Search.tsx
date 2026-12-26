@@ -1,0 +1,255 @@
+// Buscar en mi biblioteca: consulta, opciones, resultados con su página y "mostrar más".
+import { useRef, useState, type FormEvent } from "react";
+import type { Api } from "./api";
+import { documentName } from "./Library";
+import { appendHits, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
+import type { OpenWindow } from "./openPdf";
+import { errorText, Highlighted, PageBadge, PdfButton } from "./parts";
+import type { DocumentSummary, Hit, SearchResponse } from "./types";
+
+interface Props {
+  api: Api;
+  documents: DocumentSummary[] | null;
+  openWindow?: OpenWindow;
+}
+
+type Mode = "new" | "more";
+
+export function summaryText(r: SearchResponse): string {
+  const parts = [`${r.total_is_upper_bound ? "hasta " : ""}${plural(r.total, "coincidencia exacta", "coincidencias exactas")}`];
+  if (r.approximate_status === "done") parts.push(plural(r.approximate_total ?? 0, "aproximada", "aproximadas"));
+  else if (r.approximate_status === "cut") parts.push("aproximada cortada");
+  else if (r.approximate_status === "not_needed") parts.push("aproximadas sin calcular");
+  parts.push(r.order_label);
+  return parts.join(" · ");
+}
+
+function sourceText(hit: Hit): string {
+  if (hit.source === "approximate") {
+    return hit.similarity === null ? "Aproximada" : `Aproximada · parecido ${Math.round(hit.similarity * 100)} %`;
+  }
+  return "Coincidencia exacta";
+}
+
+export function Search({ api, documents, openWindow }: Props) {
+  const [text, setText] = useState("");
+  const [synonyms, setSynonyms] = useState(true);
+  const [approximate, setApproximate] = useState(true);
+  const [docs, setDocs] = useState<string[]>([]);
+  const [last, setLast] = useState<SearchOptions | null>(null);
+  const [result, setResult] = useState<SearchResponse | null>(null);
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [loading, setLoading] = useState<Mode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [fullDoc, setFullDoc] = useState("");
+  const request = useRef(0);
+
+  const hasPdf = new Map((documents ?? []).map((d) => [d.doc_id, d.has_pdf]));
+
+  async function run(options: SearchOptions, mode: Mode) {
+    const id = ++request.current;
+    setLoading(mode);
+    setMoreError(null);
+    if (mode === "new") setError(null);
+    try {
+      const response = await api.get<SearchResponse>(searchPath(options));
+      if (id !== request.current) return; // llegó otra búsqueda después
+      setHits((prev) => (mode === "more" ? appendHits(prev, response.hits) : response.hits));
+      setResult(response);
+      setLast(options);
+    } catch (e) {
+      if (id !== request.current) return;
+      if (mode === "more") {
+        setMoreError(errorText(e));
+      } else {
+        setError(errorText(e));
+        setResult(null);
+        setHits([]);
+        setLast(null);
+      }
+    } finally {
+      if (id === request.current) setLoading(null);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const q = text.trim();
+    if (!q) {
+      setError("Escribe qué quieres buscar.");
+      return;
+    }
+    setFullDoc(docs.length === 1 ? docs[0] : "");
+    void run({ q, docs, limit: PAGE_SIZE, synonyms, approximate }, "new");
+  }
+
+  function toggleDoc(docId: string) {
+    setDocs((prev) => (prev.includes(docId) ? prev.filter((d) => d !== docId) : [...prev, docId]));
+  }
+
+  const more = last && result && result.hits.length >= last.limit ? nextLimit(last.limit) : null;
+  const atMax = last !== null && result !== null && last.limit >= MAX_RESULTS && result.hits.length >= MAX_RESULTS;
+
+  return (
+    <div className="search">
+      <form className="panel search-form" onSubmit={submit} noValidate>
+        <h1>Buscar en mi biblioteca</h1>
+        <div className="search-row">
+          <label htmlFor="q" className="sr-only">
+            Buscar en los documentos
+          </label>
+          <input
+            id="q"
+            type="search"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            aria-describedby="q-help"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button type="submit" className="primary" disabled={loading === "new"}>
+            Buscar
+          </button>
+        </div>
+        <p id="q-help" className="help">
+          Las palabras deben aparecer todas. «Frase exacta» o "frase exacta" entre comillas. Un guion delante excluye: -habitus.
+        </p>
+        <div className="options">
+          <label className="check">
+            <input type="checkbox" checked={synonyms} onChange={(e) => setSynonyms(e.target.checked)} />
+            Buscar también los sinónimos de la lista
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={approximate} onChange={(e) => setApproximate(e.target.checked)} />
+            Incluir la búsqueda aproximada (tolera errores de OCR)
+          </label>
+        </div>
+        <details className="doc-filter">
+          <summary>
+            Buscar solo en algunos documentos{docs.length > 0 ? ` (${plural(docs.length, "elegido", "elegidos")})` : ""}
+          </summary>
+          {documents === null ? (
+            <p className="muted">Cargando los documentos…</p>
+          ) : (
+            <fieldset>
+              <legend className="sr-only">Documentos en los que buscar</legend>
+              {documents.map((d) => (
+                <label key={d.doc_id} className="check">
+                  <input type="checkbox" checked={docs.includes(d.doc_id)} onChange={() => toggleDoc(d.doc_id)} />
+                  {documentName(d)} ({d.doc_id})
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </details>
+        {error && (
+          <p className="alert" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+
+      <section className="results" aria-label="Resultados" aria-busy={loading !== null}>
+        {loading === "new" && <p className="muted loading">Buscando…</p>}
+        {result && (
+          <>
+            <p className="summary" role="status">
+              {summaryText(result)}
+            </p>
+            {result.warnings.map((w) => (
+              <p key={w} className="notice">
+                {w}
+              </p>
+            ))}
+            {result.notes.map((n) => (
+              <p key={n} className="note">
+                {n}
+              </p>
+            ))}
+            {result.approximate_status === "cut" && documents && documents.length > 0 && (
+              <div className="panel full-approx">
+                <label htmlFor="full-doc">Documento para la búsqueda aproximada completa</label>
+                <div className="search-row">
+                  <select id="full-doc" value={fullDoc} onChange={(e) => setFullDoc(e.target.value)}>
+                    <option value="">Elige un documento</option>
+                    {documents.map((d) => (
+                      <option key={d.doc_id} value={d.doc_id}>
+                        {documentName(d)} ({d.doc_id})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={!fullDoc || loading !== null}
+                    onClick={() =>
+                      last && run({ ...last, docs: [fullDoc], limit: PAGE_SIZE, approximate: true, approximateFull: true }, "new")
+                    }
+                  >
+                    Buscar aproximada completa en un documento
+                  </button>
+                </div>
+              </div>
+            )}
+            {hits.length === 0 ? (
+              <p className="panel empty">
+                No se encontró nada. Prueba con menos palabras, sin comillas, con los sinónimos activados o con la búsqueda
+                aproximada.
+              </p>
+            ) : (
+              <ol className="hits">
+                {hits.map((h) => (
+                  <li key={h.ref}>
+                    <HitCard hit={h} api={api} openWindow={openWindow} hasPdf={hasPdf.get(h.doc_id)} />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {more !== null && last && (
+              <div className="more">
+                <button type="button" className="secondary" disabled={loading !== null} onClick={() => run({ ...last, limit: more }, "more")}>
+                  {loading === "more" ? "Cargando…" : `Mostrar más (${PAGE_SIZE} más)`}
+                </button>
+                {moreError && (
+                  <span className="inline-error" role="alert">
+                    {moreError}
+                  </span>
+                )}
+              </div>
+            )}
+            {atMax && (
+              <p className="muted">
+                Se muestran como máximo {MAX_RESULTS} resultados. Para ver otros, añade una palabra o elige un documento.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function HitCard({ hit, api, openWindow, hasPdf }: { hit: Hit; api: Api; openWindow?: OpenWindow; hasPdf?: boolean }) {
+  const pages = hit.match_pages.length ? hit.match_pages : hit.pages;
+  const pdfPage = pdfPageFor(hit);
+  return (
+    <article className="hit enter" data-ref={hit.ref}>
+      <header className="hit-head">
+        <h3>
+          {documentName(hit)} <span className="doc-id">{hit.doc_id}</span>
+        </h3>
+        <div className="tags">
+          <PageBadge label={hit.page_label} pages={pages} pdfPage={pdfPage} />
+          <span className={hit.source === "approximate" ? "source source-approx" : "source"}>{sourceText(hit)}</span>
+        </div>
+      </header>
+      <p className="hit-text">
+        <Highlighted text={hit.text} spans={hit.highlights} />
+      </p>
+      <div className="actions">
+        <PdfButton api={api} docId={hit.doc_id} pdfPage={pdfPage} label="Abrir PDF en esa página" openWindow={openWindow} disabled={hasPdf === false} />
+      </div>
+    </article>
+  );
+}

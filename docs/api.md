@@ -385,3 +385,62 @@ existe, 422 si el cuerpo no tiene la forma esperada.
   sin errores en la consola; entrar, recargar (sigue la sesión), foco del teclado visible y cerrar sesión (la
   sesión queda revocada en la base y el registro tiene `login` y `logout`). La ventana estrecha queda por
   comprobar en la tarea 7 (Chrome no dejó achicarla).
+
+# Biblioteca y buscador en la interfaz (Paso 4, tarea 4)
+
+- **Mi biblioteca:** lista de `GET /documents` (pedida una vez al entrar; la usa también el filtro del
+  buscador) y ficha de `GET /documents/{doc_id}`, con las páginas impresas por verificar y su confianza en
+  texto. «Abrir PDF» pide `GET /documents/{doc_id}/pdf`.
+- **Buscar:** `GET /search` con `q`, `limit`, `synonyms`, `approximate`, `doc` (repetible) y, para la
+  aproximada cortada, `approximate_full=true` con un documento elegido. Avisos, notas de sinónimos, recuentos y
+  orden se muestran tal como los da la API. Las pantallas quedan montadas al cambiar de pestaña: al volver a
+  Buscar siguen la consulta y los resultados.
+- **Página de cada resultado:** la etiqueta de la API (`page_label`) y la página del PDF. Solo una página con
+  `is_sure` se ve segura (borde continuo); las demás llevan borde discontinuo y lo dicen con texto («inferida»,
+  «por verificar», «sin página impresa»; si la etiqueta no lo dijera, se añade «no segura»).
+- **Abrir PDF en esa página:** `#page=N` con la página **del PDF** de la coincidencia (o la primera del
+  fragmento), nunca la impresa. La pestaña se abre en el mismo clic con `window.open("", "_blank")` (sin
+  `noopener`, para conservar la referencia), se le pone `opener = null` en seguida y, cuando llega el enlace
+  firmado, se le asigna. Si el navegador la bloquea, se muestra el enlace (`rel="noopener noreferrer"`); si la
+  API falla, se cierra la pestaña vacía y se muestra el error.
+- **Mostrar más** (decisión del 26 dic. 2026): repite la búsqueda hecha (aunque se cambie el formulario) con
+  20 más, hasta 200, y agrega debajo solo los que no se mostraban; los anteriores son los mismos nodos, en el
+  mismo sitio.
+  - **Orden estable en el motor** (`api.search.engine`): las tres vías (por relevancia, sin ordenar y
+    aproximada) terminan en el mismo desempate fijo, `length(doc_id), doc_id, chunk_index` (el orden de la
+    biblioteca: DOC-200 antes que DOC-1000). Antes, la vía sin ordenar tomaba los candidatos con un `LIMIT`
+    sin `ORDER BY` y los primeros 20 podían cambiar al pedir 40. Prueba: `test_search_stable_order_db.py`
+    (documentos cargados al revés del orden de la biblioteca, para que el orden físico no lo esconda).
+  - La vía sin ordenar ahora va en dos pasos: el índice da todos los candidatos del `tsquery` ya ordenados
+    (sin analizar texto) y las frases se comprueban por tandas de 500, en ese orden, hasta llenar los
+    puestos. Ordenar después de comprobar las frases en todos los candidatos costaba ~5 veces más.
+  - **Medido a 15.000 páginas, en local** (mediana de 3; `pytest --medir-tiempos`, `test_many_results_times`):
+
+    | Consulta | 20 / 40 / 200 resultados |
+    |---|---|
+    | «campo» sin sinónimos (8.869, sin ordenar) | 115 / 268 / 203 ms |
+    | «sociólogo» (16.766, sin ordenar) | 115 / 133 / 228 ms |
+    | «campo» con sinónimos de frase (10.403, sin ordenar) | 321 / 333 / 670 ms |
+    | «capital cultural» (390, por relevancia) | 149 / 221 / 402 ms |
+    | «habitus -campo» (1.477, sin ordenar) | 112 / 125 / 197 ms |
+
+    La respuesta de 200 resultados pesa unos 300 KB. Con el código anterior, «campo» con sinónimos daba
+    193 ms con 20 resultados (ahora 321 ms). **No medido en Render y Supabase:** allí la CPU es más lenta (en
+    el Paso API el costo por candidato fue de 3 a 7 veces el local), así que 200 resultados con sinónimos de
+    frase podrían acercarse a 2–4 s.
+- **Estilo** (`frontend/src/styles.css`): colores y medidas de la maqueta (fondo `#F6F6F3`, texto `#1B1D21`,
+  azul `#1F5F8B`, bordes `#E2E2DC`), Inter para el texto y Space Grotesk para los títulos. Contraste calculado:
+  texto ≥ 4,9:1, bordes y foco ≥ 4,7:1. El contorno de foco pasó del ámbar (2:1 sobre blanco) al azul (6,8:1).
+- **Movimiento:** solo CSS, 200 ms con `cubic-bezier(0.23, 1, 0.32, 1)`. La ficha y los resultados nuevos
+  entran solo con desplazamiento (6 px), **sin cambiar la opacidad**: las marcas de página nunca pasan por un
+  estado transparente. El aviso «Despertando el servidor…» baja desde arriba. Los colores de botones y
+  pestañas cambian en 150 ms, solo con ratón. Con «reducir movimiento» del sistema, nada se anima.
+- **Comprobado en Chrome** (26 dic. 2026, base y almacén locales desechables con los dos libros; nada se subió
+  a B2 ni a Supabase):
+  - una frase de la PDF 40 de *Respuestas* da «p. 44 · PDF 40», segura; «Abrir PDF en esa página» abre el visor
+    en la página 40 de 176, la que lleva impreso el 44;
+  - el título bien escrito de *El oficio* encuentra el pasaje con «nunliiative» (p. 59, PDF 60) como
+    aproximada; las páginas inferidas salen con borde discontinuo y «inferida»;
+  - «campo»: «Mostrar más» deja 40 resultados, con los primeros 20 como los mismos nodos;
+  - ficha, tabla de páginas por verificar, teclado (Tab y Enter) y foco visible; sin errores en la consola.
+  - Sin comprobar todavía: ventana estrecha, Edge y «reducir movimiento» (tarea 7).

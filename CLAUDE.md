@@ -696,7 +696,17 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Comprobado en Chrome** con API y base locales desechables: la página carga con la CSP sin errores; entrar, recargar, foco visible y cerrar sesión (sesión revocada; `login` y `logout` en el registro). La ventana estrecha queda para la tarea 7.
    - **Vitest no funciona desde Git Bash** en este PC (la unidad llega como `c:` y carga sus módulos dos veces): usar PowerShell.
    - **Pendiente del desarrollador:** cambiar el Build Command de Render a `pip install ./backend && cd frontend && npm ci --include=dev && npm run build` (ver `docs/api.md`). Sin ese cambio, `/` responde 404 en Render y la API sigue igual.
-4. Biblioteca, buscador y apertura del PDF.
+4. ~~Biblioteca, buscador y apertura del PDF.~~ Hecha (26 dic. 2026), en local. Detalle en `docs/api.md` («Biblioteca y buscador en la interfaz»).
+   - **Decisiones (26 dic. 2026):** «Guardar como evidencia» va en la tarea 6, sin botón desactivado ahora. «Mostrar más» repite la búsqueda hecha con 20 más, hasta 200, y agrega debajo solo los nuevos, sin mover los anteriores.
+   - **Orden estable:** las tres vías de `search()` terminan en `length(doc_id), doc_id, chunk_index`. La vía sin ordenar tenía un `LIMIT` sin `ORDER BY` (los primeros 20 cambiaban al pedir 40); ahora va en dos pasos (índice ordenado y frases por tandas de 500). Prueba: `test_search_stable_order_db.py`.
+   - **200 resultados a 15.000 páginas, en local:** 197–670 ms (lo peor, «campo» con sinónimos de frase); unos 300 KB por respuesta. Sin medir en Render y Supabase (allí podría llegar a 2–4 s).
+   - **Pestaña del PDF:** se abre en el mismo clic sin `noopener`, con `opener = null` en seguida, y después recibe el enlace firmado con `#page=N` (página del PDF). Prueba de que se corta el vínculo y de que la «p. 44» abre en `#page=40`. Si el navegador la bloquea, se ofrece el enlace.
+   - **Página dudosa:** borde discontinuo y texto («inferida», «por verificar», «sin página impresa» o, si falta, «no segura»); nunca se atenúa.
+   - **Estilo y movimiento:** colores y letras de la maqueta; animaciones solo CSS, de 200 ms, solo con desplazamiento (sin opacidad), y nada con «reducir movimiento». El foco pasó a azul (el ámbar daba 2:1 sobre blanco).
+   - **Skills usadas:** `impeccable` (pautas para interfaces de trabajo y su piso de calidad; su programa de contexto no se ejecutó porque descarga un binario) y `animate` (cuándo animar, curva y duración).
+   - **Pruebas:** 51 nuevas de Vitest (75 en total) y 9 de pytest.
+   - **Comprobado en Chrome** con los dos libros, en local: «p. 44 · PDF 40» abre el visor en la página 40; «nunliiative» en la p. 59 como aproximada; «Mostrar más» conserva los primeros 20; teclado y foco.
+   - **Pendiente:** las fuentes Inter y Space Grotesk. La política de seguridad solo deja cargar fuentes del propio servidor, así que hay que alojarlas (paquetes `@fontsource`, OFL-1.1), con aprobación de la dependencia. Hasta entonces se usa la fuente del sistema.
 5. Verificador de citas.
 6. Guardar evidencia y Mis evidencias.
 7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.

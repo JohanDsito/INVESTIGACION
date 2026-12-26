@@ -154,3 +154,66 @@ describe("servidor dormido", () => {
     expect(screen.getByText("Investigador Pérez")).toBeTruthy();
   });
 });
+
+describe("secciones", () => {
+  const DOC = {
+    doc_id: "DOC-901", title: "Respuestas", authors: "Bourdieu y Wacquant", year_period: "1995", source_type: null,
+    institution: null, corpus_category: null, referenced_period: null, source_file: "respuestas.pdf", page_count: 176,
+    printed_page_summary: { needs_review: 9 }, has_pdf: true, created_at: "x", updated_at: "x",
+  };
+
+  it("al entrar muestra Mi biblioteca con los documentos, pedidos una sola vez", async () => {
+    const { fetch, calls } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 1, documents: [DOC] }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    expect(await screen.findByRole("heading", { name: "Mi biblioteca" })).toBeTruthy();
+    expect(await screen.findByText("Respuestas")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(screen.getByRole("heading", { name: "Buscar en mi biblioteca" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Mi biblioteca" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Mi biblioteca" }));
+    expect(calls.filter((c) => c.key === "GET /documents")).toHaveLength(1);
+  });
+
+  it("al volver a Buscar siguen la consulta y los resultados", async () => {
+    const hit = {
+      ref: "DOC-901-00001", doc_id: "DOC-901", title: "Respuestas", source_file: "respuestas.pdf", chunk_index: 1,
+      source: "exact", source_label: "coincidencia exacta", score: 1, similarity: null, page_label: "p. 44",
+      match_pages: [{ pdf_page: 40, printed_page: "44", confidence: "high", needs_review: false, raw: "44", is_sure: true, label: "p. 44" }],
+      pages: [], text: "El campo.", highlights: [[3, 8]],
+    };
+    const { fetch } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 1, documents: [DOC] }),
+    });
+    const withSearch = vi.fn(async (path: string, init: RequestInit) =>
+      path.startsWith("/search?")
+        ? json(200, { query: "campo", doc_ids: null, warnings: [], notes: [], synonyms: true, approximate: true, ranked: true,
+            order: "relevance", order_label: "por relevancia", total: 1, total_is_upper_bound: false,
+            approximate_status: "not_needed", approximate_total: null, hits: [hit] })
+        : (fetch as unknown as (p: string, i: RequestInit) => Promise<Response>)(path, init),
+    ) as unknown as typeof window.fetch;
+    render(<App fetchImpl={withSearch} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Buscar" }));
+    await userEvent.type(screen.getByLabelText("Buscar en los documentos"), "campo");
+    await userEvent.click(screen.getAllByRole("button", { name: "Buscar" }).find((b) => b.getAttribute("type") === "submit")!);
+    await screen.findByRole("article");
+    await userEvent.click(screen.getByRole("button", { name: "Mi biblioteca" }));
+    expect(screen.queryByRole("article")).toBeNull();
+    await userEvent.click(screen.getAllByRole("button", { name: "Buscar" })[0]);
+    expect(screen.getByRole("article")).toBeTruthy();
+    expect((screen.getByLabelText("Buscar en los documentos") as HTMLInputElement).value).toBe("campo");
+  });
+
+  it("verificar cita y mis evidencias siguen en construcción", async () => {
+    const { fetch } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Mis evidencias" }));
+    expect(screen.getByText("Esta sección está en construcción.")).toBeTruthy();
+  });
+});

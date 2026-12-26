@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createApi, type Api } from "./api";
+import { Library } from "./Library";
 import { Login } from "./Login";
+import { errorText } from "./parts";
+import { Search } from "./Search";
 import { clearSession, loadSession, saveSession, userName, type Session, type User } from "./session";
+import type { DocumentsResponse, DocumentSummary } from "./types";
 
 interface Props {
   fetchImpl?: typeof fetch;
@@ -27,6 +31,8 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
   const [section, setSection] = useState<SectionId>("biblioteca");
+  const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(session?.token ?? null);
 
   const endSession = useCallback(
@@ -72,6 +78,24 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
       active = false;
     };
   }, [api, checking, storage]);
+
+  // La lista de documentos se pide una vez al entrar; la usan la biblioteca y el filtro del buscador.
+  const ready = session !== null && !checking;
+  useEffect(() => {
+    if (!ready) {
+      setDocuments(null);
+      setDocumentsError(null);
+      return;
+    }
+    let active = true;
+    api
+      .get<DocumentsResponse>("/documents")
+      .then((r) => active && setDocuments(r.documents))
+      .catch((e) => active && setDocumentsError(errorText(e)));
+    return () => {
+      active = false;
+    };
+  }, [api, ready]);
 
   async function login(username: string, password: string) {
     const result = await api.post<LoginResponse>("/auth/login", { username, password });
@@ -129,8 +153,20 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             ))}
           </nav>
           <main className="content">
-            <h1>{SECTIONS.find((s) => s.id === section)!.label}</h1>
-            <p className="muted">Esta sección está en construcción.</p>
+            {/* Las pantallas quedan montadas y se ocultan: al volver a Buscar siguen los resultados. */}
+            <div hidden={section !== "biblioteca"}>
+              <h1>Mi biblioteca</h1>
+              <Library api={api} documents={documents} documentsError={documentsError} />
+            </div>
+            <div hidden={section !== "buscar"}>
+              <Search api={api} documents={documents} />
+            </div>
+            {(section === "verificar" || section === "evidencias") && (
+              <>
+                <h1>{SECTIONS.find((s) => s.id === section)!.label}</h1>
+                <p className="muted">Esta sección está en construcción.</p>
+              </>
+            )}
           </main>
         </div>
       )}

@@ -1,0 +1,81 @@
+// Piezas compartidas por la biblioteca y el buscador.
+import { useState } from "react";
+import { ApiError, type Api } from "./api";
+import { pageBadgeText, pagesAreSure, splitHighlights } from "./logic";
+import { openPdf, type OpenWindow } from "./openPdf";
+import type { PageInfo } from "./types";
+
+/** Página de un resultado. Una página dudosa lo dice con texto y con un estilo propio (borde
+ * discontinuo), nunca solo con color, y nunca transparente ni atenuada. */
+export function PageBadge({ label, pages, pdfPage }: { label: string; pages: readonly PageInfo[]; pdfPage: number | null }) {
+  const sure = pagesAreSure(pages);
+  return (
+    <span className={sure ? "page-badge page-sure" : "page-badge page-unsure"}>{pageBadgeText(label, pages, pdfPage)}</span>
+  );
+}
+
+export function Highlighted({ text, spans }: { text: string; spans: ReadonlyArray<readonly [number, number]> }) {
+  return (
+    <>
+      {splitHighlights(text, spans).map((part, i) => (part.mark ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>))}
+    </>
+  );
+}
+
+export function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.message : "Algo falló. Inténtalo de nuevo.";
+}
+
+interface PdfButtonProps {
+  api: Api;
+  docId: string;
+  pdfPage: number | null;
+  label: string;
+  openWindow?: OpenWindow;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** Botón que abre el PDF en otra pestaña. Si el navegador bloquea la pestaña, ofrece el enlace
+ * (vale 5 minutos); si la API falla, muestra el error. */
+export function PdfButton({ api, docId, pdfPage, label, openWindow, disabled, className }: PdfButtonProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [manualUrl, setManualUrl] = useState<string | null>(null);
+
+  async function click() {
+    setError(null);
+    setManualUrl(null);
+    setBusy(true);
+    try {
+      const result = await openPdf(api, docId, pdfPage, openWindow);
+      if (!result.opened) setManualUrl(result.url);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="pdf-action">
+      <button type="button" className={className ?? "secondary"} onClick={click} disabled={disabled || busy} aria-busy={busy || undefined}>
+        {label}
+      </button>
+      {manualUrl && (
+        <span className="pdf-manual">
+          El navegador no dejó abrir otra pestaña.{" "}
+          <a href={manualUrl} target="_blank" rel="noopener noreferrer">
+            Abrir el PDF
+          </a>{" "}
+          (el enlace vale 5 minutos).
+        </span>
+      )}
+      {error && (
+        <span className="inline-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}

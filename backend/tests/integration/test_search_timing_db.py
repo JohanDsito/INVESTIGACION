@@ -133,6 +133,48 @@ def test_search_times(library, timing_report):
     assert not slow, slow
 
 
+# "Mostrar más" en la interfaz (Paso 4, tarea 4): la misma búsqueda con límite 20, 40… hasta 200.
+MANY = [
+    ("campo", {"synonyms": False}, "palabra muy común"),
+    ("sociólogo", {}, "palabra muy común"),
+    ("campo", {}, "palabra muy común, con sinónimos"),
+    ("capital cultural", {}, "dos palabras"),
+    ("habitus -campo", {"synonyms": False}, "exclusión"),
+]
+LIMITS = (20, 40, 200)
+
+
+def test_many_results_times(library, timing_report):
+    import json
+
+    from api.web.library import _hit
+
+    url, _, _, _ = library
+    timing_report.append("Más resultados (límite 20 / 40 / 200), con el tamaño de la respuesta de 200:")
+    slow, unstable = [], []
+    with psycopg.connect(url) as conn:
+        for text, options, kind in MANY:
+            cells, refs = [], {}
+            for limit in LIMITS:
+                result, first, median = _timed(lambda: search(conn, text, limit=limit, **options))
+                cells.append(f"{median:5.0f}")
+                refs[limit] = [(h.doc_id, h.chunk_index) for h in result.hits]
+                if median > LIMIT_MS:
+                    slow.append((text, limit, round(median)))
+            body = json.dumps([_hit(h) for h in result.hits], ensure_ascii=False).encode()
+            for small, big in zip(LIMITS, LIMITS[1:]):
+                if refs[big][: len(refs[small])] != refs[small]:
+                    unstable.append((text, small, big))
+            extra = " sin sinónimos" if options.get("synonyms") is False else ""
+            order = "por relevancia" if result.ranked else "sin ordenar"
+            timing_report.append(
+                f"  {text!r:20}{extra:15} {' / '.join(cells)} ms  {len(result.hits):3} resultados, "
+                f"{len(body) / 1024:4.0f} KB  coinciden {result.total:6} ({order})  [{kind}]"
+            )
+    assert not unstable, unstable
+    assert not slow, slow
+
+
 def _calibration_module():
     """Las mismas citas que la calibración (``test_verify_books_db.py``)."""
     path = Path(__file__).with_name("test_verify_books_db.py")
