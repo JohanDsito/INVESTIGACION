@@ -35,6 +35,7 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0011_auth.sql` | Cuentas, sesiones, bloqueo por intentos fallidos y registro de acciones, en el esquema `admin`. Paso API. |
 | `0012_pdf_link_audit.sql` | Acción `pdf_link` en el registro (quién pidió cada enlace de PDF). Paso API. |
 | `0013_evidence_who.sql` | Quién descartó o restauró (`evidence_events`); `printed_needs_review` en `evidences`; cita, documento y páginas fijos; acciones de evidencias en el registro. Paso 4. |
+| `0014_evidence_statuses.sql` | `evidence_statuses`: nombres de los estatutos de evidencia y sus subtipos (hoja 00). Solo agrega una tabla. Paso 4. |
 
 ## 3. Tablas
 
@@ -67,6 +68,10 @@ Los nombres están en inglés; los valores de las listas, en español e idéntic
   cuando, no codificar cuando, etc.). **Material del cliente:** se carga con `cargar-codigos` desde la matriz; no está
   en el repositorio.
 - `epistemic_risks`: los 16 valores de la hoja 12, cargados igual.
+- `evidence_statuses`: la tabla «Estatuto epistemológico de la evidencia y subtipos operativos» de la hoja
+  «00 Manual Uso» (código, categoría, definición operacional, uso), cargada igual. Están los 7 estatutos de la hoja 12
+  (ED … NA) y sus subtipos (`EC-T`, con `parent_code` = `EC`). El formulario muestra «ED · categoría». Los subtipos
+  no son valores de «Estatuto de evidencia»: la hoja 12 y la regla de `evidences` siguen con los 7.
 - `hypotheses`: HP-G y HP-01 … HP-05 (solo los códigos).
 
 ### `evidences` — una fila de la hoja 09

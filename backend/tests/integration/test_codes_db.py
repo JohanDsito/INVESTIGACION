@@ -132,3 +132,73 @@ def test_real_matrix_loads_and_its_lists_match_the_database(migrated_db, make_do
                     (doc, value),
                 )
     assert hashlib.sha256(REAL_MATRIX.read_bytes()).hexdigest() == before
+
+
+# --- Estatutos de evidencia (hoja «00 Manual Uso») ---------------------------------------------
+
+
+def _statuses(url):
+    with psycopg.connect(url) as conn:
+        return conn.execute(
+            "SELECT code, parent_code, position, category FROM evidence_statuses ORDER BY position"
+        ).fetchall()
+
+
+def test_loads_the_evidence_statuses(migrated_db, tmp_path, make_matrix, code_row):
+    path = make_matrix(tmp_path / "m.xlsx", codes=[code_row("TST")], risks=("Ninguno",))
+    with psycopg.connect(migrated_db) as conn:
+        report = load_codes(conn, read_codes(path))
+        again = load_codes(conn, read_codes(path))
+    rows = _statuses(migrated_db)
+    assert [r[0] for r in rows] == ["ED", "ES", "EC", "IR", "HP", "EN", "NA", "EC-T"]
+    assert rows[0] == ("ED", None, 1, "Estatuto de prueba ED")
+    assert rows[-1][:2] == ("EC-T", "EC")
+    assert (report.statuses_added, report.statuses_updated) == (8, 0)
+    assert (again.statuses_added, again.statuses_updated, again.statuses_unchanged) == (0, 0, 8)
+
+
+def test_reloading_statuses_updates_texts_and_keeps_old_subtypes(
+    migrated_db, tmp_path, make_matrix, code_row, status_rows
+):
+    first = make_matrix(tmp_path / "a.xlsx", codes=[code_row("TST")], risks=("Ninguno",))
+    rows = [("ED", "Nombre nuevo", None, None)] + [r for r in status_rows[1:] if r[0] != "EC-T"]
+    second = make_matrix(tmp_path / "b.xlsx", codes=[code_row("TST")], risks=("Ninguno",), statuses=rows)
+    with psycopg.connect(migrated_db) as conn:
+        load_codes(conn, read_codes(first))
+        report = load_codes(conn, read_codes(second))
+    assert report.statuses_updated == 1
+    assert report.statuses_not_in_matrix == ["EC-T"]
+    assert ("ED", None, 1, "Nombre nuevo") in _statuses(migrated_db)
+
+
+@pytest.mark.parametrize(
+    "code, parent",
+    [("XX", None), ("EC-T", None), ("ED", "EC"), ("EC-T", "ZZ"), ("EC-t", "EC")],
+)
+def test_the_database_rejects_statuses_outside_the_list(migrated_db, code, parent):
+    with psycopg.connect(migrated_db) as conn:
+        if parent == "EC":
+            conn.execute("INSERT INTO evidence_statuses (code, position, category) VALUES ('EC', 1, 'c')")
+        with pytest.raises(psycopg.errors.IntegrityError):
+            conn.execute(
+                "INSERT INTO evidence_statuses (code, parent_code, position, category) VALUES (%s, %s, 2, 'x')",
+                (code, parent),
+            )
+
+
+def test_cli_summarizes_the_statuses(migrated_db, tmp_path, make_matrix, code_row):
+    path = make_matrix(tmp_path / "m.xlsx", codes=[code_row("TST")], risks=("Ninguno",))
+    result = _run(["cargar-codigos", str(path)], tmp_path, migrated_db)
+    assert result.returncode == 0, result.stderr
+    assert "Estatutos de evidencia: 7 y 1 subtipo (8 nuevos" in result.stdout
+
+
+@pytest.mark.fixtures_required
+def test_real_matrix_statuses_load(migrated_db):
+    if not REAL_MATRIX.is_file():
+        pytest.skip("Falta la matriz en fixtures/ (material del cliente).")
+    with psycopg.connect(migrated_db) as conn:
+        load_codes(conn, read_codes(REAL_MATRIX))
+    rows = _statuses(migrated_db)
+    assert [r[0] for r in rows if r[1] is None] == ["ED", "ES", "EC", "IR", "HP", "EN", "NA"]
+    assert all(r[1] == "EC" for r in rows if r[1] is not None)

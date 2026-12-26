@@ -210,6 +210,16 @@ LIST_HEADERS = ("EstadoCodificacion", "FuentePrimaria", "NaturalezaFuente", "Est
                 "RiesgoEpistemologico")  # fmt: skip
 
 
+# Tabla inventada de la hoja «00 Manual Uso» (estatutos de evidencia y subtipos). Los textos
+# reales son material del cliente: aquí solo los códigos, que ya están en la hoja 12.
+STATUS_TITLE = "4. Estatuto epistemológico de la evidencia y subtipos operativos"
+STATUS_HEADERS = ("Código", "Categoría", "Definición operacional", "Uso")
+SYNTHETIC_STATUSES = tuple(
+    (code, f"Estatuto de prueba {code}", f"Definición de {code}", f"Uso de {code}")
+    for code in ("ED", "ES", "EC", "IR", "HP", "EN", "NA")
+) + (("EC-T", "Subtipo de EC: prueba temporal", "Definición de EC-T", None),)
+
+
 def synthetic_code(code: str) -> tuple:
     """Fila inventada de la hoja 02 (los códigos reales son material del cliente)."""
     return (code, f"Categoría {code}", f"Definición de {code}", f"Evidencia mínima de {code}",
@@ -223,6 +233,12 @@ def code_row():
     return synthetic_code
 
 
+@pytest.fixture
+def status_rows():
+    """Filas inventadas de la tabla de estatutos de la hoja 00 (código, categoría, definición, uso)."""
+    return [tuple(r) for r in SYNTHETIC_STATUSES]
+
+
 def build_matrix(
     path,
     docs=(),
@@ -230,11 +246,13 @@ def build_matrix(
     sheets=("01 Matriz Maestra", "09 Registro Evidencias"),
     codes=None,
     risks=None,
+    statuses="default",
 ):
     """Matriz mínima con la forma de la real: encabezados en la fila 3, datos desde la 4.
 
     Con ``codes`` (filas de 10 valores) se añade la hoja 02; con ``risks``, la hoja 12 (fila 1
-    de identificadores, valores desde la fila 2, como en la matriz real).
+    de identificadores, valores desde la fila 2, como en la matriz real). Con ``codes``, también
+    la hoja 00 con la tabla de estatutos (``statuses``: filas de 4 valores; ``None``, sin hoja 00).
     """
     from openpyxl import Workbook
 
@@ -258,6 +276,18 @@ def build_matrix(
             ws.cell(row=3, column=col, value=header)
         for row, values in enumerate(codes, start=4):
             for col, value in enumerate(values or (), start=1):  # None = fila vacía
+                ws.cell(row=row, column=col, value=value)
+    if statuses == "default":
+        statuses = SYNTHETIC_STATUSES if codes is not None else None
+    if statuses is not None:
+        ws = wb.create_sheet("00 Manual Uso", 0)
+        ws["A1"] = "Manual de prueba"
+        ws["A6"] = "Otra tabla"  # columnas vecinas con datos, como en la real
+        ws["E4"] = STATUS_TITLE  # la tabla se busca por su título, no por la letra
+        for col, header in enumerate(STATUS_HEADERS, start=5):
+            ws.cell(row=5, column=col, value=header)
+        for row, values in enumerate(statuses, start=6):
+            for col, value in enumerate(values, start=5):
                 ws.cell(row=row, column=col, value=value)
     if risks is not None:
         ws = wb.create_sheet("12 Listas Validacion")

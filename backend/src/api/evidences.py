@@ -302,6 +302,9 @@ def lists(conn: psycopg.Connection) -> dict:
             "SELECT code, category, operational_definition, minimum_evidence, code_when, do_not_code_when, "
             "error_prohibition, allowed_statuses FROM theory_codes ORDER BY position, code"
         ).fetchall()
+        statuses = cur.execute(
+            "SELECT code, category, parent_code FROM evidence_statuses ORDER BY position, code"
+        ).fetchall()
         hypotheses = cur.execute(
             "SELECT code, label FROM hypotheses ORDER BY code = 'HP-G' DESC, code"
         ).fetchall()
@@ -314,8 +317,18 @@ def lists(conn: psycopg.Connection) -> dict:
         "hypotheses": hypotheses,
         "epistemic_risks": risks,
         "theory_codes": codes,
+        "evidence_statuses": [
+            {"code": r["code"], "label": _status_label(r["category"]), "parent_code": r["parent_code"]}
+            for r in statuses
+        ],
         "fields": dict(EDITABLE),
     }
+
+
+def _status_label(category: str) -> str:
+    """«Subtipo de EC: convergente temporal» → «Convergente temporal» (el código ya dice de cuál)."""
+    label = re.sub(r"^Subtipo de [A-Z]+\s*:\s*", "", category.strip())
+    return label[:1].upper() + label[1:]
 
 
 # --- Guardar --------------------------------------------------------------------------------

@@ -66,8 +66,8 @@ Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_dato
   Después de cada carga muestra el espacio usado y avisa si se pasó del 80 % del límite.
 - `sincronizar-ids [MATRIZ.xlsx]` lee la matriz **en modo solo lectura** y sube los contadores de DOC_ID y EVID_ID
   al número más alto que encuentre (hojas 01 y 09). Nunca los baja ni escribe en el Excel.
-- `cargar-codigos [MATRIZ.xlsx]` carga los códigos teóricos (hoja 02) y los riesgos epistemológicos (hoja 12) desde
-  la matriz, en modo solo lectura. Son material del cliente: no están en el repositorio.
+- `cargar-codigos [MATRIZ.xlsx]` carga los códigos teóricos (hoja 02), los nombres de los estatutos de evidencia
+  (hoja 00) y los riesgos epistemológicos (hoja 12) desde la matriz, en modo solo lectura. Son material del cliente: no están en el repositorio.
 - `uso` muestra el espacio usado frente al límite del plan gratis de Supabase (0,5 GB) y el tamaño de cada
   tabla. Avisa al pasar el 80 %. El límite y el umbral están en `admin.storage_settings`
   (p. ej. `UPDATE admin.storage_settings SET limit_bytes = 1000000000`).

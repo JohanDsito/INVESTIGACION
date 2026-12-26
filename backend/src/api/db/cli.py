@@ -351,10 +351,21 @@ def _cmd_cargar_codigos(args: argparse.Namespace) -> int:
         f"  Riesgos epistemológicos: {len(data.risks)} ({report.risks_added} nuevos, "
         f"{report.risks_unchanged} sin cambios)"
     )
+    subtypes = sum(1 for s in data.statuses if s.parent_code)
+    print(
+        f"  Estatutos de evidencia: {len(data.statuses) - subtypes} y {subtypes} "
+        f"{'subtipo' if subtypes == 1 else 'subtipos'} ({report.statuses_added} nuevos, "
+        f"{report.statuses_updated} actualizados, {report.statuses_unchanged} sin cambios)"
+    )
     if report.codes_not_in_matrix:
         print(
             "  En la base pero ya no en la matriz (se conservan): códigos "
             + ", ".join(report.codes_not_in_matrix)
+        )
+    if report.statuses_not_in_matrix:
+        print(
+            "  En la base pero ya no en la matriz (se conservan): estatutos "
+            + ", ".join(report.statuses_not_in_matrix)
         )
     if report.risks_not_in_matrix:
         print(

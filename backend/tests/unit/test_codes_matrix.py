@@ -95,3 +95,102 @@ def test_real_matrix_has_31_codes_and_16_risks_and_is_not_modified():
     assert len(data.risks) == 16
     assert all(c.minimum_evidence and c.code_when and c.do_not_code_when for c in data.codes)
     assert hashlib.sha256(REAL_MATRIX.read_bytes()).hexdigest() == before
+
+
+# --- Estatutos de evidencia (hoja «00 Manual Uso») ---------------------------------------------
+
+
+def _statuses_matrix(make_matrix, tmp_path, statuses):
+    return make_matrix(tmp_path / "s.xlsx", codes=[_row("TST")], risks=("Ninguno",), statuses=statuses)
+
+
+def _status_rows(base, **changes):
+    rows = [list(r) for r in base]
+    for code, value in changes.items():
+        for r in rows:
+            if r[0] == code.replace("_", "-"):
+                r[1] = value
+    return [tuple(r) for r in rows]
+
+
+def test_reads_the_evidence_statuses_table_by_its_title(tmp_path, make_matrix):
+    data = read_codes(make_matrix(tmp_path / "m.xlsx", codes=[_row("TST")], risks=("Ninguno",)))
+    assert [s.code for s in data.statuses] == ["ED", "ES", "EC", "IR", "HP", "EN", "NA", "EC-T"]
+    ed = data.statuses[0]
+    assert (ed.category, ed.operational_definition, ed.usage, ed.parent_code) == (
+        "Estatuto de prueba ED", "Definición de ED", "Uso de ED", None,
+    )
+    sub = data.statuses[-1]
+    assert (sub.parent_code, sub.category, sub.usage) == ("EC", "Subtipo de EC: prueba temporal", None)
+    assert [s.position for s in data.statuses] == list(range(1, 9))
+
+
+def test_statuses_must_be_exactly_the_matrix_list(tmp_path, make_matrix, status_rows):
+    rows = [r for r in status_rows if r[0] != "NA"]
+    with pytest.raises(MatrixError, match="faltan: NA"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, rows))
+    rows = status_rows + [("XX", "Otro", None, None)]
+    with pytest.raises(MatrixError, match="XX"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, rows))
+
+
+@pytest.mark.parametrize("bad", ["EC-", "ZZ-T", "ec-t", "EC T"])
+def test_badly_formed_subtypes_are_an_error(tmp_path, make_matrix, status_rows, bad):
+    rows = status_rows + [(bad, "Subtipo", None, None)]
+    with pytest.raises(MatrixError, match="mal formado"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, rows))
+
+
+def test_duplicate_or_unlabelled_statuses_are_an_error(tmp_path, make_matrix, status_rows):
+    with pytest.raises(MatrixError, match="repetido"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, status_rows + [("ED", "Otra vez", None, None)]))
+    with pytest.raises(MatrixError, match="sin categoría"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, _status_rows(status_rows, ES="")))
+
+
+def test_missing_manual_sheet_or_table_is_an_error(tmp_path, make_matrix):
+    from openpyxl import load_workbook
+
+    with pytest.raises(MatrixError, match="00 Manual Uso"):
+        read_codes(_statuses_matrix(make_matrix, tmp_path, None))
+    path = make_matrix(tmp_path / "t.xlsx", codes=[_row("TST")], risks=("Ninguno",))
+    wb = load_workbook(path)  # matriz sintética de la prueba, no la del cliente
+    wb["00 Manual Uso"]["E4"] = "Otra tabla"
+    wb.save(path)
+    with pytest.raises(MatrixError, match="Estatuto epistemológico"):
+        read_codes(path)
+    wb["00 Manual Uso"]["E4"] = "4. Estatuto epistemológico de la evidencia y subtipos operativos"
+    wb["00 Manual Uso"]["F5"] = "Nombre"
+    wb.save(path)
+    with pytest.raises(MatrixError, match="Categoría"):
+        read_codes(path)
+
+
+@pytest.mark.fixtures_required
+def test_real_matrix_statuses_match_the_summary_cell_and_the_list():
+    """La tabla del manual tiene los 7 estatutos de la hoja 12 (y subtipos), con los mismos
+    nombres que la celda de resumen «Estatutos de evidencia» de la misma hoja."""
+    if not REAL_MATRIX.is_file():
+        pytest.skip("Falta la matriz en fixtures/ (material del cliente).")
+    import re
+
+    from openpyxl import load_workbook
+
+    before = hashlib.sha256(REAL_MATRIX.read_bytes()).hexdigest()
+    data = read_codes(REAL_MATRIX)
+    main = [s for s in data.statuses if s.parent_code is None]
+    assert [s.code for s in main] == ["ED", "ES", "EC", "IR", "HP", "EN", "NA"]
+    assert all(s.parent_code == "EC" for s in data.statuses if s.parent_code)
+    assert len(data.statuses) > len(main)  # subtipos de EC
+
+    wb = load_workbook(REAL_MATRIX, read_only=True, data_only=True)
+    try:
+        summary = next(
+            row[1] for row in wb["00 Manual Uso"].iter_rows(values_only=True)
+            if row[0] == "Estatutos de evidencia"
+        )
+    finally:
+        wb.close()
+    pairs = dict(re.findall(r"([A-Z]{2}) = ([^;.]+)", summary))
+    assert {s.code: s.category.lower() for s in main} == {k: v.strip().lower() for k, v in pairs.items()}
+    assert hashlib.sha256(REAL_MATRIX.read_bytes()).hexdigest() == before

@@ -28,6 +28,11 @@ def setup(migrated_db, make_document):
             "VALUES ('PRB', 2, 'Cat B', 'mín B', 'sí B', 'no B'), ('TST', 1, 'Cat A', 'mín A', 'sí A', 'no A')"
         )
         conn.execute("INSERT INTO epistemic_risks (value, position) VALUES ('Segundo', 2), ('Primero', 1)")
+        conn.execute(
+            "INSERT INTO evidence_statuses (code, parent_code, position, category) VALUES "
+            "('ES', NULL, 2, 'Estatuto ES'), ('ED', NULL, 1, 'Estatuto ED'), ('EC', NULL, 3, 'Estatuto EC'), "
+            "('EC-T', 'EC', 4, 'Subtipo de EC: prueba temporal')"
+        )
         create_user(conn, "investigador", PW)
         create_user(conn, "desarrollador", PW)
         tokens = {name: login(conn, name, PW).token for name in ("investigador", "desarrollador")}
@@ -92,6 +97,14 @@ def test_lists_give_the_matrix_values_in_order_with_the_code_texts(setup):
     first = body["theory_codes"][0]
     assert (first["minimum_evidence"], first["code_when"], first["do_not_code_when"]) == ("mín A", "sí A", "no A")
     assert body["fields"]["claim"] == "Afirmación que sustenta u objeta"
+    # Nombres de los estatutos (hoja 00), en el orden del manual; los subtipos sin su prefijo.
+    assert body["evidence_statuses"] == [
+        {"code": "ED", "label": "Estatuto ED", "parent_code": None},
+        {"code": "ES", "label": "Estatuto ES", "parent_code": None},
+        {"code": "EC", "label": "Estatuto EC", "parent_code": None},
+        {"code": "EC-T", "label": "Prueba temporal", "parent_code": "EC"},
+    ]
+
 
 
 # --- Guardar ---------------------------------------------------------------------------------

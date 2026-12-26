@@ -715,7 +715,17 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - «Guardar como evidencia» desde una aparición: tarea 6.
    - **Pruebas:** 15 nuevas de Vitest (90 en total).
    - **Comprobado en Chrome** con los dos libros, en local: frase de la PDF 40 → «Coincide · 100,0 %», «p. 44 · PDF 40», abre en `#page=40`; título de *El oficio* → pp. 53, 67, 97 «coincide» y p. 59 «revisar · 93,0 %»; cita inventada → «No encontrada» con la pista aparte; fuentes cargadas y consola sin errores.
-6. Guardar evidencia y Mis evidencias.
+6. Guardar evidencia y Mis evidencias. **En curso.**
+   - **Decisiones (26 dic. 2026):**
+     - A: `POST /evidences/locate`, de solo lectura: da la página exacta del trozo marcado antes de guardar, sin gastar EVID_ID.
+     - B: los nombres de los estatutos se cargan desde la hoja «00 Manual Uso» con `cargar-codigos` (solo lectura, no se escriben en el repositorio) y se muestran como «ED · Evidencia documental directa». En commit propio.
+     - C: pruebas automáticas con códigos inventados; en la comprobación en Chrome, los códigos reales cargados desde `fixtures/` en la base local desechable.
+     - Desde el verificador se guarda la cita escrita por el investigador y, además, el pasaje real encontrado y su parecido, en campos propios; el detalle muestra las dos.
+   - **Estatutos (B), hecho:** migración `0014_evidence_statuses.sql` (solo agrega la tabla `evidence_statuses`, con RLS y sin permisos para `anon` ni `authenticated`; **no aplicada en Supabase**).
+     - La tabla del manual se busca por su título («… Estatuto epistemológico de la evidencia …»), con los encabezados Código, Categoría, Definición operacional y Uso. Tiene los 7 estatutos de la hoja 12 y los subtipos EC-T y EC-X.
+     - Los subtipos no son valores de «Estatuto de evidencia» (la hoja 12 y la regla de `evidences` siguen con los 7): el formulario los muestra solo como información debajo de EC.
+     - `GET /lists` da `evidence_statuses` (código, nombre y estatuto padre; el nombre del subtipo sin «Subtipo de EC:»).
+     - Prueba con la matriz real: los nombres de la tabla coinciden con la celda de resumen «Estatutos de evidencia» (B23) y el archivo no cambia.
 7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.
 
 **Criterios de aceptación del Paso 4**
