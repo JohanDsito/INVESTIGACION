@@ -1,10 +1,9 @@
 // Buscar en mi biblioteca: consulta, opciones, resultados con su página y "mostrar más".
 import { useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
-import { documentName } from "./Library";
-import { appendHits, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
+import { appendHits, documentName, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { errorText, Highlighted, PageBadge, PdfButton } from "./parts";
+import { DocFilter, errorText, Highlighted, PageBadge, PdfButton } from "./parts";
 import type { DocumentSummary, Hit, SearchResponse } from "./types";
 
 interface Props {
@@ -47,8 +46,13 @@ export function Search({ api, documents, openWindow }: Props) {
 
   const hasPdf = new Map((documents ?? []).map((d) => [d.doc_id, d.has_pdf]));
 
+  // Mientras carga, los botones se marcan con aria-disabled y no con disabled: así conservan el
+  // foco del teclado (un botón desactivado lo pierde y el foco salta al principio de la página).
+  const loadingNow = useRef<Mode | null>(null);
+
   async function run(options: SearchOptions, mode: Mode) {
     const id = ++request.current;
+    loadingNow.current = mode;
     setLoading(mode);
     setMoreError(null);
     if (mode === "new") setError(null);
@@ -69,12 +73,16 @@ export function Search({ api, documents, openWindow }: Props) {
         setLast(null);
       }
     } finally {
-      if (id === request.current) setLoading(null);
+      if (id === request.current) {
+        loadingNow.current = null;
+        setLoading(null);
+      }
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (loadingNow.current === "new") return;
     const q = text.trim();
     if (!q) {
       setError("Escribe qué quieres buscar.");
@@ -82,10 +90,6 @@ export function Search({ api, documents, openWindow }: Props) {
     }
     setFullDoc(docs.length === 1 ? docs[0] : "");
     void run({ q, docs, limit: PAGE_SIZE, synonyms, approximate }, "new");
-  }
-
-  function toggleDoc(docId: string) {
-    setDocs((prev) => (prev.includes(docId) ? prev.filter((d) => d !== docId) : [...prev, docId]));
   }
 
   const more = last && result && result.hits.length >= last.limit ? nextLimit(last.limit) : null;
@@ -108,7 +112,7 @@ export function Search({ api, documents, openWindow }: Props) {
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="primary" disabled={loading === "new"}>
+          <button type="submit" className="primary" aria-disabled={loading === "new" || undefined}>
             Buscar
           </button>
         </div>
@@ -125,24 +129,13 @@ export function Search({ api, documents, openWindow }: Props) {
             Incluir la búsqueda aproximada (tolera errores de OCR)
           </label>
         </div>
-        <details className="doc-filter">
-          <summary>
-            Buscar solo en algunos documentos{docs.length > 0 ? ` (${plural(docs.length, "elegido", "elegidos")})` : ""}
-          </summary>
-          {documents === null ? (
-            <p className="muted">Cargando los documentos…</p>
-          ) : (
-            <fieldset>
-              <legend className="sr-only">Documentos en los que buscar</legend>
-              {documents.map((d) => (
-                <label key={d.doc_id} className="check">
-                  <input type="checkbox" checked={docs.includes(d.doc_id)} onChange={() => toggleDoc(d.doc_id)} />
-                  {documentName(d)} ({d.doc_id})
-                </label>
-              ))}
-            </fieldset>
-          )}
-        </details>
+        <DocFilter
+          documents={documents}
+          selected={docs}
+          onChange={setDocs}
+          summary="Buscar solo en algunos documentos"
+          legend="Documentos en los que buscar"
+        />
         {error && (
           <p className="alert" role="alert">
             {error}
@@ -208,7 +201,14 @@ export function Search({ api, documents, openWindow }: Props) {
             )}
             {more !== null && last && (
               <div className="more">
-                <button type="button" className="secondary" disabled={loading !== null} onClick={() => run({ ...last, limit: more }, "more")}>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-disabled={loading !== null || undefined}
+                  onClick={() => {
+                    if (loadingNow.current === null) void run({ ...last, limit: more }, "more");
+                  }}
+                >
                   {loading === "more" ? "Cargando…" : `Mostrar más (${PAGE_SIZE} más)`}
                 </button>
                 {moreError && (

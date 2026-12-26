@@ -706,8 +706,15 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Skills usadas:** `impeccable` (pautas para interfaces de trabajo y su piso de calidad; su programa de contexto no se ejecutó porque descarga un binario) y `animate` (cuándo animar, curva y duración).
    - **Pruebas:** 51 nuevas de Vitest (75 en total) y 9 de pytest.
    - **Comprobado en Chrome** con los dos libros, en local: «p. 44 · PDF 40» abre el visor en la página 40; «nunliiative» en la p. 59 como aproximada; «Mostrar más» conserva los primeros 20; teclado y foco.
-   - **Pendiente:** las fuentes Inter y Space Grotesk. La política de seguridad solo deja cargar fuentes del propio servidor, así que hay que alojarlas (paquetes `@fontsource`, OFL-1.1), con aprobación de la dependencia. Hasta entonces se usa la fuente del sistema.
-5. Verificador de citas.
+   - **Fuentes:** quedaban pendientes; se instalaron en la tarea 5.
+5. ~~Verificador de citas.~~ Hecha (26 dic. 2026), en local. Detalle en `docs/api.md` («Verificador de citas en la interfaz»).
+   - **Fuentes** (aprobadas el 26 dic. 2026): `@fontsource/inter` y `@fontsource/space-grotesk` 6.0.0 (OFL-1.1, sin dependencias), servidas desde `/assets/` (CSP `font-src 'self'`). Inter 400/500/600 y Space Grotesk 600, latín y latín extendido: unos 80 KB para una página en español. Licencias en `dist/assets/licencias/` y `docs/licencias.md`.
+   - **Pantalla:** cita (hasta 20.000 caracteres) y filtro por documento (`DocFilter`, compartido con el buscador). Veredicto general y cada aparición de 75 % o más con su propio veredicto, su página (una dudosa nunca segura), el pasaje real y «Abrir PDF en esa página» (`#page=N`, página del PDF). Sin apariciones, «Lo más parecido» aparte y marcado como pista.
+   - Veredictos con texto y tipo de borde (continuo / discontinuo / punteado), además del color; contraste ≥ 6,9:1.
+   - **Teclado:** mientras carga, los botones usan `aria-disabled` en vez de `disabled` (conservan el foco) y no repiten la petición. Se aplicó también a «Buscar», «Mostrar más» y «Abrir PDF».
+   - «Guardar como evidencia» desde una aparición: tarea 6.
+   - **Pruebas:** 15 nuevas de Vitest (90 en total).
+   - **Comprobado en Chrome** con los dos libros, en local: frase de la PDF 40 → «Coincide · 100,0 %», «p. 44 · PDF 40», abre en `#page=40`; título de *El oficio* → pp. 53, 67, 97 «coincide» y p. 59 «revisar · 93,0 %»; cita inventada → «No encontrada» con la pista aparte; fuentes cargadas y consola sin errores.
 6. Guardar evidencia y Mis evidencias.
 7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.
 

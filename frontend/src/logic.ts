@@ -1,6 +1,6 @@
 // Funciones puras de la interfaz: resaltado, página para abrir el PDF, confianza, parámetros de
 // la búsqueda y "mostrar más". Sin React, para probarlas por separado.
-import type { Confidence, Hit, PageInfo } from "./types";
+import type { Confidence, DocumentSummary, Hit, PageInfo, VerdictCode } from "./types";
 
 export const PAGE_SIZE = 20;
 export const MAX_RESULTS = 200; // el máximo que acepta la API (MAX_LIMIT)
@@ -116,4 +116,25 @@ export function thousands(n: number): string {
 
 export function plural(n: number, one: string, many: string): string {
   return `${thousands(n)} ${n === 1 ? one : many}`;
+}
+
+/** Parecido 0–100 con un decimal y coma: 93 → «93,0 %». */
+export function percent(value: number): string {
+  return `${value.toFixed(1).replace(".", ",")} %`;
+}
+
+const VERDICT_TEXT: Record<VerdictCode, string> = {
+  match: "Coincide",
+  partial: "Coincide en parte: revisar",
+  not_found: "No encontrada: no verificada",
+};
+
+/** Los veredictos del verificador (``api.search.verify``), con mayúscula inicial. */
+export function verdictText(code: VerdictCode): string {
+  return VERDICT_TEXT[code];
+}
+
+/** Nombre que se muestra de un documento: su título, o el nombre del archivo si no lo tiene. */
+export function documentName(doc: Pick<DocumentSummary, "title" | "source_file">): string {
+  return doc.title?.trim() || doc.source_file;
 }

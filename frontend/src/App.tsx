@@ -4,6 +4,7 @@ import { Library } from "./Library";
 import { Login } from "./Login";
 import { errorText } from "./parts";
 import { Search } from "./Search";
+import { Verify } from "./Verify";
 import { clearSession, loadSession, saveSession, userName, type Session, type User } from "./session";
 import type { DocumentsResponse, DocumentSummary } from "./types";
 
@@ -161,7 +162,10 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             <div hidden={section !== "buscar"}>
               <Search api={api} documents={documents} />
             </div>
-            {(section === "verificar" || section === "evidencias") && (
+            <div hidden={section !== "verificar"}>
+              <Verify api={api} documents={documents} />
+            </div>
+            {section === "evidencias" && (
               <>
                 <h1>{SECTIONS.find((s) => s.id === section)!.label}</h1>
                 <p className="muted">Esta sección está en construcción.</p>

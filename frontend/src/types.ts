@@ -96,3 +96,29 @@ export interface PdfLink {
   expires_in: number;
   expires_at: string;
 }
+
+export type VerdictCode = "match" | "partial" | "not_found";
+
+export interface QuoteMatch {
+  doc_id: string;
+  title: string | null;
+  source_file: string;
+  /** 0–100, con un decimal. */
+  similarity: number;
+  verdict: string;
+  verdict_code: VerdictCode;
+  page_label: string;
+  pages: PageInfo[];
+  passage: string;
+}
+
+export interface VerifyResponse {
+  doc_ids: string[] | null;
+  similarity: number;
+  verdict: string;
+  verdict_code: VerdictCode;
+  pieces: number;
+  uses_synonyms: false;
+  matches: QuoteMatch[];
+  closest: QuoteMatch | null;
+}

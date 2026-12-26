@@ -207,7 +207,7 @@ describe("secciones", () => {
     expect((screen.getByLabelText("Buscar en los documentos") as HTMLInputElement).value).toBe("campo");
   });
 
-  it("verificar cita y mis evidencias siguen en construcción", async () => {
+  it("mis evidencias sigue en construcción", async () => {
     const { fetch } = fakeFetch({
       "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
       "GET /documents": () => json(200, { count: 0, documents: [] }),
@@ -215,5 +215,26 @@ describe("secciones", () => {
     render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
     await userEvent.click(await screen.findByRole("button", { name: "Mis evidencias" }));
     expect(screen.getByText("Esta sección está en construcción.")).toBeTruthy();
+  });
+});
+
+describe("verificar cita en la aplicación", () => {
+  it("la sección muestra el verificador y conserva el resultado al cambiar de pestaña", async () => {
+    const { fetch } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+      "POST /verify": () =>
+        json(200, { doc_ids: null, similarity: 0, verdict: "no encontrada: no verificada", verdict_code: "not_found",
+          pieces: 1, uses_synonyms: false, matches: [], closest: null }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Verificar cita" }));
+    await userEvent.click(screen.getByLabelText("Cita que quieres verificar"));
+    await userEvent.paste("una cita");
+    await userEvent.click(screen.getByRole("button", { name: "Verificar" }));
+    expect((await screen.findByRole("status")).textContent).toContain("No encontrada: no verificada");
+    await userEvent.click(screen.getByRole("button", { name: "Mi biblioteca" }));
+    await userEvent.click(screen.getByRole("button", { name: "Verificar cita" }));
+    expect(screen.getByRole("status").textContent).toContain("No encontrada: no verificada");
   });
 });

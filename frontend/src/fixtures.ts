@@ -1,6 +1,6 @@
 // Datos de prueba con la forma exacta de la API. Textos inventados: el repositorio no guarda
 // texto de los libros. Las páginas imitan el caso verificado de Respuestas (PDF 40 = p. 44).
-import type { DocumentDetail, DocumentSummary, Hit, PageInfo, SearchResponse } from "./types";
+import type { DocumentDetail, DocumentSummary, Hit, PageInfo, QuoteMatch, SearchResponse, VerifyResponse } from "./types";
 
 export function page(overrides: Partial<PageInfo> = {}): PageInfo {
   return {
@@ -106,6 +106,35 @@ export function documentDetail(overrides: Partial<DocumentDetail> = {}): Documen
       { pdf_page: 12, printed_page: null, confidence: "none", raw: null },
       { pdf_page: 41, printed_page: "45", confidence: "inferred", raw: "4 5" },
     ],
+    ...overrides,
+  };
+}
+
+export function quoteMatch(overrides: Partial<QuoteMatch> = {}): QuoteMatch {
+  return {
+    doc_id: "DOC-901",
+    title: "Respuestas",
+    source_file: "respuestas.pdf",
+    similarity: 99.6,
+    verdict: "coincide",
+    verdict_code: "match",
+    page_label: "p. 44",
+    pages: [page()],
+    passage: "el campo es un espacio de posiciones",
+    ...overrides,
+  };
+}
+
+export function verifyResponse(overrides: Partial<VerifyResponse> = {}): VerifyResponse {
+  return {
+    doc_ids: null,
+    similarity: 99.6,
+    verdict: "coincide",
+    verdict_code: "match",
+    pieces: 1,
+    uses_synonyms: false,
+    matches: [quoteMatch()],
+    closest: null,
     ...overrides,
   };
 }

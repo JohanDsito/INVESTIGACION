@@ -239,3 +239,31 @@ describe("Buscar en mi biblioteca", () => {
     expect(screen.getByRole("alert").textContent).toBe("Escribe qué quieres buscar.");
   });
 });
+
+describe("teclado mientras busca", () => {
+  it("«Buscar» y «Mostrar más» conservan el foco y no repiten la petición mientras cargan", async () => {
+    const pending: ((r: Response) => void)[] = [];
+    const { api, calls } = fakeApi({ "GET /search": () => new Promise<Response>((r) => pending.push(r)) });
+    render(<Search api={api} documents={DOCS} />);
+    await userEvent.type(screen.getByLabelText("Buscar en los documentos"), "campo");
+    const search = screen.getByRole("button", { name: "Buscar" });
+    search.focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("Buscando…");
+    expect(document.activeElement).toBe(search);
+    await userEvent.keyboard("{Enter}");
+    expect(calls).toHaveLength(1);
+    pending[0](json(200, searchResponse({ total: 500, hits: many(20) })));
+    const more = await screen.findByRole("button", { name: /Mostrar más/ });
+    more.focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("button", { name: "Cargando…" });
+    expect(document.activeElement).toBe(more);
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.keyboard("{Enter}");
+    expect(calls).toHaveLength(2);
+    pending[1](json(200, searchResponse({ total: 500, hits: many(40) })));
+    await vi.waitFor(() => expect(results()).toHaveLength(40));
+    expect(document.activeElement).toBe(more);
+  });
+});

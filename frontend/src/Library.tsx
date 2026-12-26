@@ -1,7 +1,7 @@
 // Mi biblioteca: lista de documentos, ficha y apertura del PDF.
 import { useEffect, useState } from "react";
 import type { Api } from "./api";
-import { confidenceText, plural, thousands } from "./logic";
+import { confidenceText, documentName, plural, thousands } from "./logic";
 import type { OpenWindow } from "./openPdf";
 import { errorText, PdfButton } from "./parts";
 import type { DocumentDetail, DocumentSummary, PrintedSummary } from "./types";
@@ -12,10 +12,6 @@ interface Props {
   documents: DocumentSummary[] | null;
   documentsError?: string | null;
   openWindow?: OpenWindow;
-}
-
-export function documentName(doc: Pick<DocumentSummary, "title" | "source_file">): string {
-  return doc.title?.trim() || doc.source_file;
 }
 
 function toReview(summary: PrintedSummary | null): number {

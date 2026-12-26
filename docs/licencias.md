@@ -89,6 +89,24 @@ BlueOak-1.0.0 1.
 - **jsdom 30 y 31 piden Node `^24.15.0`** (o 22.22.2+, o 26+); el PC de desarrollo tiene Node 24.11.1. jsdom 29.1.1
   pide `>=24.0.0`. Vite 8.4.6 pide `>=22.12.0` y Vitest 5.1.2 `^24.0.0`: los dos sirven con 24.11.1.
 
+### Fuentes (Paso 4, tarea 5; aprobadas por el desarrollador el 26 dic. 2026)
+
+| Paquete | Versión | Licencia | Para qué |
+|---|---|---|---|
+| @fontsource/inter | 6.0.0 | OFL-1.1 | letra del texto (maqueta) |
+| @fontsource/space-grotesk | 6.0.0 | OFL-1.1 | letra de los títulos (maqueta) |
+
+- Sin dependencias. Los archivos de las fuentes **sí llegan al navegador**: los aloja el propio servidor, porque la
+  política de seguridad (`font-src 'self'`) no deja cargarlos de otro sitio.
+- **SIL Open Font License 1.1:** permite usar, incluir y redistribuir las fuentes con el software, también en un
+  producto entregado a un cliente. Condiciones: no venderlas solas, conservar el aviso de licencia y no usar el
+  nombre reservado de la fuente en una versión modificada (no se modifican). El aviso de copyright y la licencia
+  viajan con la interfaz: `frontend/public/assets/licencias/` (copias de `node_modules/@fontsource/*/LICENSE`),
+  que Vite copia a `dist/assets/licencias/`.
+- Solo se importan Inter 400, 500 y 600 y Space Grotesk 600, en latín y latín extendido (`frontend/src/main.tsx`).
+  En `dist`: latín de 13 a 23 KB por peso y latín extendido de 11 a 33 KB. El navegador descarga cada archivo solo
+  si la página usa letras de ese rango: una página en español, unos 80 KB, guardados un año.
+
 ## Descartadas
 
 | Componente | Licencia | Fuente | Motivo |

@@ -136,6 +136,11 @@ estos tres resultados:
   "coincide", porque el escáner cometió errores. En las pruebas (con errores de escáner
   simulados), ninguna cita correcta se perdió, ni siquiera con una de cada cinco letras dañada.
 
+En la página, la pestaña **Verificar cita** tiene un recuadro para pegar la cita y, si quieres,
+la opción de verificar solo en algunos documentos. Cada aparición trae su página y el botón
+**Abrir PDF en esa página**. Si la cita no se encuentra, puede aparecer «Lo más parecido»: úsalo
+solo como pista para buscar a mano, nunca como cita verificada.
+
 ## Más resultados
 
 La búsqueda muestra 20 resultados. **Mostrar más** agrega otros 20 debajo, hasta 200. Los que

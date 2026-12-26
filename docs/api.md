@@ -444,3 +444,37 @@ existe, 422 si el cuerpo no tiene la forma esperada.
   - «campo»: «Mostrar más» deja 40 resultados, con los primeros 20 como los mismos nodos;
   - ficha, tabla de páginas por verificar, teclado (Tab y Enter) y foco visible; sin errores en la consola.
   - Sin comprobar todavía: ventana estrecha, Edge y «reducir movimiento» (tarea 7).
+
+# Verificador de citas en la interfaz (Paso 4, tarea 5)
+
+- **Pantalla «Verificar cita»:** un área de texto para pegar la cita (hasta 20.000 caracteres, con
+  contador) y el filtro por documento, el mismo componente que usa el buscador (`DocFilter`). Envía
+  `POST /verify` con `{quote}` o `{quote, doc_ids}`. Una cita vacía o demasiado larga se rechaza en la
+  página, sin llamar a la API. Si la API responde con error, se muestra su mensaje y se borra el
+  resultado anterior.
+- **Resultado:**
+  - un panel con el veredicto y el parecido («Coincide · 100,0 %»), qué hacer con él y la nota «El
+    verificador no usa sinónimos»; si la cita se partió, «se comparó en N trozos»;
+  - cada aparición de 75 % o más, con **su propio veredicto**, su página (la misma etiqueta del buscador:
+    una página dudosa nunca se ve segura), el pasaje real y «Abrir PDF en esa página» (`#page=N`, página del
+    PDF);
+  - si no hay ninguna, «Lo más parecido» aparte, con el aviso «Es solo una pista para buscar a mano: no
+    verifica la cita»; si tampoco hay, «No hay ningún pasaje parecido».
+- **Veredictos con texto y forma, no solo color:** coincide, borde continuo verde (`#1E5B2E` sobre
+  `#E3F1E6`, 6,9:1); revisar, borde discontinuo ámbar (7,3:1); no encontrada, borde punteado rojo (7,3:1). El
+  panel lleva el mismo tipo de borde a la izquierda.
+- **Teclado:** mientras carga, «Verificar», «Buscar», «Mostrar más» y «Abrir PDF» se marcan con
+  `aria-disabled` y no con `disabled`, y no repiten la petición. Un botón con `disabled` pierde el foco y el
+  foco salta al principio de la página; visto en Chrome con «Verificar», y con prueba.
+- **Fuentes:** Inter (400, 500 y 600) y Space Grotesk (600) se sirven desde `/assets/`, como pide la CSP
+  (`font-src 'self'`). Detalle y licencias en `docs/licencias.md`.
+- **Comprobado en Chrome** (26 dic. 2026, base y almacén locales desechables con los dos libros):
+  - una frase copiada de la PDF 40 de *Respuestas* da «Coincide · 100,0 %», «p. 44 · PDF 40» segura;
+    «Abrir PDF en esa página» abre con `#page=40`;
+  - el título bien escrito de *El oficio* da las mismas cuatro apariciones que la función: pp. 53, 67 y 97
+    «coincide», y p. 59 (la de «nunliiative») «coincide en parte: revisar · 93,0 %»;
+  - una cita inventada da «No encontrada: no verificada · 51,4 %» y muestra lo más parecido aparte;
+  - las fuentes cargan con la CSP y la consola no muestra errores; el envío con el teclado conserva el
+    foco en «Verificar».
+  - Sin comprobar todavía: ventana estrecha, Edge y «reducir movimiento» (tarea 7).
+- **Fuera de esta tarea:** «Guardar como evidencia» desde una aparición va en la tarea 6.

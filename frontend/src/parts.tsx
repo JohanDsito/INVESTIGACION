@@ -1,9 +1,9 @@
 // Piezas compartidas por la biblioteca y el buscador.
 import { useState } from "react";
 import { ApiError, type Api } from "./api";
-import { pageBadgeText, pagesAreSure, splitHighlights } from "./logic";
+import { documentName, pageBadgeText, pagesAreSure, plural, splitHighlights } from "./logic";
 import { openPdf, type OpenWindow } from "./openPdf";
-import type { PageInfo } from "./types";
+import type { DocumentSummary, PageInfo } from "./types";
 
 /** Página de un resultado. Una página dudosa lo dice con texto y con un estilo propio (borde
  * discontinuo), nunca solo con color, y nunca transparente ni atenuada. */
@@ -44,6 +44,7 @@ export function PdfButton({ api, docId, pdfPage, label, openWindow, disabled, cl
   const [manualUrl, setManualUrl] = useState<string | null>(null);
 
   async function click() {
+    if (busy) return;
     setError(null);
     setManualUrl(null);
     setBusy(true);
@@ -59,7 +60,7 @@ export function PdfButton({ api, docId, pdfPage, label, openWindow, disabled, cl
 
   return (
     <span className="pdf-action">
-      <button type="button" className={className ?? "secondary"} onClick={click} disabled={disabled || busy} aria-busy={busy || undefined}>
+      <button type="button" className={className ?? "secondary"} onClick={click} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
         {label}
       </button>
       {manualUrl && (
@@ -77,5 +78,41 @@ export function PdfButton({ api, docId, pdfPage, label, openWindow, disabled, cl
         </span>
       )}
     </span>
+  );
+}
+
+interface DocFilterProps {
+  documents: DocumentSummary[] | null;
+  selected: string[];
+  onChange: (next: string[]) => void;
+  summary: string;
+  legend: string;
+}
+
+/** Elegir en qué documentos buscar o verificar (ninguno elegido: en todos). */
+export function DocFilter({ documents, selected, onChange, summary, legend }: DocFilterProps) {
+  function toggle(docId: string) {
+    onChange(selected.includes(docId) ? selected.filter((d) => d !== docId) : [...selected, docId]);
+  }
+  return (
+    <details className="doc-filter">
+      <summary>
+        {summary}
+        {selected.length > 0 ? ` (${plural(selected.length, "elegido", "elegidos")})` : ""}
+      </summary>
+      {documents === null ? (
+        <p className="muted">Cargando los documentos…</p>
+      ) : (
+        <fieldset>
+          <legend className="sr-only">{legend}</legend>
+          {documents.map((d) => (
+            <label key={d.doc_id} className="check">
+              <input type="checkbox" checked={selected.includes(d.doc_id)} onChange={() => toggle(d.doc_id)} />
+              {documentName(d)} ({d.doc_id})
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </details>
   );
 }

@@ -26,6 +26,9 @@
   --error-bg: #fdecea;
   --error-border: #e4b4ae;
   --error-ink: #8e2a22;
+  --ok-bg: #e3f1e6;
+  --ok-border: #9cc7a6;
+  --ok-ink: #1e5b2e;
   --radius: 8px;
   --radius-lg: 12px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -123,7 +126,8 @@ button.secondary {
   font-weight: 500;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   background: var(--border);
   border-color: var(--border);
   color: var(--muted);
@@ -131,18 +135,19 @@ button:disabled {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button:not(:disabled):hover {
+  button:not(:disabled):not([aria-disabled="true"]):hover {
     background: var(--accent-hover);
     border-color: var(--accent-hover);
   }
-  button.secondary:not(:disabled):hover {
+  button.secondary:not(:disabled):not([aria-disabled="true"]):hover {
     background: var(--surface-2-hover);
     border-color: var(--surface-2-hover);
   }
 }
 
 input,
-select {
+select,
+textarea {
   font: inherit;
   width: 100%;
   min-height: 44px;
@@ -151,6 +156,13 @@ select {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+}
+
+textarea {
+  display: block;
+  min-height: 8rem;
+  resize: vertical;
+  line-height: 1.55;
 }
 
 input[type="checkbox"] {
@@ -645,6 +657,91 @@ th {
   align-items: center;
   justify-content: center;
   padding: 0.5rem 0;
+}
+
+/* --- Verificador de citas ------------------------------------------------------------------- */
+/* El veredicto siempre va escrito; el color y el tipo de borde lo refuerzan: continuo si coincide,
+   discontinuo si hay que revisar, punteado si no se encontró. */
+
+.verdict {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-match {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  border: 1px solid var(--ok-border);
+}
+
+.verdict-partial {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1.5px dashed var(--warn-line);
+}
+
+.verdict-not_found {
+  background: var(--error-bg);
+  color: var(--error-ink);
+  border: 1.5px dotted var(--error-ink);
+}
+
+.verdict-panel {
+  border-left-width: 4px;
+}
+
+.verdict-panel p {
+  margin: 0.5rem 0 0;
+  max-width: 75ch;
+}
+
+.verdict-panel .verdict-line {
+  margin: 0;
+}
+
+.verdict-panel .verdict {
+  font-size: 1rem;
+  padding: 0.3rem 0.75rem;
+}
+
+.verdict-panel-match {
+  border-left-color: var(--ok-ink);
+}
+
+.verdict-panel-partial {
+  border-left-color: var(--warn-line);
+  border-left-style: dashed;
+}
+
+.verdict-panel-not_found {
+  border-left-color: var(--error-ink);
+  border-left-style: dotted;
+}
+
+.passage {
+  margin: 0.75rem 0 0;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--border-strong);
+  max-width: 75ch;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.closest {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.closest h2,
+.closest p {
+  margin: 0;
 }
 
 /* --- Movimiento ----------------------------------------------------------------------------- */
