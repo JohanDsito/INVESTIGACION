@@ -67,6 +67,28 @@ cada paquete en PyPI (`License-Expression` o clasificadores), el 2026-12-23. Van
   copyleft por archivo: solo obligaría a publicar cambios hechos a los propios archivos de certifi, que no se modifican.
 - El procesador no recibe ninguna dependencia nueva: sube con `urllib` de la biblioteca estándar.
 
+## Revisadas para el Paso 4 (frontend; se instalan en la tarea 3)
+
+Revisado el 26 dic. 2026 con los metadatos del registro de npm (`npm view`) y una instalación de prueba sin ejecutar
+scripts (`npm install --ignore-scripts`), que da el árbol completo: **136 paquetes**.
+
+| Paquete | Versión | Licencia | Para qué |
+|---|---|---|---|
+| react, react-dom (y scheduler, que traen) | 19.3.1 | MIT | interfaz; **lo único que llega al navegador** |
+| vite, @vitejs/plugin-react | 8.4.6, 6.4.0 | MIT | compilar (solo desarrollo y compilación en Render) |
+| typescript | 7.1.2 | Apache-2.0 | comprobar tipos |
+| @types/react, @types/react-dom | 19.3.4, 19.3.0 | MIT | tipos |
+| vitest, @testing-library/react, /dom, /user-event | 5.1.2, 16.3.3, 10.4.2, 14.6.15 | MIT | **solo pruebas** |
+| jsdom | ver nota | MIT | **solo pruebas** (navegador simulado) |
+
+Árbol completo por licencia: MIT 91, Apache-2.0 26, MPL-2.0 12, BSD-2-Clause 2, BSD-3-Clause 2, ISC 2,
+BlueOak-1.0.0 1.
+
+- **lightningcss (MPL-2.0)**, con sus 11 variantes opcionales por sistema: lo usa Vite para procesar el CSS al
+  compilar. No llega al navegador ni se modifica. La MPL-2.0 es copyleft por archivo: misma nota que certifi.
+- **jsdom 30 y 31 piden Node `^24.15.0`** (o 22.22.2+, o 26+); el PC de desarrollo tiene Node 24.11.1. jsdom 29.1.1
+  pide `>=24.0.0`. Vite 8.4.6 pide `>=22.12.0` y Vitest 5.1.2 `^24.0.0`: los dos sirven con 24.11.1.
+
 ## Descartadas
 
 | Componente | Licencia | Fuente | Motivo |

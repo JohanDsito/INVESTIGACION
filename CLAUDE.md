@@ -66,8 +66,8 @@ Leer el Excel siempre en modo lectura (`openpyxl.load_workbook(..., read_only=Tr
 | **Procesador** | PC Windows del investigador | Python. Extrae texto por página con `pypdfium2`; si la página es escaneo, hace OCR con `pypdfium2` (imagen) + `pytesseract` (Tesseract, `spa+eng+fra`), **sin ocrmypdf ni Ghostscript**. Detecta la página impresa y divide en fragmentos. En el Paso 1 entrega un JSON local por documento; la subida llega en los Pasos 2 y 3. Se empaqueta como instalador de un clic (a confirmar: PyInstaller + instalador). Ver §12. |
 | **Backend / API** | Render (plan gratis) | Python + FastAPI |
 | **Base de datos** | Supabase (plan gratis) | PostgreSQL: texto completo en español, `pg_trgm` (búsqueda aproximada), `pgvector` (semántica, Fase 1 opcional) |
-| **Archivos PDF** | Cloudflare R2 (plan gratis) | Almacenamiento compatible con S3 |
-| **Frontend** | Hosting estático gratis (a confirmar: Cloudflare Pages) | A confirmar: React + Vite + TypeScript. Interfaz en español. |
+| **Archivos PDF** | Backblaze B2 (plan gratis; decidido en el Paso API, §15) | Almacenamiento compatible con S3 |
+| **Frontend** | Servido por la misma API en Render (decidido en el Paso 4, §16) | React + Vite + TypeScript. Interfaz en español. |
 
 **Por qué el OCR va en el PC del cliente:** el OCR de 800 páginas no cabe en la memoria de un servidor gratuito.
 
@@ -595,3 +595,65 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 6. El PDF solo se descarga con sesión, mediante un enlace que vence en 5 minutos o menos.
 7. La API está publicada en Render, con los tiempos medidos allí y documentados. La llamada anti-pausa corre cada 2–3 días y falla de forma visible.
 8. No hay secretos en el repositorio ni en los registros.
+
+## 16. Paso 4 — Interfaz web y evidencias (plan aprobado el 26 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance** (interfaz para el investigador, en español):
+1. **Inicio de sesión.** Si la sesión vence, se vuelve a esta pantalla.
+2. **Mi biblioteca:** lista de documentos (ficha, páginas impresas por verificar) y **Abrir PDF** (enlace firmado de 5 min).
+3. **Buscar en mi biblioteca:** frases, exclusiones, sinónimos (desactivables), aproximada y filtro por documento.
+   - Cada resultado: página con su confianza (una inferida o dudosa nunca se ve como segura), resaltado y origen (exacta o aproximada).
+   - Avisos «sin ordenar por relevancia» y «aproximada cortada», con el botón para lanzarla completa en un documento.
+   - Botones **Guardar como evidencia** y **Abrir PDF en esa página**.
+4. **Verificar cita:** veredicto y cada aparición con su propio veredicto y su página; desde una aparición también se guarda la evidencia.
+5. **Guardar evidencia:** formulario con **todas las columnas de la hoja 09**, salvo «Documento» (fórmula).
+   - EVID_ID, DOC_ID, fecha, página y localizador se llenan solos.
+   - Estatuto, código teórico, hipótesis, fuerza, riesgo y verificación los elige el investigador, de las listas de la matriz.
+6. **Mis evidencias:** activas por defecto, con opción de ver las descartadas; descartar (motivo obligatorio), restaurar, editar e historial de decisiones.
+
+**Fuera:** buscar fuentes en internet (Fase 2), panel de hipótesis y sugeridor de códigos con umbrales (Fase 3), resumen con IA, «Copiar filas para Excel» (Paso 5), subir documentos desde la web (lo hace el procesador).
+
+**Decisiones (26 dic. 2026)**
+- **Hosting: la interfaz la sirve la misma API en Render** (mismo origen, sin otra cuenta; CORS sigue cerrado).
+  - **Cloudflare Pages descartado:** sería otra cuenta (titularidad por decidir con el cliente), puede pedir tarjeta como R2 y obliga a abrir CORS. Su única ventaja era abrir al instante mientras la API despierta.
+  - **Consecuencia:** si Render está dormido, **la página misma tarda unos 60 s en aparecer**. El aviso «Despertando el servidor…» solo sirve para las llamadas hechas con la página ya cargada. La guía de uso lo explica: «la primera vez del día puede tardar hasta un minuto en abrir».
+- **Frontend: React + Vite + TypeScript**, sin librería de componentes ni enrutador.
+- **Edición de evidencias:** todos los campos **salvo cita, DOC_ID y páginas** (la trazabilidad); si eso está mal, se descarta y se guarda otra. Cada edición queda en el registro de acciones.
+  - Si la evidencia ya se exportó (`exported_at`), la respuesta y la interfaz avisan «EVID-XXX cambió después de exportarse: actualiza esa fila en tu matriz», igual que con el descarte.
+- **Textos del código teórico:** al elegir un código se muestran sus textos de la hoja 02 («Evidencia mínima», «Codificar cuando…», «No codificar cuando…») **solo para leer**, sin sugerencias ni comprobación de umbrales.
+- **«Abrir PDF en esa página»** usa la página **del PDF** (`#page=N`), nunca la impresa. Prueba obligatoria: el fragmento con «p. 44» de *Respuestas* abre en `#page=40`.
+- **R2, página exacta del extracto:** el investigador marca en el fragmento el trozo que cita. El servidor comprueba que el trozo está en el fragmento y calcula **su** página (con `page_spans`), no la de todo el fragmento. Si la página es inferida o dudosa, el formulario lo avisa. Una cita escrita a mano pasa antes por el verificador.
+- **Quién hizo cada cosa:** guardar, editar, descartar y restaurar evidencias van al registro de acciones, y `evidence_events` guarda también quién (lo previsto en §15).
+- **Migración 0013:** quién en `evidence_events` y las acciones nuevas del registro. Como la 0012, borra y vuelve a crear la regla de acciones permitidas: **antes de aplicarla en Supabase se muestra al desarrollador la comparación de la lista de acciones.**
+
+**Rutas nuevas** (solo sesión web; el token del procesador recibe 403): `GET /lists` (listas de la hoja 12, códigos con sus textos, riesgos, hipótesis), `POST /evidences` (desde un fragmento o una aparición del verificador), `GET /evidences`, `GET /evidences/{evid_id}` (con historial), `PATCH /evidences/{evid_id}`, `POST /evidences/{evid_id}/discard` y `/restore`.
+
+**Pruebas:** pytest para la API; Vitest + Testing Library para la lógica del frontend (etiqueta de página, extracto, formulario); comprobación final en Chrome con la extensión. Sin Playwright.
+
+**Tareas**
+0. Verificar licencias de los paquetes nuevos (árbol completo) y que Render pueda compilar el frontend; plan en este archivo. **Hecha (26 dic. 2026).**
+   - **Licencias** (`docs/licencias.md`): 136 paquetes en el árbol. Al navegador solo llegan react, react-dom y scheduler (MIT). El resto es para compilar o probar: MIT, Apache-2.0 (typescript), BSD, ISC, BlueOak, y MPL-2.0 en lightningcss (la usa Vite al compilar; no se modifica ni se distribuye).
+   - **jsdom 30/31 piden Node ≥ 24.15**; el PC tiene 24.11.1 (jsdom 29 sirve con 24.11). Pendiente de decisión del desarrollador.
+   - **Render** (`render.com/docs/native-runtimes`, `node-version`, `build-pipeline`):
+     - todos los entornos nativos, también el de Python, traen `node`, `npm`, `pnpm`, `yarn` y `typescript` al compilar y al ejecutar;
+     - la versión de Node por defecto depende de la fecha de creación del servicio (26.15.1 desde el 21 dic. 2026). Se fija con `NODE_VERSION`, `.node-version` o `.nvmrc` en la raíz, o `engines.node`;
+     - la documentación no dice si `NODE_ENV` afecta a la compilación: se usa `npm ci --include=dev`, para que se instalen Vite y TypeScript;
+     - límites de compilación: 2 CPU y 8 GB, 120 min por compilación y **500 min al mes** en Hobby. Sin medio de pago, al acabarse los minutos Render deja de compilar hasta el mes siguiente. La documentación no menciona un plan llamado «gratis»: no está dicho si es Hobby.
+     - Hoy cada push a `main` compila, también los que solo cambian documentación.
+1. Lógica de evidencias + migración 0013 (pruebas primero): página exacta del extracto, edición, descarte y restauración con quién.
+2. Rutas de la API, con pruebas (401, 403, mensajes en español, registro de acciones).
+3. Esqueleto del frontend: inicio de sesión, cliente de la API, sesión, aviso de arranque, cabeceras de seguridad; servido por la API.
+4. Biblioteca, buscador y apertura del PDF.
+5. Verificador de citas.
+6. Guardar evidencia y Mis evidencias.
+7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.
+
+**Criterios de aceptación del Paso 4**
+1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.
+2. Una página inferida o sin número nunca se ve como segura, ni en el resultado, ni en el formulario, ni en la evidencia.
+3. Un extracto que no está en el fragmento no se guarda.
+4. Descartar exige motivo y la descartada no aparece por defecto; editar no toca cita, DOC_ID ni páginas; todo queda con quién y cuándo; una evidencia exportada y luego editada o descartada da el aviso para la matriz.
+5. Sin sesión, ninguna pantalla muestra texto de documentos.
+6. Funciona en Chrome y Edge de Windows, también con la ventana estrecha, y con teclado.
