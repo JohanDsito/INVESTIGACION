@@ -24,7 +24,7 @@ from fastapi import FastAPI, Request
 from api import __version__
 from api.storage import ObjectStore, make_store
 
-from . import auth, health, library, uploads
+from . import auth, evidences, health, library, uploads
 from .database import Database
 from .errors import install_error_handlers
 from .settings import Settings, load_settings
@@ -78,4 +78,5 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
     app.include_router(auth.router)
     app.include_router(library.router)
     app.include_router(uploads.router)
+    app.include_router(evidences.router)
     return app

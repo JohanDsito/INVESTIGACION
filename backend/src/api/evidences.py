@@ -72,6 +72,7 @@ LOCKED = {
     "updated_at": "fecha de modificación",
 }
 _DOC_ID = re.compile(r"^DOC-[0-9]{3,}$")
+MAX_FIELD_CHARS = 20_000
 _TODAY = "(now() AT TIME ZONE 'America/Bogota')::date"  # fecha de Colombia, no la del servidor
 
 
@@ -255,6 +256,8 @@ def _clean_value(conn: psycopg.Connection, name: str, value: Any) -> Any:
     if not isinstance(value, str):
         raise EvidenceError(f"«{label}» debe ser texto.")
     value = value.strip()
+    if len(value) > MAX_FIELD_CHARS:
+        raise EvidenceError(f"«{label}» es demasiado largo (máximo {MAX_FIELD_CHARS:,} caracteres).".replace(",", "."))
     if not value:
         if name == "registered_on":
             raise EvidenceError(f"«{label}» no puede quedar vacía.")
@@ -284,6 +287,35 @@ def _clean_value(conn: psycopg.Connection, name: str, value: Any) -> Any:
         except ValueError:
             raise EvidenceError(f"«{label}»: usa el formato AAAA-MM-DD.") from None
     return value
+
+
+# --- Listas para el formulario ---------------------------------------------------------------
+
+
+def lists(conn: psycopg.Connection) -> dict:
+    """Valores que se eligen en el formulario, en el orden de la matriz.
+
+    Los textos de cada código (hoja 02) son solo para leer: no se sugiere ni se comprueba nada.
+    """
+    with conn.cursor(row_factory=dict_row) as cur:
+        codes = cur.execute(
+            "SELECT code, category, operational_definition, minimum_evidence, code_when, do_not_code_when, "
+            "error_prohibition, allowed_statuses FROM theory_codes ORDER BY position, code"
+        ).fetchall()
+        hypotheses = cur.execute(
+            "SELECT code, label FROM hypotheses ORDER BY code = 'HP-G' DESC, code"
+        ).fetchall()
+    risks = [v for (v,) in conn.execute("SELECT value FROM epistemic_risks ORDER BY position, value")]
+    return {
+        "evidence_status": list(EVIDENCE_STATUS),
+        "primary_source_consulted": list(PRIMARY_SOURCE),
+        "verification_status": list(VERIFICATION_STATUS),
+        "support_strength": list(SUPPORT_STRENGTH),
+        "hypotheses": hypotheses,
+        "epistemic_risks": risks,
+        "theory_codes": codes,
+        "fields": dict(EDITABLE),
+    }
 
 
 # --- Guardar --------------------------------------------------------------------------------

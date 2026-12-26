@@ -676,7 +676,13 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - acciones `evidence_saved`, `evidence_edited`, `evidence_discarded` y `evidence_restored`. Igual que 0012, borra y vuelve a crear `audit_log_action_check`, con la lista de 0012 más esas cuatro.
    - **Pruebas:** 13 unitarias, 56 contra la base, 17 de la migración y 2 con *Respuestas* (PDF 40 → «p. 44» alta; un trozo que cruza → «pp. 44–45»; uno solo de la PDF 41 → «p. 45»).
    - **Limitación vista en las pruebas:** el verificador da como mucho una aparición por ventana de páginas vecinas, así que dos apariciones en páginas seguidas salen como una.
-2. Rutas de la API, con pruebas (401, 403, mensajes en español, registro de acciones).
+2. ~~Rutas de la API, con pruebas (401, 403, mensajes en español, registro de acciones).~~ Hecha (26 dic. 2026), en local.
+   - `api.web.evidences`, con las rutas de arriba. Detalle en `docs/api.md` («Evidencias y listas»).
+   - `POST /evidences` identifica el fragmento por `doc_id` + `chunk_index` (lo que ya da la búsqueda), no por el identificador interno.
+   - Errores: 400 dato o acción no válidos, 404 no existe, 422 cuerpo mal formado; siempre `{"error": "…"}` en español. Un error no deja nada a medias: la petición va en una transacción.
+   - `GET /lists` da los textos de cada código solo para leer, más el nombre de cada campo en la hoja 09 (para las etiquetas del formulario).
+   - Límite de 20.000 caracteres por campo, con mensaje en español.
+   - Pruebas (`test_web_evidences_db.py`, 36): las 7 rutas dan 401 sin sesión y 403 con el token del procesador; guardar desde fragmento y desde el verificador; página inferida nunca segura; extracto que no está → 400 sin gastar EVID_ID; edición con quién y aviso de exportada; descartar y restaurar con quién; el registro no guarda cita, motivo ni valores. Suite completa: 756 pasan.
 3. Esqueleto del frontend: inicio de sesión, cliente de la API, sesión, aviso de arranque, cabeceras de seguridad; servido por la API.
 4. Biblioteca, buscador y apertura del PDF.
 5. Verificador de citas.

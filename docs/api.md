@@ -333,3 +333,27 @@ token temporal del procesador (creado y revocado enseguida; queda en el registro
   `Content-Type` y 3.600 s de validez;
 - esa ruta solo firma: no se subió nada ni cambió la base (0 documentos);
 - la API arranca y responde con boto3 cargado; `/health` 200.
+
+# Evidencias y listas (Paso 4, tarea 2)
+
+Solo con sesión web (el token del procesador recibe 403). La lógica está en `api.evidences`; las rutas, en
+`api.web.evidences`. Errores en español como `{"error": "…"}`: 400 si un dato o una acción no son válidos, 404 si no
+existe, 422 si el cuerpo no tiene la forma esperada.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /lists` | Listas del formulario en el orden de la matriz: estatuto, fuente primaria, verificación, fuerza, hipótesis, riesgos y códigos teóricos con sus textos de la hoja 02 (solo para leer), y el nombre de cada campo en la hoja 09. |
+| `POST /evidences` | Guarda una evidencia (201). Desde un fragmento: `doc_id`, `chunk_index`, `excerpt` (el trozo marcado) y `start` (su posición, si se repite). Desde el verificador: `doc_id`, `quote` y `pdf_page` (donde empieza la aparición elegida). `fields`: lo que elige el investigador. |
+| `GET /evidences` | Activas por defecto; `include_discarded=true` incluye las descartadas; `doc=DOC-NNN` filtra por documento. |
+| `GET /evidences/{evid_id}` | La evidencia con su historial (guardada, editada, descartada, restaurada; quién y cuándo). |
+| `PATCH /evidences/{evid_id}` | Cambia los campos enviados (`null` o vacío los vacía). Cita, DOC_ID y páginas: 400. |
+| `POST /evidences/{evid_id}/discard` | `{"reason": "…"}`, motivo obligatorio. |
+| `POST /evidences/{evid_id}/restore` | `{"note": "…"}`, nota opcional. |
+
+- Las respuestas de guardar, editar, descartar y restaurar llevan `evidence`, `warnings` (página dudosa, cita que
+  coincide solo en parte, evidencia ya exportada…), `changed` (campos editados) y `similarity` (solo desde el
+  verificador).
+- Cada página lleva su confianza, `is_sure` y su etiqueta; `pages_are_sure` es verdadero solo si todas son seguras.
+- El registro de acciones guarda quién guardó, editó, descartó o restauró, sin la cita, el motivo ni los valores
+  editados (solo los nombres de los campos).
+- Límite por campo: 20.000 caracteres.
