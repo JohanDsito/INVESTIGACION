@@ -545,7 +545,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - subida con otro `Content-Type` o sin él: 403; con el firmado: 200;
      - el enlace vale a los ~290 s y da 401 («Request has expired») a los ~305 s;
      - la clave no puede listar fuera de `docs/`; todo funcionó con los topes en 0 USD.
-     - **Falta:** las variables `STORAGE_*` en Render y comprobar allí que la API arranca con boto3.
+   - **Render configurado (26 dic. 2026):** el desarrollador puso las variables `STORAGE_*`. Con un token temporal del procesador para `usernormal` (creado y revocado enseguida, con permiso del desarrollador; quedan `token_created` y `token_revoked` en el registro), `POST /uploads` con un `sha256` inventado devolvió 200 y los dos enlaces firmados hacia `s3.us-east-005.backblazeb2.com/investigacion-docs/docs/…`. No se subió nada; la base real sigue con 0 documentos. La API arranca con boto3 y `/health` responde 200.
    - Motivo: Cloudflare pide un medio de pago para activar R2, también en el plan gratis, y el uso no tiene tope (comprobado el 23 dic. 2026; detalle en `docs/api.md`).
    - `api.storage`, con dos versiones: `S3Store` (boto3, firma v4; dirección, región, bucket y claves configurables) y `MemoryStore` (en memoria, con firma y vencimiento simulados) para las pruebas.
    - Configuración: `STORAGE_ENDPOINT`, `STORAGE_REGION` (`auto` por defecto), `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID` y `STORAGE_SECRET_ACCESS_KEY`, del entorno o del `.env`. Sin ninguna, la API arranca y la ruta del PDF responde 503. Con solo algunas, el arranque falla con un mensaje en español.
@@ -584,7 +584,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - migraciones aplicadas hasta la 0011 (la 0012 se aplicó después, con confirmación);
      - `/health` responde 200 a través del flujo.
    - `docs/api.md` recoge el despliegue en Render (ajustes del servicio), la anti-pausa, los tiempos y el almacenamiento; el README enlaza todo.
-   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6) se hizo el 26 dic. 2026 (ver tarea 5). Solo quedan las variables `STORAGE_*` en Render y comprobar allí que la API arranca.
+   - **Paso API cerrado (26 dic. 2026):** la prueba real del almacenamiento (criterios 5 y 6) se hizo con el bucket real, y Render quedó configurado con B2 (ver tarea 5). Siguen pendientes con el cliente la titularidad de las cuentas (§10) y el ciclo de vida del bucket («Keep only the last version»).
 
 **Criterios de aceptación del Paso API**
 1. Sin sesión válida, toda ruta salvo `/health` responde 401.

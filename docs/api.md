@@ -326,5 +326,10 @@ Prueba manual `backend/tests/integration/test_storage_real_db.py`, que solo corr
   después de la limpieza, aunque la API ya no lista ninguno. Se actualiza con retraso; no medí
   cuánto.
 
-**Falta:** las variables `STORAGE_*` en Render, y comprobar allí que la API arranca con boto3
-cargado (memoria de 512 MB).
+**En Render (26 dic. 2026):** el desarrollador puso las variables `STORAGE_*`. Comprobado con un
+token temporal del procesador (creado y revocado enseguida; queda en el registro de acciones):
+- `POST /uploads` con un `sha256` inventado responde 200 con los dos enlaces de subida firmados
+  hacia `s3.us-east-005.backblazeb2.com/investigacion-docs/docs/<sha256>/…`, con su
+  `Content-Type` y 3.600 s de validez;
+- esa ruta solo firma: no se subió nada ni cambió la base (0 documentos);
+- la API arranca y responde con boto3 cargado; `/health` 200.
