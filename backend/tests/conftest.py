@@ -348,6 +348,10 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--medir-tiempos", action="store_true", default=False,
         help="Mide los tiempos de búsqueda y verificación con 15.000 páginas simuladas (3–4 min).",
     )  # fmt: skip
+    parser.addoption(
+        "--almacenamiento-real", action="store_true", default=False,
+        help="Prueba con el bucket real (variables STORAGE_*); la API y la base son locales (~6 min).",
+    )  # fmt: skip
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -355,12 +359,17 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if config.getoption("--medir-tiempos"):
-        return
-    skip = pytest.mark.skip(reason="medición de tiempos: se activa con --medir-tiempos")
-    for item in items:
-        if "timing" in item.keywords:
-            item.add_marker(skip)
+    optional = [
+        ("timing", "--medir-tiempos", "medición de tiempos: se activa con --medir-tiempos"),
+        ("real_storage", "--almacenamiento-real", "bucket real: se activa con --almacenamiento-real"),
+    ]
+    for marker, option, reason in optional:
+        if config.getoption(option):
+            continue
+        skip = pytest.mark.skip(reason=reason)
+        for item in items:
+            if marker in item.keywords:
+                item.add_marker(skip)
 
 
 @pytest.fixture

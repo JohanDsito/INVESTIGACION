@@ -288,23 +288,43 @@ conviene volver a mirar las páginas de precios en vivo.
   enlace firmado: se comprueba en la prueba real.
 - **Claves:** la clave maestra no funciona con la API compatible con S3. Las claves normales se
   limitan a un bucket y a un prefijo, y el secreto se muestra una sola vez.
-- **Contradicción sin aclarar:** un artículo de ayuda habla de cupos diarios gratis (1 GB de
-  descarga al día y 2.500 operaciones de clase B y C), mientras la página de precios dice que
-  esas operaciones son gratis. **Se neutraliza con topes de 0,01 USD diarios en cada
-  categoría** (ver `docs/guia_b2.md` §4): como mucho, unos 1,20 USD al mes.
+- **Contradicción resuelta en la práctica (26 dic. 2026, panel de la cuenta del proyecto, sin
+  tarjeta):** rigen los cupos diarios del artículo de ayuda, no los de la página de precios.
+  - Topes de almacenamiento y descarga en **0,00 USD**: 10 GB y **1 GB de descarga al día**.
+  - Clase B y clase C: **2.500 al día** cada una. La clase A no aparece.
+  - Con topes en 0 USD no se puede cobrar nada: se dejan así. La versión anterior de este
+    documento proponía subirlos a 0,01 USD; ya no hace falta.
+  - **El límite que más se nota es la descarga:** 1 GB al día son unos 100 PDF de 10 MB.
 
 **Foros (no oficial):** no busqué opiniones de usuarios sobre B2.
 
-### Qué falta para la prueba real
+### Prueba real con B2 (26 dic. 2026)
 
-Pasos de la cuenta, el bucket, la clave y los topes: `docs/guia_b2.md`. Después:
+Cuenta, bucket, clave y topes: `docs/guia_b2.md`. Bucket `investigacion-docs` (privado,
+US East, `us-east-005`), con una clave limitada a ese bucket y a `docs/`.
 
-1. ~~Aplicar la migración 0012 en Supabase.~~ Aplicada el 24 dic. 2026.
-2. Probar con el bucket real y un documento de dominio público, con la API en local y una base
-   desechable (para no gastar un DOC_ID de la base real):
-   - subir con `processor subir`, repetir sin duplicar y descargar;
-   - el enlace del PDF vence a los 300 s y sin firma no se puede leer;
-   - la descarga respeta el nombre del archivo (`response-content-disposition`);
-   - la subida exige el `Content-Type` firmado.
-3. Poner las variables `STORAGE_*` en Render y en el `.env`, y borrar del bucket los archivos de
-   la prueba.
+**Montaje:** la API en este PC con una base desechable (el clúster de prueba), así que el
+documento no gastó un DOC_ID de la base real. El documento es el comienzo de *Don Quijote*
+(dominio público), hecho con pypdfium2 y pasado por el procesador: 3 páginas, 2 fragmentos.
+Prueba manual `backend/tests/integration/test_storage_real_db.py`, que solo corre con
+`pytest --almacenamiento-real` (~5 min) y al final borra del bucket todo lo que subió.
+
+| Comprobación | Resultado |
+|---|---|
+| `processor subir`: PDF y JSON comprimido directo al bucket, base cargada | DOC-064, 3 páginas; en el bucket, 3.134 B y 2.544 B, nombrados por `sha256` |
+| Repetir la subida | «ya cargado», sin duplicar |
+| JSON completo en el bucket | idéntico al del procesador |
+| Abrir el PDF con el enlace de la API | 200, `Content-Type: application/pdf`, `Content-Disposition: inline; filename="Quijote_capitulo_1.pdf"; filename*=UTF-8''Quijote_cap%C3%ADtulo_1.pdf` (nombre con tilde conservado) |
+| Sin firma / con la firma alterada | 401 / 403 |
+| Subida con otro `Content-Type` (`text/plain`, `application/gzip`, sin cabecera) | 403 en los tres; con el firmado, 200 |
+| Vencimiento del enlace (300 s) | a los ~290 s, 200; a los ~305 s, 401 («Request has expired») |
+| Clave limitada a `docs/` | listar fuera de `docs/` da «not entitled» |
+| Limpieza | 3 versiones borradas; `docs/` queda vacío |
+
+- Todo funcionó con los topes en 0 USD.
+- **No verificado:** el contador del panel de B2 seguía mostrando 3 archivos (5,7 KB) justo
+  después de la limpieza, aunque la API ya no lista ninguno. Se actualiza con retraso; no medí
+  cuánto.
+
+**Falta:** las variables `STORAGE_*` en Render, y comprobar allí que la API arranca con boto3
+cargado (memoria de 512 MB).

@@ -87,8 +87,10 @@ almacenamiento (Backblaze B2): [docs/guia_b2.md](docs/guia_b2.md).
   Tarda ~1 min en responder si llevaba 15 min sin uso.
 - **Anti-pausa:** GitHub Actions llama a `/health` cada 2 días ([.github/workflows/anti-pausa.yml](.github/workflows/anti-pausa.yml));
   si falla, la ejecución queda en rojo en la pestaña Actions. Prueba manual: `gh workflow run anti-pausa.yml`.
-- **Almacenamiento de los PDF:** código listo para cualquier servicio compatible con S3; sin configurar todavía en Render
-  (la ruta del PDF y la subida responden 503 hasta entonces).
+- **Almacenamiento de los PDF:** Backblaze B2 (bucket privado `investigacion-docs`, US East), probado con el bucket real
+  desde este PC. Sin configurar todavía en Render: allí la ruta del PDF y la subida responden 503 hasta que se pongan
+  las variables `STORAGE_*`. Prueba real repetible (desde `backend/`, ~5 min, borra lo que sube):
+  `..\.venv\Scripts\python -m pytest tests/integration/test_storage_real_db.py --almacenamiento-real -s`.
 
 ```powershell
 .venv\Scripts\python -m api.web            # arranca la API en http://127.0.0.1:8000 (solo este PC)

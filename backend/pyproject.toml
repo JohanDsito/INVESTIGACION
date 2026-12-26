@@ -33,4 +33,5 @@ markers = [
     "postgres: necesita los programas de PostgreSQL (initdb, pg_ctl); se omite si no están",
     "fixtures_required: usa los PDF de fixtures/ y el procesador (se omite si no están)",
     "timing: medición de tiempos con 15.000 páginas simuladas; solo corre con --medir-tiempos",
+    "real_storage: prueba con el bucket real (STORAGE_*); solo corre con --almacenamiento-real",
 ]

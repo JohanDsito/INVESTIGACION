@@ -533,11 +533,19 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 5. Almacenamiento: enlaces firmados y descarga del PDF. **Opción c (decisión del 24 dic. 2026):** el código sirve para cualquier almacenamiento compatible con S3 (R2, Backblaze B2…).
    - **Proveedor (decisión del 24 dic. 2026): Backblaze B2**, salvo que el cliente diga otra cosa. La cuenta se crearía a nombre del cliente, con acceso del desarrollador.
    - **Pendiente: titularidad de las cuentas por confirmar con el cliente** (a nombre de quién quedan las cuentas y quién paga si se supera lo gratis).
-   - Guía paso a paso en `docs/guia_b2.md`: cuenta sin tarjeta, región **US East** (Reston, Virginia; no se puede cambiar después), bucket privado, clave limitada al bucket y al prefijo `docs/`, y topes de **0,01 USD diarios** en todas las categorías que lo admiten, con avisos por correo al 75 % y al 100 %.
+   - Guía paso a paso en `docs/guia_b2.md`: cuenta sin tarjeta, región **US East** (Reston, Virginia; no se puede cambiar después), bucket privado, clave limitada al bucket y al prefijo `docs/`, topes y avisos por correo al 75 % y al 100 %.
      - Los topes de B2 son diarios y en dólares. **La clase D no admite tope**: solo la generan las notificaciones de eventos, que el sistema no usa.
-     - Con esos topes, la contradicción sobre los cupos diarios gratis cuesta como mucho unos 1,20 USD al mes.
+     - **Panel real (26 dic. 2026), cuenta sin tarjeta:** topes en **0,00 USD**, con cupos gratis diarios: 10 GB, **1 GB de descarga al día**, 2.500 de clase B y 2.500 de clase C al día. Se dejan en 0 (no se puede cobrar nada). La idea anterior de subirlos a 0,01 USD queda descartada. El límite que más se nota es la descarga (unos 100 PDF de 10 MB al día).
      - Con B2, `STORAGE_REGION` es obligatoria (el código del endpoint, p. ej. `us-east-005`).
-   - **Prueba real** (cuando exista la cuenta): con la API en local, una base desechable y el bucket real, para no gastar un DOC_ID de la base real. Comprueba el vencimiento a los 300 s, el nombre del archivo al abrir el PDF, que la subida exige el `Content-Type` firmado y que todo funciona con los topes puestos.
+   - **Cuenta creada (26 dic. 2026):** bucket `investigacion-docs`, privado, `us-east-005`, Object Lock desactivado, cifrado activado; clave limitada al bucket y a `docs/`. Los avisos van al correo del desarrollador (dato para la titularidad). El ciclo de vida seguía en «Keep all versions»: se recomienda «Keep only the last version».
+   - **Prueba real hecha (26 dic. 2026):** API en local, base desechable y bucket real; documento de dominio público (*Don Quijote*, hecho con pypdfium2 y procesado), sin gastar DOC-064 de la base real. Prueba manual `test_storage_real_db.py` (solo con `pytest --almacenamiento-real`, ~5 min; borra lo que sube). Resultados:
+     - subida directa al bucket, base cargada; repetir no duplica; el JSON del bucket es idéntico al del procesador;
+     - el enlace abre el PDF con `Content-Type: application/pdf` y su nombre con tilde (`filename*`);
+     - sin firma 401, firma alterada 403;
+     - subida con otro `Content-Type` o sin él: 403; con el firmado: 200;
+     - el enlace vale a los ~290 s y da 401 («Request has expired») a los ~305 s;
+     - la clave no puede listar fuera de `docs/`; todo funcionó con los topes en 0 USD.
+     - **Falta:** las variables `STORAGE_*` en Render y comprobar allí que la API arranca con boto3.
    - Motivo: Cloudflare pide un medio de pago para activar R2, también en el plan gratis, y el uso no tiene tope (comprobado el 23 dic. 2026; detalle en `docs/api.md`).
    - `api.storage`, con dos versiones: `S3Store` (boto3, firma v4; dirección, región, bucket y claves configurables) y `MemoryStore` (en memoria, con firma y vencimiento simulados) para las pruebas.
    - Configuración: `STORAGE_ENDPOINT`, `STORAGE_REGION` (`auto` por defecto), `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID` y `STORAGE_SECRET_ACCESS_KEY`, del entorno o del `.env`. Sin ninguna, la API arranca y la ruta del PDF responde 503. Con solo algunas, el arranque falla con un mensaje en español.
@@ -576,7 +584,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - migraciones aplicadas hasta la 0011 (la 0012 se aplicó después, con confirmación);
      - `/health` responde 200 a través del flujo.
    - `docs/api.md` recoge el despliegue en Render (ajustes del servicio), la anti-pausa, los tiempos y el almacenamiento; el README enlaza todo.
-   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6). Solo espera la cuenta de B2 en US East. Se hará en el PC del desarrollador con la API local, una base desechable y el bucket real, sin gastar DOC-064 (aprobado el 24 dic. 2026).
+   - **Falta para cerrar el Paso API:** la prueba real del almacenamiento (criterios 5 y 6) se hizo el 26 dic. 2026 (ver tarea 5). Solo quedan las variables `STORAGE_*` en Render y comprobar allí que la API arranca.
 
 **Criterios de aceptación del Paso API**
 1. Sin sesión válida, toda ruta salvo `/health` responde 401.

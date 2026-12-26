@@ -111,35 +111,33 @@ mayores que los topes.
 - **Si una descarga o una subida falla sin explicación, lo primero que hay que revisar son los
   topes** y los correos de aviso.
 
-**Pasos:**
+**Lo que muestra el panel de una cuenta nueva sin tarjeta** (visto el 26 dic. 2026 en la cuenta
+del proyecto; **corrige** la versión anterior de esta guía, que proponía topes de 0,01 USD):
 
-1. **B2 Cloud Storage → Caps & Alerts → Edit Caps.**
-2. En **cada** categoría: quitar la marca de **No Cap** y escribir **0.01** (un centavo de dólar
-   al día).
-3. Pulsar **Update Caps**. Los cambios tardan hasta 10 minutos.
-4. Comprobar en la misma página que los avisos al 75 % y al 100 % quedan activos y van al
-   correo correcto.
-
-**Por qué 0,01 USD y no 0:**
-
-- No está documentado si el panel acepta 0, ni si un tope de 0 bloquea también el uso gratis. Si
-  lo bloqueara, el sistema dejaría de funcionar.
-- Con 0,01 USD diarios en cada categoría, lo máximo que se podría cobrar es unos 0,30 USD al mes
-  por categoría (unos 1,20 USD al mes con las cuatro). En la práctica, 0: lo que usa el sistema
-  está dentro de lo gratis.
-
-| Categoría | Gratis (página de precios) | Qué permite 0,01 USD al día por encima de lo gratis |
+| Categoría | Tope | Cupo gratis diario |
 |---|---|---|
-| Almacenamiento | 10 GB | unos 43 GB más (6,95 USD por TB al mes) |
-| Descarga | 3 veces lo guardado al mes | 1 GB más al día (0,01 USD por GB) |
-| Clase A (subidas) | gratis | — (si rigiera el modelo antiguo: unas 25.000 llamadas) |
-| Clase B (descargas, comprobar archivos) | gratis | — (ídem) |
-| Clase C (listados) | gratis | — (ídem) |
+| Almacenamiento | 0,00 USD | 10 GB |
+| Descarga | 0,00 USD | **1 GB al día** |
+| Clase B (abrir un PDF, comprobar una subida) | — | **2.500 al día** |
+| Clase C (listados, gestión de claves) | — | **2.500 al día** |
 
-Cuánto usa el sistema: los dos libros de prueba ocupan 9–10 MB cada uno (176 y 373 páginas),
-más su JSON comprimido. A ese ritmo, 10 GB alcanzan para varios cientos de documentos; un
-escaneo de 800 páginas puede pesar bastante más. Cada documento subido son 2 subidas (clase A) y 2
-comprobaciones (clase B); cada PDF abierto, 1 descarga (clase B).
+La clase A (subidas) no aparece: es gratis sin cupo.
+
+- **Los topes vienen en 0 USD: dejarlos así.** Con 0 USD no se puede cobrar nada; lo que pasa
+  del cupo gratis se bloquea hasta el día siguiente. Esto resuelve en la práctica la
+  contradicción sobre los cupos diarios: sin tarjeta, rigen los cupos diarios.
+- **No subirlos a 0,01 USD** (lo que proponía esta guía antes de ver el panel).
+- Comprobar que los avisos van al correo correcto (casilla «Send alerts to»).
+
+**Cuánto usa el sistema:**
+
+- Los dos libros de prueba ocupan 9–10 MB cada uno (176 y 373 páginas), más su JSON comprimido.
+  A ese ritmo, 10 GB alcanzan para varios cientos de documentos; un escaneo de 800 páginas puede
+  pesar bastante más.
+- Cada documento subido son 2 subidas (clase A) y 2 comprobaciones (clase B). Cada PDF abierto
+  es 1 descarga (clase B) y su tamaño en descarga.
+- **El límite que más se nota es la descarga: 1 GB al día**, unos 100 PDF de 10 MB. Un PDF
+  grande (el de 800 páginas) gasta ese cupo mucho antes.
 
 ## 5. Datos que necesita el desarrollador
 
@@ -156,13 +154,9 @@ comprobaciones (clase B); cada PDF abierto, 1 descarga (clase B).
 ## 6. Lo que hace el desarrollador después
 
 1. ~~Migración 0012 en Supabase.~~ Aplicada el 24 dic. 2026.
-2. **Prueba real**, con el bucket de verdad y un documento de dominio público. Propuesta: la API
-   en el PC con una base desechable, no la de Supabase. Así el documento de prueba no gasta un
-   DOC_ID de la base real (los números nunca se reutilizan). Comprueba:
-   - el enlace del PDF vence a los 300 s y sin firma no se puede leer;
-   - el PDF se abre con su nombre de archivo;
-   - la subida exige el `Content-Type` firmado (con otro tipo, B2 la rechaza);
-   - subir, repetir sin duplicar y descargar funcionan con los topes puestos.
-3. Las variables `STORAGE_*` en **Render** (Environment → Add Environment Variable) y en el
-   `.env` del PC de desarrollo. Render vuelve a publicar el servicio al guardarlas.
-4. Borrar del bucket los archivos de la prueba.
+2. ~~Prueba real~~ Hecha el 26 dic. 2026, con la API en el PC y una base desechable (sin gastar
+   un DOC_ID de la base real). Resultados en `docs/api.md`. Para repetirla:
+   `pytest tests/integration/test_storage_real_db.py --almacenamiento-real -s` (desde `backend/`,
+   ~5 min). Borra del bucket lo que sube.
+3. Las variables `STORAGE_*` en **Render** (Environment → Add Environment Variable), con los
+   mismos valores que en el `.env`. Render vuelve a publicar el servicio al guardarlas.
