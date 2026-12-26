@@ -33,6 +33,8 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0009_synonym_rank.sql` | Orden con sinónimos como alternativas de una cláusula (`es_rank_groups`). Paso 3. |
 | `0010_synonym_weight.sql` | Sinónimos con menos peso que lo escrito (factor por alternativa en `es_rank_groups`). Paso 3. |
 | `0011_auth.sql` | Cuentas, sesiones, bloqueo por intentos fallidos y registro de acciones, en el esquema `admin`. Paso API. |
+| `0012_pdf_link_audit.sql` | Acción `pdf_link` en el registro (quién pidió cada enlace de PDF). Paso API. |
+| `0013_evidence_who.sql` | Quién descartó o restauró (`evidence_events`); `printed_needs_review` en `evidences`; cita, documento y páginas fijos; acciones de evidencias en el registro. Paso 4. |
 
 ## 3. Tablas
 
@@ -72,9 +74,18 @@ Ver la correspondencia en §4. Además de las columnas de la matriz guarda la tr
 si se reprocesa el documento, sin borrar la evidencia) y una copia de las páginas del PDF e impresas, con su
 confianza, del momento en que se guardó. `exported_at` guarda la última exportación (Paso 5).
 
+Desde 0013 (Paso 4):
+- `printed_needs_review` guarda si alguna de esas páginas estaba «por verificar» al guardar: una página dudosa
+  nunca se ve como segura, tampoco en la evidencia.
+- **La cita, el documento y las páginas no se cambian** (`quote`, `document_id`, `page_locator`, `pdf_page_*`,
+  `printed_page_*`, `printed_confidence_*`, `printed_needs_review`): la base rechaza el `UPDATE`. Si están mal,
+  se descarta la evidencia y se guarda otra. El resto de campos sí se edita, y `chunk_id` se sigue vaciando al
+  reprocesar.
+
 ### `evidence_events` — registro de decisiones
-Cada descarte y cada restauración (acción, motivo o nota, fecha). No se edita ni se borra: alimentará la bitácora
-reflexiva.
+Cada descarte y cada restauración (acción, motivo o nota, fecha) y, desde 0013, quién (`user_id` → `admin.users`,
+y el nombre usado en `username`). No se edita ni se borra: alimentará la bitácora reflexiva. Las filas anteriores a
+0013, o las hechas desde SQL sin indicar quién, lo tienen vacío.
 
 ### `synonym_groups`, `synonym_terms` — sinónimos históricos
 Un grupo reúne los nombres que tuvo una idea en distintas épocas; cada término puede llevar `period` y `note`. Dos
@@ -101,6 +112,8 @@ Desde la migración 0011 (Paso API), también la autenticación. Todo con RLS, s
   - Procesador: no vence hasta que se revoca (`revoked_at`).
 - `login_locks`: bloqueo de 15 minutos por nombre de usuario (exista o no) tras 5 intentos fallidos en 15 minutos.
 - `audit_log`: quién, qué, cuándo y desde dónde (`api` o `command`). No se modifica, ni se borra, ni se vacía.
+  Desde 0013 también guardar, editar (solo los nombres de los campos cambiados), descartar y restaurar evidencias,
+  sin la cita ni el motivo.
 
 ## 4. Correspondencia con la matriz
 
@@ -150,8 +163,8 @@ Desde la migración 0011 (Paso API), también la autenticación. Todo con RLS, s
 - Un ID escrito a mano se acepta si está libre; si es mayor que el contador, el contador sube.
 - `sincronizar-ids` lee la matriz (hojas 01 y 09) en modo solo lectura y sube cada contador al número más alto que
   encuentre. Nunca lo baja.
-- **Evidencias descartadas:** no se borran. `discard_evidence(EVID_ID, motivo)` las descarta (motivo obligatorio) y
-  `restore_evidence(EVID_ID, nota)` las restaura; un `UPDATE` o `DELETE` directo se rechaza. El EVID_ID de una
+- **Evidencias descartadas:** no se borran. `discard_evidence(EVID_ID, motivo [, user_id, username])` las descarta
+  (motivo obligatorio) y `restore_evidence(EVID_ID, nota [, user_id, username])` las restaura (quién, desde 0013); un `UPDATE` o `DELETE` directo se rechaza. El EVID_ID de una
   descartada sigue ocupado: reutilizarlo a mano se rechaza con un mensaje que da la fecha y el motivo del descarte.
 
 ## 6. Búsqueda (resumen)

@@ -642,7 +642,40 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - la documentación no dice si `NODE_ENV` afecta a la compilación: se usa `npm ci --include=dev`, para que se instalen Vite y TypeScript;
      - límites de compilación: 2 CPU y 8 GB, 120 min por compilación y **500 min al mes** en Hobby. Sin medio de pago, al acabarse los minutos Render deja de compilar hasta el mes siguiente. La documentación no menciona un plan llamado «gratis»: no está dicho si es Hobby.
      - Hoy cada push a `main` compila, también los que solo cambian documentación.
-1. Lógica de evidencias + migración 0013 (pruebas primero): página exacta del extracto, edición, descarte y restauración con quién.
+1. ~~Lógica de evidencias + migración 0013 (pruebas primero): página exacta del extracto, edición, descarte y restauración con quién.~~ Hecha (26 dic. 2026), en local; **0013 no está aplicada en Supabase**.
+   - **Módulo `api.evidences`** (sin FastAPI):
+     - `save_from_chunk`: guarda el trozo marcado en un fragmento;
+     - `save_from_quote`: guarda una cita escrita a mano, tras verificarla en su documento;
+     - `update_evidence`, `discard`, `restore`, `get_evidence` (con historial) y `list_evidences` (activas por defecto).
+     - Mensajes en español: `EvidenceError` (dato o acción no válidos) y `EvidenceNotFound`.
+   - **Página exacta** (`locate_excerpt`): el trozo debe estar en el fragmento.
+     - Solo se toleran diferencias de espacios; mayúsculas, tildes y signos cuentan. Se guarda el texto del fragmento, tal cual.
+     - Si el trozo aparece varias veces en páginas distintas, hace falta su posición (`start_hint`).
+     - Las páginas son las del trozo, no las de todo el fragmento. Una página dudosa se guarda con su confianza y da un aviso.
+   - **Desde el verificador:** solo se guarda una aparición de 75 % o más que empiece en la página del PDF elegida, con las páginas de esa aparición.
+     - Se guarda la cita tal como la escribió el investigador. El parecido queda en el registro de acciones.
+     - Por debajo del 95 %, aviso «revisar».
+   - **Se llenan solos:**
+     - EVID_ID;
+     - DOC_ID;
+     - fecha de registro (fecha de Colombia, `America/Bogota`, no la del servidor);
+     - «Página / párrafo» (la etiqueta con su confianza, p. ej. «p. 12 (inferida; se leyó «1 2»)»);
+     - «Localizador» (`archivo.pdf, PDF p. N`).
+     - El investigador elige el resto, de las listas de la matriz.
+   - **Edición:** todos los campos salvo cita, DOC_ID y páginas (incluida «Página / párrafo»).
+     - Una descartada se restaura antes de editarla.
+     - El registro guarda solo los nombres de los campos cambiados.
+     - Si `exported_at` tiene fecha, avisa «EVID-XXX cambió después de exportarse: actualiza esa fila en tu matriz».
+     - Al descartar o restaurar una exportada también hay aviso.
+   - **Historial:** guardada y editada salen del registro de acciones; descartada y restaurada, de `evidence_events`, con quién y el motivo o nota.
+   - **Migración `0013_evidence_who.sql`:**
+     - `evidence_events.user_id` (→ `admin.users`) y `username`;
+     - `evidences.printed_needs_review`;
+     - la base rechaza cambiar cita, documento y páginas;
+     - `discard_evidence` y `restore_evidence` con quién (opcional: las llamadas antiguas siguen valiendo);
+     - acciones `evidence_saved`, `evidence_edited`, `evidence_discarded` y `evidence_restored`. Igual que 0012, borra y vuelve a crear `audit_log_action_check`, con la lista de 0012 más esas cuatro.
+   - **Pruebas:** 13 unitarias, 56 contra la base, 17 de la migración y 2 con *Respuestas* (PDF 40 → «p. 44» alta; un trozo que cruza → «pp. 44–45»; uno solo de la PDF 41 → «p. 45»).
+   - **Limitación vista en las pruebas:** el verificador da como mucho una aparición por ventana de páginas vecinas, así que dos apariciones en páginas seguidas salen como una.
 2. Rutas de la API, con pruebas (401, 403, mensajes en español, registro de acciones).
 3. Esqueleto del frontend: inicio de sesión, cliente de la API, sesión, aviso de arranque, cabeceras de seguridad; servido por la API.
 4. Biblioteca, buscador y apertura del PDF.
