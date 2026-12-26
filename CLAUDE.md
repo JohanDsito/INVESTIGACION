@@ -715,7 +715,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - «Guardar como evidencia» desde una aparición: tarea 6.
    - **Pruebas:** 15 nuevas de Vitest (90 en total).
    - **Comprobado en Chrome** con los dos libros, en local: frase de la PDF 40 → «Coincide · 100,0 %», «p. 44 · PDF 40», abre en `#page=40`; título de *El oficio* → pp. 53, 67, 97 «coincide» y p. 59 «revisar · 93,0 %»; cita inventada → «No encontrada» con la pista aparte; fuentes cargadas y consola sin errores.
-6. Guardar evidencia y Mis evidencias. **En curso.**
+6. ~~Guardar evidencia y Mis evidencias.~~ Hecha (26 dic. 2026), en local; **0013, 0014 y 0015 no están aplicadas en Supabase**. Detalle en `docs/api.md` («Guardar evidencia y Mis evidencias en la interfaz»).
    - **Decisiones (26 dic. 2026):**
      - A: `POST /evidences/locate`, de solo lectura: da la página exacta del trozo marcado antes de guardar, sin gastar EVID_ID.
      - B: los nombres de los estatutos se cargan desde la hoja «00 Manual Uso» con `cargar-codigos` (solo lectura, no se escriben en el repositorio) y se muestran como «ED · Evidencia documental directa». En commit propio.
@@ -726,6 +726,13 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - Los subtipos no son valores de «Estatuto de evidencia» (la hoja 12 y la regla de `evidences` siguen con los 7): el formulario los muestra solo como información debajo de EC.
      - `GET /lists` da `evidence_statuses` (código, nombre y estatuto padre; el nombre del subtipo sin «Subtipo de EC:»).
      - Prueba con la matriz real: los nombres de la tabla coinciden con la celda de resumen «Estatutos de evidencia» (B23) y el archivo no cambia.
+   - **Traza del verificador:** migración `0015_verifier_trace.sql` (columnas `evidences.verifier_passage` y `verifier_similarity`; las dos o ninguna; no se cambian; rehace `evidences_before_write` y la vista `evidences_active`). El detalle muestra la cita escrita y el pasaje con su parecido.
+   - **`POST /evidences/locate`** (A): `api.evidences.locate_in_chunk`; no guarda, no gasta EVID_ID ni escribe en el registro; da los mismos avisos que guardar.
+   - **Interfaz:** `SaveEvidence.tsx` (pantalla aparte, sin enrutador), `Evidences.tsx` (lista, detalle, editar, descartar, restaurar), `EvidenceFields.tsx` (campos y panel del código, solo para leer) y `evidenceLogic.ts`. Las listas (`GET /lists`) se piden la primera vez que hacen falta.
+   - **Teclado:** ningún botón que desaparece deja el foco perdido (al abrir la pantalla, al guardar, al abrir y cerrar los formularios); al volver a los resultados, el foco vuelve al botón que abrió la pantalla.
+   - **Corregido al comprobar en Chrome:** el elemento elegido de una lista (también en «Mi biblioteca») se volvía ilegible al pasar el ratón (especificidad de CSS); la lista vacía decía «no hay evidencias» con descartadas ocultas; el aviso «revisar» del servidor decía «93.0 %» (ahora «93,0 %»); la ayuda de `cargar-codigos` no mencionaba la hoja 00.
+   - **Pruebas:** 36 nuevas de Vitest (126 en total); en el backend, las de 0015, `locate` (lógica, ruta y libro) y la coma decimal. Suite completa del backend: 820 pasan, 4 omitidas (las opcionales).
+   - **Comprobado en Chrome** con los dos libros y los códigos reales en la base local desechable: criterio 1 (p. 44 alta, `#page=40`), página inferida con aviso, cita del verificador al 93,0 % con las dos versiones, editar, descartar, restaurar e historial con quién, con el teclado.
 7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.
 
 **Criterios de aceptación del Paso 4**

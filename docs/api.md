@@ -338,7 +338,7 @@ token temporal del procesador (creado y revocado enseguida; queda en el registro
 - esa ruta solo firma: no se subió nada ni cambió la base (0 documentos);
 - la API arranca y responde con boto3 cargado; `/health` 200.
 
-# Evidencias y listas (Paso 4, tarea 2)
+# Evidencias y listas (Paso 4, tareas 2 y 6)
 
 Solo con sesión web (el token del procesador recibe 403). La lógica está en `api.evidences`; las rutas, en
 `api.web.evidences`. Errores en español como `{"error": "…"}`: 400 si un dato o una acción no son válidos, 404 si no
@@ -346,8 +346,9 @@ existe, 422 si el cuerpo no tiene la forma esperada.
 
 | Ruta | Qué hace |
 |---|---|
-| `GET /lists` | Listas del formulario en el orden de la matriz: estatuto, fuente primaria, verificación, fuerza, hipótesis, riesgos y códigos teóricos con sus textos de la hoja 02 (solo para leer), y el nombre de cada campo en la hoja 09. |
+| `GET /lists` | Listas del formulario en el orden de la matriz: estatuto, fuente primaria, verificación, fuerza, hipótesis, riesgos y códigos teóricos con sus textos de la hoja 02 (solo para leer), los nombres de los estatutos (`evidence_statuses`, de la hoja 00; con los subtipos de EC solo como información) y el nombre de cada campo en la hoja 09. |
 | `POST /evidences` | Guarda una evidencia (201). Desde un fragmento: `doc_id`, `chunk_index`, `excerpt` (el trozo marcado) y `start` (su posición, si se repite). Desde el verificador: `doc_id`, `quote` y `pdf_page` (donde empieza la aparición elegida). `fields`: lo que elige el investigador. |
+| `POST /evidences/locate` | Solo lectura (tarea 6): con `doc_id`, `chunk_index`, `excerpt` y `start` opcional, da la página exacta del trozo marcado (`page_label`, `pages`, `pages_are_sure`) y los mismos avisos que daría guardarlo. No guarda nada, no gasta EVID_ID y no escribe en el registro. |
 | `GET /evidences` | Activas por defecto; `include_discarded=true` incluye las descartadas; `doc=DOC-NNN` filtra por documento. |
 | `GET /evidences/{evid_id}` | La evidencia con su historial (guardada, editada, descartada, restaurada; quién y cuándo). |
 | `PATCH /evidences/{evid_id}` | Cambia los campos enviados (`null` o vacío los vacía). Cita, DOC_ID y páginas: 400. |
@@ -357,6 +358,9 @@ existe, 422 si el cuerpo no tiene la forma esperada.
 - Las respuestas de guardar, editar, descartar y restaurar llevan `evidence`, `warnings` (página dudosa, cita que
   coincide solo en parte, evidencia ya exportada…), `changed` (campos editados) y `similarity` (solo desde el
   verificador).
+- Una evidencia guardada desde el verificador lleva además `verifier_passage` (el pasaje real encontrado) y
+  `verifier_similarity` (su parecido, 0–100), junto a la cita tal como la escribió el investigador (`quote`).
+  No se editan (migración 0015). Las guardadas desde un fragmento las tienen en `null`.
 - Cada página lleva su confianza, `is_sure` y su etiqueta; `pages_are_sure` es verdadero solo si todas son seguras.
 - El registro de acciones guarda quién guardó, editó, descartó o restauró, sin la cita, el motivo ni los valores
   editados (solo los nombres de los campos).
@@ -478,3 +482,46 @@ existe, 422 si el cuerpo no tiene la forma esperada.
     foco en «Verificar».
   - Sin comprobar todavía: ventana estrecha, Edge y «reducir movimiento» (tarea 7).
 - **Fuera de esta tarea:** «Guardar como evidencia» desde una aparición va en la tarea 6.
+
+# Guardar evidencia y Mis evidencias en la interfaz (Paso 4, tarea 6)
+
+- **«Guardar como evidencia»** en cada resultado del buscador y en cada aparición de 75 % o más del
+  verificador (no en «Lo más parecido»: no es una cita verificada). Abre una pantalla aparte; «Volver a los
+  resultados» deja la búsqueda o la verificación como estaba y devuelve el foco al botón que la abrió.
+- **Desde un fragmento:** el investigador marca en el fragmento el trozo que cita (ratón o Mayús + flechas) y
+  pulsa «Usar lo marcado», o «Usar todo el fragmento». `POST /evidences/locate` da la página **del trozo**,
+  no la del fragmento, con su confianza y sus avisos, sin guardar nada. Una vez guardada, el trozo ya no se
+  cambia.
+- **Desde el verificador:** se ven la cita tal como se escribió, el pasaje que encontró el verificador, su
+  página y su veredicto; se guardan las dos (traza, migración 0015). Por debajo del 95 %, aviso «revisar».
+- **Formulario:** todas las columnas de la hoja 09 salvo «Documento» (fórmula), con los nombres de la matriz.
+  EVID_ID, DOC_ID, cita, página y localizador se llenan solos; la fecha, si se deja vacía, es la de hoy en
+  Colombia. Estatuto como «ED · Evidencia documental directa»; al elegir EC se muestran sus subtipos del
+  manual (EC-T, EC-X) **solo como información**: la matriz guarda solo EC.
+- **Panel del código teórico:** al elegir un código, sus textos de la hoja 02 (definición, evidencia mínima,
+  codificar cuando…, no codificar cuando…, error, estatus permitidos), solo para leer: el sistema no sugiere
+  ni comprueba el código.
+- **Mis evidencias:** activas por defecto, con «Mostrar también las descartadas» y filtro por documento.
+  Detalle con todos los campos, «Abrir PDF en esa página» (`#page=N`, página del PDF) e historial (quién y
+  cuándo). Editar (todo salvo cita, DOC_ID y páginas), descartar (motivo obligatorio) y restaurar (nota
+  opcional); una descartada se restaura antes de editarla. Las listas de la matriz (`GET /lists`) se piden la
+  primera vez que hacen falta.
+- **Teclado:** al abrir «Guardar evidencia» el foco va a su título (y la pantalla se ve desde arriba); al
+  guardar, a «Ver en Mis evidencias»; al abrir editar, descartar o restaurar, al primer campo; al cerrar el
+  formulario, al título de la evidencia. Ningún botón que desaparece deja el foco en el `body`.
+- **Comprobado en Chrome** (26 dic. 2026, base y almacén locales desechables con los dos libros y los
+  **códigos reales** cargados con `cargar-codigos` desde `fixtures/`, solo en esa base):
+  - frase de la PDF 40 de *Respuestas* → el trozo marcado da «p. 44 · PDF 40» → guardada EVID-001 con
+    página impresa 44, confianza alta (comprobado en la base) → «Abrir PDF en esa página» abre en `#page=40`;
+  - título de *El oficio* en el verificador → aparición de la p. 59 (93,0 %) guardada como EVID-002, con la
+    cita escrita y el pasaje «nunliiative» en el detalle y el aviso «revisar»;
+  - un trozo de la PDF 9 (p. 12 inferida) se muestra con borde discontinuo, «inferida · por verificar» y el
+    aviso de página dudosa;
+  - editar, descartar (sin motivo, rechazado), ver las descartadas y restaurar, con el teclado; historial con
+    las cuatro decisiones y quién; registro de acciones sin cita, motivo ni valores; consola sin errores;
+  - panel del código con textos reales (POS) y estatutos «ED · Evidencia documental directa»; subtipos de EC
+    con sus nombres reales.
+  - Corregido durante la comprobación: el elemento elegido de una lista se volvía azul oscuro e ilegible al
+    pasar el ratón (también en «Mi biblioteca»); el foco se perdía al abrir y cerrar los formularios; la lista
+    vacía decía «no hay evidencias» con una descartada; el aviso del servidor decía «93.0 %».
+  - Sin comprobar todavía: ventana estrecha, Edge y «reducir movimiento» (tarea 7).

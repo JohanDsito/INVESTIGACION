@@ -207,14 +207,63 @@ describe("secciones", () => {
     expect((screen.getByLabelText("Buscar en los documentos") as HTMLInputElement).value).toBe("campo");
   });
 
-  it("mis evidencias sigue en construcción", async () => {
-    const { fetch } = fakeFetch({
+  it("«Guardar como evidencia» abre su pantalla, vuelve a los resultados y lleva a Mis evidencias", async () => {
+    const hit = {
+      ref: "DOC-901-00001", doc_id: "DOC-901", title: "Respuestas", source_file: "respuestas.pdf", chunk_index: 1,
+      source: "exact", source_label: "coincidencia exacta", score: 1, similarity: null, page_label: "p. 44",
+      match_pages: [{ pdf_page: 40, printed_page: "44", confidence: "high", needs_review: false, raw: "44", is_sure: true, label: "p. 44" }],
+      pages: [], text: "El campo es un espacio.", highlights: [[3, 8]],
+    };
+    const page44 = hit.match_pages[0];
+    const saved = {
+      evid_id: "EVID-001", doc_id: "DOC-901", title: "Respuestas", source_file: "respuestas.pdf", registered_on: "2026-12-26",
+      evidence_status: null, primary_source_consulted: null, quote: "El campo es un espacio.", page_locator: "p. 44",
+      claim: null, theory_code: null, hypothesis: null, contrast_doc_id: null, verification_status: "Pendiente",
+      support_strength: null, epistemic_risk: null, locator: "respuestas.pdf, PDF p. 40", notes: null, pdf_page_start: 40,
+      pdf_page_end: 40, pages: [page44], pages_are_sure: true, has_chunk: true, exported_at: null, discarded: false,
+      discarded_at: null, discard_reason: null, created_at: "x", updated_at: "x", verifier_passage: null, verifier_similarity: null,
+    };
+    const LISTS = {
+      evidence_status: ["ED"], primary_source_consulted: [], verification_status: ["Pendiente"], support_strength: [],
+      hypotheses: [], epistemic_risks: [], theory_codes: [], evidence_statuses: [], fields: {},
+    };
+    const routes: Record<string, () => Response> = {
       "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
-      "GET /documents": () => json(200, { count: 0, documents: [] }),
-    });
-    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Mis evidencias" }));
-    expect(screen.getByText("Esta sección está en construcción.")).toBeTruthy();
+      "GET /documents": () => json(200, { count: 1, documents: [DOC] }),
+      "GET /lists": () => json(200, LISTS),
+      "POST /evidences/locate": () =>
+        json(200, { doc_id: "DOC-901", chunk_index: 1, excerpt: "El campo es un espacio.", start: 0, end: 23,
+          page_label: "p. 44", pages: [page44], pages_are_sure: true, exact_pages: true, warnings: [] }),
+      "POST /evidences": () => json(201, { evidence: saved, warnings: [], changed: [], similarity: null }),
+      "GET /evidences": () => json(200, { count: 1, include_discarded: false, evidences: [saved] }),
+      "GET /evidences/EVID-001": () => json(200, { ...saved, history: [] }),
+    };
+    const fetchImpl = vi.fn(async (path: string, init: RequestInit) => {
+      if (path.startsWith("/search?"))
+        return json(200, { query: "campo", doc_ids: null, warnings: [], notes: [], synonyms: true, approximate: true,
+          ranked: true, order: "relevance", order_label: "por relevancia", total: 1, total_is_upper_bound: false,
+          approximate_status: "not_needed", approximate_total: null, hits: [hit] });
+      const handler = routes[`${init.method} ${path}`];
+      return handler ? handler() : json(404, { error: "No existe esa dirección." });
+    }) as unknown as typeof window.fetch;
+    render(<App fetchImpl={fetchImpl} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Buscar" }));
+    await userEvent.type(screen.getByLabelText("Buscar en los documentos"), "campo");
+    await userEvent.click(screen.getAllByRole("button", { name: "Buscar" }).find((b) => b.getAttribute("type") === "submit")!);
+    await userEvent.click(await screen.findByRole("button", { name: "Guardar como evidencia" }));
+
+    expect(screen.getByRole("heading", { name: "Guardar evidencia" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Buscar en mi biblioteca" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Volver a los resultados" }));
+    expect(screen.getByRole("heading", { name: "Buscar en mi biblioteca" })).toBeTruthy();
+    expect(screen.getByRole("article")).toBeTruthy(); // los resultados siguen
+
+    await userEvent.click(screen.getByRole("button", { name: "Guardar como evidencia" }));
+    await userEvent.click(screen.getByRole("button", { name: "Usar todo el fragmento" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Guardar evidencia" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Ver en Mis evidencias" }));
+    expect(await screen.findByRole("region", { name: "EVID-001" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mis evidencias" }).getAttribute("aria-current")).toBe("page");
   });
 });
 

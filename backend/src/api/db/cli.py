@@ -110,11 +110,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     codigos = sub.add_parser(
         "cargar-codigos",
-        help="carga los códigos teóricos (hoja 02) y los riesgos (hoja 12) de la matriz",
+        help="carga los códigos teóricos (hoja 02), los estatutos (hoja 00) y los riesgos (hoja 12) de la matriz",
         description=(
             "Lee la matriz en modo solo lectura y carga en la base los códigos teóricos de la "
-            "hoja 02 y la lista de riesgos epistemológicos de la hoja 12. Volver a cargar "
-            "actualiza los textos; lo que ya no está en la matriz no se borra, se informa."
+            "hoja 02, los nombres de los estatutos de evidencia de la hoja 00 y la lista de "
+            "riesgos epistemológicos de la hoja 12. Volver a cargar actualiza los textos; lo que "
+            "ya no está en la matriz no se borra, se informa."
         ),
     )
     codigos.add_argument(

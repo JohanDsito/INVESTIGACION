@@ -4,12 +4,13 @@ import type { Api } from "./api";
 import { appendHits, documentName, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
 import type { OpenWindow } from "./openPdf";
 import { DocFilter, errorText, Highlighted, PageBadge, PdfButton } from "./parts";
-import type { DocumentSummary, Hit, SearchResponse } from "./types";
+import type { DocumentSummary, EvidenceSource, Hit, SearchResponse } from "./types";
 
 interface Props {
   api: Api;
   documents: DocumentSummary[] | null;
   openWindow?: OpenWindow;
+  onSaveEvidence?: (source: EvidenceSource) => void;
 }
 
 type Mode = "new" | "more";
@@ -30,7 +31,7 @@ function sourceText(hit: Hit): string {
   return "Coincidencia exacta";
 }
 
-export function Search({ api, documents, openWindow }: Props) {
+export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
   const [text, setText] = useState("");
   const [synonyms, setSynonyms] = useState(true);
   const [approximate, setApproximate] = useState(true);
@@ -194,7 +195,7 @@ export function Search({ api, documents, openWindow }: Props) {
               <ol className="hits">
                 {hits.map((h) => (
                   <li key={h.ref}>
-                    <HitCard hit={h} api={api} openWindow={openWindow} hasPdf={hasPdf.get(h.doc_id)} />
+                    <HitCard hit={h} api={api} openWindow={openWindow} hasPdf={hasPdf.get(h.doc_id)} onSave={onSaveEvidence} />
                   </li>
                 ))}
               </ol>
@@ -230,7 +231,13 @@ export function Search({ api, documents, openWindow }: Props) {
   );
 }
 
-function HitCard({ hit, api, openWindow, hasPdf }: { hit: Hit; api: Api; openWindow?: OpenWindow; hasPdf?: boolean }) {
+function HitCard({ hit, api, openWindow, hasPdf, onSave }: {
+  hit: Hit;
+  api: Api;
+  openWindow?: OpenWindow;
+  hasPdf?: boolean;
+  onSave?: (source: EvidenceSource) => void;
+}) {
   const pages = hit.match_pages.length ? hit.match_pages : hit.pages;
   const pdfPage = pdfPageFor(hit);
   return (
@@ -249,6 +256,11 @@ function HitCard({ hit, api, openWindow, hasPdf }: { hit: Hit; api: Api; openWin
       </p>
       <div className="actions">
         <PdfButton api={api} docId={hit.doc_id} pdfPage={pdfPage} label="Abrir PDF en esa página" openWindow={openWindow} disabled={hasPdf === false} />
+        {onSave && (
+          <button type="button" className="secondary" onClick={() => onSave({ kind: "chunk", hit })}>
+            Guardar como evidencia
+          </button>
+        )}
       </div>
     </article>
   );

@@ -8,7 +8,7 @@ import pytest
 
 from api.auth.accounts import create_user
 from api.db.load_json import load_document, read_document
-from api.evidences import Actor, save_from_chunk
+from api.evidences import Actor, locate_in_chunk, save_from_chunk
 
 pytestmark = [pytest.mark.postgres, pytest.mark.fixtures_required]
 
@@ -64,3 +64,16 @@ def test_excerpt_across_pdf_40_and_41_is_saved_as_pages_44_to_45(conn):
     only_41 = " ".join(seg41.split()[2:12])
     ev = save_from_chunk(conn, conn.actor, chunk_id, only_41).evidence
     assert (ev.pdf_page_start, ev.page_locator) == (41, "p. 45")
+
+
+def test_locate_gives_p_44_for_an_excerpt_of_pdf_40_before_saving(conn):
+    chunk_id, text = conn.execute(
+        "SELECT id, text FROM chunks WHERE pdf_page_start = 40 AND pdf_page_end = 40 ORDER BY chunk_index LIMIT 1"
+    ).fetchone()
+    excerpt = " ".join(text.split()[5:25])
+    found = locate_in_chunk(conn, chunk_id, excerpt)
+    assert found.page_label == "p. 44"
+    assert [(p.pdf_page, p.printed_page, p.confidence, p.is_sure) for p in found.excerpt.pages] == [
+        (40, "44", "high", True)
+    ]
+    assert conn.execute("SELECT count(*) FROM evidences").fetchone() == (0,)

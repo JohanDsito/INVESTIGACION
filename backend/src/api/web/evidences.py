@@ -59,6 +59,8 @@ def _evidence(e: ev.Evidence) -> dict:
         "discard_reason": e.discard_reason,
         "created_at": e.created_at.isoformat(),
         "updated_at": e.updated_at.isoformat(),
+        "verifier_passage": e.verifier_passage,
+        "verifier_similarity": e.verifier_similarity,
     }
     if e.history is not None:
         out["history"] = [
@@ -100,6 +102,55 @@ class EvidenceIn(BaseModel):
     fields: dict[str, FieldValue] = Field(default_factory=dict, max_length=50)
 
 
+def _chunk_id(conn: psycopg.Connection, doc_id: str, chunk_index: int) -> int:
+    row = conn.execute(
+        "SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id "
+        "WHERE d.doc_id = %s AND c.chunk_index = %s",
+        (doc_id, chunk_index),
+    ).fetchone()
+    if row is None:
+        exists = conn.execute("SELECT 1 FROM documents WHERE doc_id = %s", (doc_id,)).fetchone()
+        if exists is None:
+            raise ev.EvidenceNotFound(f"No existe el documento {doc_id}.")
+        raise ev.EvidenceNotFound(
+            f"El fragmento {chunk_index} de {doc_id} ya no existe (quizá se reprocesó): busca de nuevo."
+        )
+    return row[0]
+
+
+class LocateIn(BaseModel):
+    """El trozo marcado en un fragmento (``start``: su posición, si se repite)."""
+
+    doc_id: str = Field(min_length=1, max_length=20)
+    chunk_index: int = Field(ge=1)
+    excerpt: str = Field(max_length=MAX_QUOTE)
+    start: int | None = Field(default=None, ge=0)
+
+
+@router.post("/evidences/locate")
+def locate_route(body: LocateIn, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    """Página exacta del trozo marcado, antes de guardar: no guarda nada ni gasta EVID_ID."""
+    doc_id = normalize_doc_id(body.doc_id)
+    try:
+        found = ev.locate_in_chunk(conn, _chunk_id(conn, doc_id, body.chunk_index), body.excerpt,
+                                   start_hint=body.start)  # fmt: skip
+    except (ev.EvidenceError, ev.EvidenceNotFound) as exc:
+        raise _translate(exc) from None
+    pages = [_page(p) for p in found.excerpt.pages]
+    return {
+        "doc_id": doc_id,
+        "chunk_index": body.chunk_index,
+        "excerpt": found.excerpt.text,
+        "start": found.excerpt.start,
+        "end": found.excerpt.end,
+        "page_label": found.page_label,
+        "pages": pages,
+        "pages_are_sure": bool(pages) and all(p["is_sure"] for p in pages),
+        "exact_pages": found.excerpt.exact_pages,
+        "warnings": list(found.warnings),
+    }
+
+
 @router.post("/evidences", status_code=201)
 def save_route(
     body: EvidenceIn,
@@ -119,19 +170,8 @@ def save_route(
     doc_id = normalize_doc_id(body.doc_id)
     try:
         if from_chunk:
-            row = conn.execute(
-                "SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id "
-                "WHERE d.doc_id = %s AND c.chunk_index = %s",
-                (doc_id, body.chunk_index),
-            ).fetchone()
-            if row is None:
-                exists = conn.execute("SELECT 1 FROM documents WHERE doc_id = %s", (doc_id,)).fetchone()
-                if exists is None:
-                    raise ev.EvidenceNotFound(f"No existe el documento {doc_id}.")
-                raise ev.EvidenceNotFound(
-                    f"El fragmento {body.chunk_index} de {doc_id} ya no existe (quizá se reprocesó): busca de nuevo."
-                )
-            result = ev.save_from_chunk(conn, principal, row[0], body.excerpt, body.fields, start_hint=body.start)
+            chunk_id = _chunk_id(conn, doc_id, body.chunk_index)
+            result = ev.save_from_chunk(conn, principal, chunk_id, body.excerpt, body.fields, start_hint=body.start)
         else:
             result = ev.save_from_quote(conn, principal, doc_id, body.quote, body.pdf_page, body.fields)
     except (ev.EvidenceError, ev.EvidenceNotFound) as exc:

@@ -4,7 +4,7 @@ import type { Api } from "./api";
 import { documentName, percent, plural, thousands, verdictText } from "./logic";
 import type { OpenWindow } from "./openPdf";
 import { DocFilter, errorText, PageBadge, PdfButton } from "./parts";
-import type { DocumentSummary, QuoteMatch, VerdictCode, VerifyResponse } from "./types";
+import type { DocumentSummary, EvidenceSource, QuoteMatch, VerdictCode, VerifyResponse } from "./types";
 
 export const MAX_QUOTE = 20_000; // el máximo que acepta la API (MAX_QUOTE)
 
@@ -12,13 +12,20 @@ interface Props {
   api: Api;
   documents: DocumentSummary[] | null;
   openWindow?: OpenWindow;
+  onSaveEvidence?: (source: EvidenceSource) => void;
 }
 
 function Verdict({ code, similarity }: { code: VerdictCode; similarity: number }) {
   return <span className={`verdict verdict-${code}`}>{`${verdictText(code)} · ${percent(similarity)}`}</span>;
 }
 
-function MatchCard({ match, api, openWindow, hasPdf }: { match: QuoteMatch; api: Api; openWindow?: OpenWindow; hasPdf?: boolean }) {
+function MatchCard({ match, api, openWindow, hasPdf, onSave }: {
+  match: QuoteMatch;
+  api: Api;
+  openWindow?: OpenWindow;
+  hasPdf?: boolean;
+  onSave?: () => void;
+}) {
   const pdfPage = match.pages[0]?.pdf_page ?? null;
   return (
     <article className="hit enter">
@@ -34,15 +41,22 @@ function MatchCard({ match, api, openWindow, hasPdf }: { match: QuoteMatch; api:
       <blockquote className="passage">{match.passage}</blockquote>
       <div className="actions">
         <PdfButton api={api} docId={match.doc_id} pdfPage={pdfPage} label="Abrir PDF en esa página" openWindow={openWindow} disabled={hasPdf === false} />
+        {onSave && (
+          <button type="button" className="secondary" onClick={onSave}>
+            Guardar como evidencia
+          </button>
+        )}
       </div>
     </article>
   );
 }
 
-export function Verify({ api, documents, openWindow }: Props) {
+export function Verify({ api, documents, openWindow, onSaveEvidence }: Props) {
   const [quote, setQuote] = useState("");
   const [docs, setDocs] = useState<string[]>([]);
   const [result, setResult] = useState<VerifyResponse | null>(null);
+  // La cita tal como se verificó (recortada): la que se guarda, aunque luego cambie el cuadro.
+  const [verified, setVerified] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
@@ -69,7 +83,10 @@ export function Verify({ api, documents, openWindow }: Props) {
     try {
       const body = docs.length > 0 ? { quote: text, doc_ids: docs } : { quote: text };
       const response = await api.post<VerifyResponse>("/verify", body);
-      if (id === request.current) setResult(response);
+      if (id === request.current) {
+        setResult(response);
+        setVerified(text);
+      }
     } catch (e) {
       if (id === request.current) {
         setResult(null);
@@ -144,7 +161,13 @@ export function Verify({ api, documents, openWindow }: Props) {
               <ol className="hits">
                 {result.matches.map((m, i) => (
                   <li key={`${m.doc_id}-${m.pages[0]?.pdf_page ?? i}-${i}`}>
-                    <MatchCard match={m} api={api} openWindow={openWindow} hasPdf={hasPdf.get(m.doc_id)} />
+                    <MatchCard
+                      match={m}
+                      api={api}
+                      openWindow={openWindow}
+                      hasPdf={hasPdf.get(m.doc_id)}
+                      onSave={onSaveEvidence && (() => onSaveEvidence({ kind: "quote", quote: verified, match: m }))}
+                    />
                   </li>
                 ))}
               </ol>

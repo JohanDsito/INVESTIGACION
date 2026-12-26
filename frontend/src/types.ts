@@ -122,3 +122,123 @@ export interface VerifyResponse {
   matches: QuoteMatch[];
   closest: QuoteMatch | null;
 }
+
+// --- Evidencias (Paso 4, tarea 6) -----------------------------------------------------------
+
+export interface TheoryCode {
+  code: string;
+  category: string | null;
+  operational_definition: string | null;
+  minimum_evidence: string | null;
+  code_when: string | null;
+  do_not_code_when: string | null;
+  error_prohibition: string | null;
+  allowed_statuses: string | null;
+}
+
+export interface EvidenceStatusLabel {
+  code: string;
+  label: string;
+  parent_code: string | null;
+}
+
+export interface Lists {
+  evidence_status: string[];
+  primary_source_consulted: string[];
+  verification_status: string[];
+  support_strength: string[];
+  hypotheses: { code: string; label: string | null }[];
+  epistemic_risks: string[];
+  theory_codes: TheoryCode[];
+  evidence_statuses: EvidenceStatusLabel[];
+  fields: Record<string, string>;
+}
+
+/** Campos que elige el investigador (al guardar y al editar), con el nombre de la API. */
+export interface EvidenceFields {
+  registered_on: string;
+  evidence_status: string;
+  primary_source_consulted: string;
+  claim: string;
+  theory_code: string;
+  hypothesis: string;
+  contrast_doc_id: string;
+  verification_status: string;
+  support_strength: string;
+  epistemic_risk: string;
+  locator: string;
+  notes: string;
+}
+
+export type FieldName = keyof EvidenceFields;
+
+export interface HistoryEntry {
+  action: "saved" | "edited" | "discarded" | "restored";
+  username: string | null;
+  at: string;
+  detail: string | null;
+}
+
+export interface Evidence {
+  evid_id: string;
+  doc_id: string;
+  title: string | null;
+  source_file: string;
+  registered_on: string;
+  evidence_status: string | null;
+  primary_source_consulted: string | null;
+  quote: string;
+  page_locator: string | null;
+  claim: string | null;
+  theory_code: string | null;
+  hypothesis: string | null;
+  contrast_doc_id: string | null;
+  verification_status: string;
+  support_strength: string | null;
+  epistemic_risk: string | null;
+  locator: string | null;
+  notes: string | null;
+  pdf_page_start: number | null;
+  pdf_page_end: number | null;
+  pages: PageInfo[];
+  pages_are_sure: boolean;
+  has_chunk: boolean;
+  exported_at: string | null;
+  discarded: boolean;
+  discarded_at: string | null;
+  discard_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  verifier_passage: string | null;
+  verifier_similarity: number | null;
+  history?: HistoryEntry[];
+}
+
+export interface EvidenceResult {
+  evidence: Evidence;
+  warnings: string[];
+  changed: string[];
+  similarity: number | null;
+}
+
+export interface EvidencesResponse {
+  count: number;
+  include_discarded: boolean;
+  evidences: Evidence[];
+}
+
+export interface Located {
+  doc_id: string;
+  chunk_index: number;
+  excerpt: string;
+  start: number;
+  end: number;
+  page_label: string;
+  pages: PageInfo[];
+  pages_are_sure: boolean;
+  exact_pages: boolean;
+  warnings: string[];
+}
+
+/** De dónde sale la evidencia: un fragmento de la búsqueda o una aparición del verificador. */
+export type EvidenceSource = { kind: "chunk"; hit: Hit } | { kind: "quote"; quote: string; match: QuoteMatch };

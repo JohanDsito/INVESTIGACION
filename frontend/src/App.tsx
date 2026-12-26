@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createApi, type Api } from "./api";
 import { Library } from "./Library";
 import { Login } from "./Login";
+import { Evidences } from "./Evidences";
 import { errorText } from "./parts";
+import { SaveEvidence } from "./SaveEvidence";
 import { Search } from "./Search";
 import { Verify } from "./Verify";
 import { clearSession, loadSession, saveSession, userName, type Session, type User } from "./session";
-import type { DocumentsResponse, DocumentSummary } from "./types";
+import type { DocumentsResponse, DocumentSummary, EvidenceSource, Lists } from "./types";
 
 interface Props {
   fetchImpl?: typeof fetch;
@@ -35,6 +37,16 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(session?.token ?? null);
+  // Guardar evidencia: pantalla aparte que tapa las secciones; al volver, todo sigue como estaba.
+  const [saving, setSaving] = useState<EvidenceSource | null>(null);
+  const opener = useRef<HTMLElement | null>(null); // el botón que abrió «Guardar evidencia»
+  const [visited, setVisited] = useState<Set<SectionId>>(() => new Set(["biblioteca"]));
+  const [focusEvidence, setFocusEvidence] = useState<string | null>(null);
+  const [evidencesKey, setEvidencesKey] = useState(0);
+  // Listas de la matriz (hoja 12, códigos, estatutos): se piden la primera vez que hacen falta.
+  const [needLists, setNeedLists] = useState(false);
+  const [lists, setLists] = useState<Lists | null>(null);
+  const [listsError, setListsError] = useState<string | null>(null);
 
   const endSession = useCallback(
     (message: string | null) => {
@@ -98,6 +110,52 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
     };
   }, [api, ready]);
 
+  useEffect(() => {
+    if (!ready) {
+      setLists(null);
+      setListsError(null);
+      setNeedLists(false);
+      setSaving(null);
+      return;
+    }
+    if (!needLists) return;
+    let active = true;
+    setListsError(null);
+    api
+      .get<Lists>("/lists")
+      .then((r) => active && setLists(r))
+      .catch((e) => active && setListsError(errorText(e)));
+    return () => {
+      active = false;
+    };
+  }, [api, ready, needLists]);
+
+  function show(id: SectionId) {
+    setSaving(null);
+    setSection(id);
+    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
+    if (id === "evidencias") setNeedLists(true);
+  }
+
+  function startSaving(source: EvidenceSource) {
+    setNeedLists(true);
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSaving(source);
+  }
+
+  function backFromSaving() {
+    setSaving(null);
+    // Tras mostrar de nuevo los resultados, el foco vuelve al botón que abrió la pantalla.
+    const target = opener.current;
+    requestAnimationFrame(() => target?.focus());
+  }
+
+  function openEvidence(evidId: string) {
+    setFocusEvidence(evidId);
+    setEvidencesKey((k) => k + 1);
+    show("evidencias");
+  }
+
   async function login(username: string, password: string) {
     const result = await api.post<LoginResponse>("/auth/login", { username, password });
     const next = { token: result.token, user: result.user };
@@ -145,9 +203,9 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
               <button
                 key={s.id}
                 type="button"
-                className={s.id === section ? "tab active" : "tab"}
-                aria-current={s.id === section ? "page" : undefined}
-                onClick={() => setSection(s.id)}
+                className={s.id === section && !saving ? "tab active" : "tab"}
+                aria-current={s.id === section && !saving ? "page" : undefined}
+                onClick={() => show(s.id)}
               >
                 {s.label}
               </button>
@@ -155,21 +213,31 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
           </nav>
           <main className="content">
             {/* Las pantallas quedan montadas y se ocultan: al volver a Buscar siguen los resultados. */}
-            <div hidden={section !== "biblioteca"}>
+            {saving && (
+              <SaveEvidence
+                api={api}
+                lists={lists}
+                listsError={listsError}
+                documents={documents}
+                source={saving}
+                onBack={backFromSaving}
+                onOpenEvidence={openEvidence}
+              />
+            )}
+            <div hidden={saving !== null || section !== "biblioteca"}>
               <h1>Mi biblioteca</h1>
               <Library api={api} documents={documents} documentsError={documentsError} />
             </div>
-            <div hidden={section !== "buscar"}>
-              <Search api={api} documents={documents} />
+            <div hidden={saving !== null || section !== "buscar"}>
+              <Search api={api} documents={documents} onSaveEvidence={startSaving} />
             </div>
-            <div hidden={section !== "verificar"}>
-              <Verify api={api} documents={documents} />
+            <div hidden={saving !== null || section !== "verificar"}>
+              <Verify api={api} documents={documents} onSaveEvidence={startSaving} />
             </div>
-            {section === "evidencias" && (
-              <>
-                <h1>{SECTIONS.find((s) => s.id === section)!.label}</h1>
-                <p className="muted">Esta sección está en construcción.</p>
-              </>
+            {visited.has("evidencias") && (
+              <div hidden={saving !== null || section !== "evidencias"}>
+                <Evidences api={api} lists={lists} documents={documents} focus={focusEvidence} reloadKey={evidencesKey} />
+              </div>
             )}
           </main>
         </div>

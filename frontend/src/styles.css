@@ -389,6 +389,14 @@ mark {
   margin: 0;
 }
 
+div.empty p {
+  margin: 0;
+}
+
+div.empty .help {
+  margin-top: 0.4rem;
+}
+
 /* --- Mi biblioteca -------------------------------------------------------------------------- */
 
 .library {
@@ -424,12 +432,14 @@ mark {
   border-color: var(--accent-soft-border);
 }
 
+/* Con «button.» delante: si no, la regla general de los botones (más específica) los pinta de azul
+   oscuro al pasar el ratón y el texto deja de leerse. */
 @media (hover: hover) and (pointer: fine) {
-  .doc-item:not(.active):hover {
+  button.doc-item:not(.active):hover {
     background: var(--surface-2);
     border-color: var(--border);
   }
-  .doc-item.active:hover {
+  button.doc-item.active:hover {
     background: var(--accent-soft);
     border-color: var(--accent-soft-border);
   }
@@ -744,6 +754,247 @@ th {
   margin: 0;
 }
 
+/* --- Guardar evidencia y Mis evidencias ------------------------------------------------------ */
+
+.save-evidence,
+.evidences {
+  display: grid;
+  gap: 1rem;
+}
+
+.screen-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.screen-head h1,
+.screen-head p,
+.evidences h1 {
+  margin: 0;
+}
+
+/* Los títulos que reciben el foco al abrir una pantalla o cerrar un formulario (para el teclado),
+   sin dibujar el contorno: no son controles. */
+h1[tabindex="-1"]:focus,
+h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+button.link-back {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.link-back:not(:disabled):not([aria-disabled="true"]):hover {
+    background: none;
+    border: none;
+    text-decoration: underline;
+  }
+}
+
+.small-heading {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 1rem;
+}
+
+.excerpt-picker label {
+  margin-top: 0.75rem;
+}
+
+.excerpt-picker textarea {
+  max-width: 75ch;
+  color: var(--text-2);
+  background: var(--surface);
+  cursor: text;
+}
+
+.quote-panel {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.quote-panel .passage,
+.quote-panel .help {
+  margin: 0;
+}
+
+.warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  max-width: 75ch;
+}
+
+/* Los avisos (página dudosa, «revisar», exportada) van en ámbar: piden una comprobación. */
+.warnings .note,
+.done .note {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-ink);
+}
+
+.done {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--ok-ink);
+  background: var(--ok-bg);
+  border-radius: var(--radius);
+  margin-top: 0.75rem;
+}
+
+.done p {
+  margin: 0;
+}
+
+.evidence-form {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.evidence-form:has(.code-panel) {
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.25rem;
+}
+
+.field {
+  min-width: 0;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.field label,
+.field-name {
+  display: block;
+  font-weight: 600;
+  margin: 1rem 0 0.3rem;
+}
+
+.field .help {
+  margin-top: 0.3rem;
+}
+
+.code-panel {
+  position: sticky;
+  top: 1rem;
+  background: var(--surface-2);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.code-panel h2 {
+  margin: 0.25rem 0 0;
+  font-size: 1.125rem;
+  text-wrap: balance;
+}
+
+.code-panel .fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.code-panel dd {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: flex-end;
+}
+
+.inline-field label {
+  margin-top: 0;
+}
+
+.inline-field select {
+  min-width: 16rem;
+}
+
+.detail-column {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.evidence-detail h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.evidence-detail .fields .passage {
+  margin-top: 0.25rem;
+}
+
+/* Descartada: el texto lo dice y el borde es punteado, además del color. */
+.source.discarded {
+  color: var(--error-ink);
+  background: var(--error-bg);
+  border: 1.5px dotted var(--error-ink);
+}
+
+.history {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.locked {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.locked .help,
+.locked .field-name {
+  margin-top: 0;
+}
+
+.locked .page-badge {
+  margin-top: 0.5rem;
+}
+
+.decision-form {
+  margin-top: 1rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  max-width: 60ch;
+}
+
 /* --- Movimiento ----------------------------------------------------------------------------- */
 /* Corto (200 ms) y solo con desplazamiento en la ficha y los resultados: el contenido nunca pasa
    por un estado transparente, así que las marcas de página no se atenúan ni un instante. El aviso
@@ -778,8 +1029,19 @@ th {
 /* --- Ventana estrecha ----------------------------------------------------------------------- */
 
 @media (max-width: 760px) {
-  .library {
+  .library,
+  .form-grid,
+  .evidence-form:has(.code-panel) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .code-panel {
+    position: static;
+    max-height: none;
+  }
+  .inline-field,
+  .inline-field select {
+    min-width: 0;
+    width: 100%;
   }
 }
 

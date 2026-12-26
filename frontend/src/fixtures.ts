@@ -1,6 +1,18 @@
 // Datos de prueba con la forma exacta de la API. Textos inventados: el repositorio no guarda
 // texto de los libros. Las páginas imitan el caso verificado de Respuestas (PDF 40 = p. 44).
-import type { DocumentDetail, DocumentSummary, Hit, PageInfo, QuoteMatch, SearchResponse, VerifyResponse } from "./types";
+import type {
+  DocumentDetail,
+  DocumentSummary,
+  Evidence,
+  EvidenceResult,
+  Hit,
+  Lists,
+  Located,
+  PageInfo,
+  QuoteMatch,
+  SearchResponse,
+  VerifyResponse,
+} from "./types";
 
 export function page(overrides: Partial<PageInfo> = {}): PageInfo {
   return {
@@ -137,4 +149,117 @@ export function verifyResponse(overrides: Partial<VerifyResponse> = {}): VerifyR
     closest: null,
     ...overrides,
   };
+}
+
+// Listas con la forma de GET /lists. Códigos, nombres y riesgos inventados: los reales son
+// material del cliente y no están en el repositorio.
+export function lists(overrides: Partial<Lists> = {}): Lists {
+  return {
+    evidence_status: ["ED", "ES", "EC", "IR", "HP", "EN", "NA"],
+    primary_source_consulted: ["No", "Parcial", "Sí"],
+    verification_status: ["Pendiente", "Verificada", "Contrastada", "Refutada", "Requiere fuente primaria"],
+    support_strength: ["E1 — Directa", "E2 — Convergente", "E3 — Inferencia relacional", "E4 — Hipótesis abierta"],
+    hypotheses: ["HP-G", "HP-01", "HP-02"].map((code) => ({ code, label: null })),
+    epistemic_risks: ["Riesgo de prueba A", "Riesgo de prueba B"],
+    theory_codes: [
+      {
+        code: "TST",
+        category: "Categoría de prueba",
+        operational_definition: "Definición de prueba",
+        minimum_evidence: "Evidencia mínima de prueba",
+        code_when: "Codificar TST cuando…",
+        do_not_code_when: "No codificar TST cuando…",
+        error_prohibition: null,
+        allowed_statuses: "ED, ES",
+      },
+      {
+        code: "PRB",
+        category: "Otra categoría",
+        operational_definition: null,
+        minimum_evidence: "Mínimo de PRB",
+        code_when: "Codificar PRB cuando…",
+        do_not_code_when: "No codificar PRB cuando…",
+        error_prohibition: null,
+        allowed_statuses: null,
+      },
+    ],
+    evidence_statuses: [
+      { code: "ED", label: "Estatuto de prueba ED", parent_code: null },
+      { code: "ES", label: "Estatuto de prueba ES", parent_code: null },
+      { code: "EC", label: "Estatuto de prueba EC", parent_code: null },
+      { code: "EC-T", label: "Subtipo de prueba", parent_code: "EC" },
+    ],
+    fields: {
+      registered_on: "Fecha de registro",
+      evidence_status: "Estatuto de evidencia",
+      primary_source_consulted: "Fuente primaria consultada",
+      claim: "Afirmación que sustenta u objeta",
+      theory_code: "Código teórico relacionado",
+      hypothesis: "Hipótesis relacionada",
+      contrast_doc_id: "DOC_ID de contraste",
+      verification_status: "Estatus de verificación",
+      support_strength: "Fuerza de sustentación",
+      epistemic_risk: "Riesgo epistemológico",
+      locator: "Localizador / URL / archivo",
+      notes: "Observaciones",
+    },
+    ...overrides,
+  };
+}
+
+export function located(overrides: Partial<Located> = {}): Located {
+  return {
+    doc_id: "DOC-901",
+    chunk_index: 120,
+    excerpt: "un espacio de posiciones",
+    start: 12,
+    end: 36,
+    page_label: "p. 44",
+    pages: [page()],
+    pages_are_sure: true,
+    exact_pages: true,
+    warnings: [],
+    ...overrides,
+  };
+}
+
+export function evidence(overrides: Partial<Evidence> = {}): Evidence {
+  return {
+    evid_id: "EVID-001",
+    doc_id: "DOC-901",
+    title: "Respuestas",
+    source_file: "respuestas.pdf",
+    registered_on: "2026-12-26",
+    evidence_status: "ED",
+    primary_source_consulted: "Sí",
+    quote: "un espacio de posiciones",
+    page_locator: "p. 44",
+    claim: "El campo se define por relaciones.",
+    theory_code: "TST",
+    hypothesis: "HP-01",
+    contrast_doc_id: null,
+    verification_status: "Pendiente",
+    support_strength: "E1 — Directa",
+    epistemic_risk: null,
+    locator: "respuestas.pdf, PDF p. 40",
+    notes: null,
+    pdf_page_start: 40,
+    pdf_page_end: 40,
+    pages: [page()],
+    pages_are_sure: true,
+    has_chunk: true,
+    exported_at: null,
+    discarded: false,
+    discarded_at: null,
+    discard_reason: null,
+    created_at: "2026-12-26T15:30:00+00:00",
+    updated_at: "2026-12-26T15:30:00+00:00",
+    verifier_passage: null,
+    verifier_similarity: null,
+    ...overrides,
+  };
+}
+
+export function evidenceResult(overrides: Partial<EvidenceResult> = {}): EvidenceResult {
+  return { evidence: evidence(), warnings: [], changed: [], similarity: null, ...overrides };
 }

@@ -13,6 +13,7 @@ from api.evidences import (
     discard,
     get_evidence,
     list_evidences,
+    locate_in_chunk,
     restore,
     save_from_chunk,
     save_from_quote,
@@ -243,6 +244,9 @@ def test_a_partial_match_is_saved_with_a_warning_to_review(conn):
     saved = save_from_quote(conn, _actor(conn, "investigador"), "DOC-900", quote, pdf_page=2)
     assert 75 <= saved.similarity < 95
     assert any("revisar" in w for w in saved.warnings)
+    # el parecido, con coma decimal (como en la interfaz y en los comandos): «93,0 %», no «93.0 %»
+    expected = f"{saved.similarity:.1f} %".replace(".", ",")
+    assert any(expected in w for w in saved.warnings), saved.warnings
 
 
 def test_a_quote_that_is_not_found_is_not_saved(conn):
@@ -397,3 +401,72 @@ def test_history_says_who_did_what_and_when_in_order(conn):
 def test_get_missing_evidence_is_not_found(conn):
     with pytest.raises(EvidenceNotFound, match="EVID-777"):
         get_evidence(conn, "EVID-777")
+
+
+# --- Traza del verificador (decisión del 26 dic. 2026) ----------------------------------------
+
+
+def test_saving_from_the_verifier_keeps_the_real_passage_and_its_similarity(conn):
+    saved = save_from_quote(conn, _actor(conn, "investigador"), "DOC-900", QUOTE, pdf_page=2)
+    ev = saved.evidence
+    assert ev.quote == QUOTE  # lo que escribió el investigador
+    page_text = conn.execute("SELECT clean_text FROM pages WHERE pdf_page = 2").fetchone()[0]
+    assert ev.verifier_passage and " ".join(ev.verifier_passage.split()) in " ".join(page_text.split())
+    assert float(ev.verifier_similarity) == saved.similarity
+    [(_, _, detail)] = _audit(conn, "evidence_saved")
+    assert ev.verifier_passage not in str(detail)  # el registro no guarda texto del documento
+
+
+def test_saving_from_a_chunk_has_no_verifier_trace(conn):
+    chunk_id, _ = _chunk(conn, 1)
+    ev = save_from_chunk(conn, _actor(conn, "investigador"), chunk_id, "sobre la sociología reflexiva").evidence
+    assert (ev.verifier_passage, ev.verifier_similarity) == (None, None)
+
+
+@pytest.mark.parametrize("field", ["verifier_passage", "verifier_similarity"])
+def test_the_verifier_trace_is_not_edited_or_chosen(conn, field):
+    saved = save_from_quote(conn, _actor(conn, "investigador"), "DOC-900", QUOTE, pdf_page=2)
+    with pytest.raises(EvidenceError, match="no se edita"):
+        update_evidence(conn, _actor(conn, "investigador"), saved.evidence.evid_id, {field: "x"})
+    with pytest.raises(EvidenceError, match="se llena solo"):
+        save_from_chunk(conn, _actor(conn, "investigador"), _chunk(conn, 1)[0], "sociología", {field: "x"})
+
+
+# --- Página exacta antes de guardar (POST /evidences/locate) -----------------------------------
+
+
+def _counter(conn):
+    return conn.execute("SELECT last_value FROM id_counters WHERE kind = 'EVID'").fetchone()[0]
+
+
+def test_locate_gives_the_excerpts_pages_without_saving(conn):
+    chunk_id, _ = _chunk(conn, 1)
+    before = _counter(conn)
+    found = locate_in_chunk(conn, chunk_id, "sobre la sociología reflexiva")
+    assert [p.pdf_page for p in found.excerpt.pages] == [1]
+    assert found.page_label == "p. 11"
+    assert found.excerpt.exact_pages is True and found.warnings == ()
+    assert _counter(conn) == before  # no gasta EVID_ID
+    assert conn.execute("SELECT count(*) FROM evidences").fetchone() == (0,)
+    assert _audit(conn, "evidence_saved") == []
+
+
+def test_locate_warns_about_a_doubtful_page_like_saving_does(conn):
+    chunk_id, _ = _chunk(conn, 2)
+    found = locate_in_chunk(conn, chunk_id, "sociología")
+    assert [p.is_sure for p in found.excerpt.pages] == [False]
+    assert "inferida" in found.page_label
+    assert any("Página dudosa" in w for w in found.warnings)
+    saved = save_from_chunk(conn, _actor(conn, "investigador"), chunk_id, "sociología")
+    assert saved.warnings == found.warnings
+    assert saved.evidence.page_locator == found.page_label
+
+
+def test_locate_refuses_an_excerpt_that_is_not_in_the_chunk(conn):
+    chunk_id, _ = _chunk(conn, 1)
+    before = _counter(conn)
+    with pytest.raises(EvidenceError):
+        locate_in_chunk(conn, chunk_id, "esto no está en el fragmento")
+    assert _counter(conn) == before
+    with pytest.raises(EvidenceNotFound):
+        locate_in_chunk(conn, 999_999, "sociología")

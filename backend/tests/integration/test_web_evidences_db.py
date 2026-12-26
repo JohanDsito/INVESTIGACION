@@ -62,6 +62,7 @@ def _audit(url, action):
 ROUTES = [
     ("GET", "/lists", None),
     ("POST", "/evidences", {"doc_id": "DOC-900", "chunk_index": 1, "excerpt": EXCERPT}),
+    ("POST", "/evidences/locate", {"doc_id": "DOC-900", "chunk_index": 1, "excerpt": EXCERPT}),
     ("GET", "/evidences", None),
     ("GET", "/evidences/EVID-001", None),
     ("PATCH", "/evidences/EVID-001", {"notes": "x"}),
@@ -104,7 +105,6 @@ def test_lists_give_the_matrix_values_in_order_with_the_code_texts(setup):
         {"code": "EC", "label": "Estatuto EC", "parent_code": None},
         {"code": "EC-T", "label": "Prueba temporal", "parent_code": "EC"},
     ]
-
 
 
 # --- Guardar ---------------------------------------------------------------------------------
@@ -320,3 +320,74 @@ def test_the_audit_log_never_keeps_the_quote_or_the_reason(setup):
         details = " ".join(str(d) for (d,) in conn.execute("SELECT detail FROM admin.audit_log"))
     for text in (EXCERPT, "nota secreta", "motivo privado"):
         assert text not in details
+
+
+# --- Página exacta antes de guardar ----------------------------------------------------------
+
+
+def _locate(client, token, **body):
+    payload = {"doc_id": "DOC-900", "chunk_index": 1, "excerpt": EXCERPT}
+    payload.update(body)
+    return client.post("/evidences/locate", json=payload, headers=_h(token))
+
+
+def test_locate_gives_the_page_without_saving_or_spending_an_evid_id(setup):
+    client, url, tokens, _ = setup
+    r = _locate(client, tokens["investigador"], doc_id="doc-900")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["page_label"] == "p. 11" and body["pages_are_sure"] is True
+    assert [p["pdf_page"] for p in body["pages"]] == [1]
+    assert body["exact_pages"] is True and body["warnings"] == []
+    assert (body["doc_id"], body["chunk_index"]) == ("DOC-900", 1)
+    assert body["excerpt"] == EXCERPT and body["end"] - body["start"] == len(EXCERPT)
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM evidences").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM admin.audit_log WHERE action LIKE 'evidence%'").fetchone() == (0,)
+    assert _save(client, tokens["investigador"]).json()["evidence"]["evid_id"] == "EVID-001"
+
+
+def test_locate_on_a_doubtful_page_is_never_sure(setup):
+    client, _, tokens, _ = setup
+    body = _locate(client, tokens["investigador"], chunk_index=2, excerpt="sociología").json()
+    assert body["pages_are_sure"] is False
+    assert [p["is_sure"] for p in body["pages"]] == [False]
+    assert "inferida" in body["page_label"]
+    assert any("Página dudosa" in w for w in body["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "message"),
+    [
+        ({"excerpt": "esto no aparece"}, 400, "no está"),
+        ({"chunk_index": 99}, 404, "fragmento 99"),
+        ({"doc_id": "DOC-777"}, 404, "DOC-777"),
+        ({"excerpt": "   "}, 400, "vacío"),
+    ],
+)
+def test_locate_errors_are_explained_in_spanish(setup, body, status, message):
+    client, _, tokens, _ = setup
+    r = _locate(client, tokens["investigador"], **body)
+    assert r.status_code == status
+    assert message in r.json()["error"]
+
+
+def test_locate_needs_chunk_and_excerpt(setup):
+    client, _, tokens, _ = setup
+    r = client.post("/evidences/locate", json={"doc_id": "DOC-900"}, headers=_h(tokens["investigador"]))
+    assert r.status_code == 422
+
+
+# --- Traza del verificador -------------------------------------------------------------------
+
+
+def test_verifier_evidence_shows_the_quote_and_the_real_passage(setup):
+    client, _, tokens, _ = setup
+    h = _h(tokens["investigador"])
+    saved = client.post("/evidences", json={"doc_id": "DOC-900", "quote": QUOTE, "pdf_page": 2}, headers=h).json()
+    detail = client.get(f"/evidences/{saved['evidence']['evid_id']}", headers=h).json()
+    assert detail["quote"] == QUOTE
+    assert detail["verifier_passage"]
+    assert detail["verifier_similarity"] == saved["similarity"]
+    from_chunk = _save(client, tokens["investigador"]).json()["evidence"]
+    assert (from_chunk["verifier_passage"], from_chunk["verifier_similarity"]) == (None, None)

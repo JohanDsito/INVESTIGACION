@@ -267,3 +267,15 @@ describe("teclado mientras busca", () => {
     expect(document.activeElement).toBe(more);
   });
 });
+
+describe("Guardar como evidencia desde un resultado", () => {
+  it("cada resultado tiene el botón y entrega su fragmento", async () => {
+    const onSave = vi.fn();
+    const { api } = fakeApi({ "GET /search": () => json(200, searchResponse()) });
+    render(<Search api={api} documents={DOCS} onSaveEvidence={onSave} />);
+    await searchFor("campo");
+    const card = (await screen.findAllByRole("article"))[0];
+    await userEvent.click(within(card).getByRole("button", { name: "Guardar como evidencia" }));
+    expect(onSave).toHaveBeenCalledWith({ kind: "chunk", hit: searchResponse().hits[0] });
+  });
+});

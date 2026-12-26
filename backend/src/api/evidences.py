@@ -65,6 +65,8 @@ LOCKED = {
     "printed_confidence_end": "páginas",
     "printed_needs_review": "páginas",
     "chunk_id": "fragmento de origen",
+    "verifier_passage": "traza del verificador",
+    "verifier_similarity": "traza del verificador",
     "exported_at": "fecha de exportación",
     "discarded_at": "descarte",
     "discard_reason": "descarte",
@@ -142,6 +144,10 @@ class Evidence:
     discard_reason: str | None
     created_at: datetime
     updated_at: datetime
+    # Desde el verificador: el pasaje real que encontró y su parecido (0–100); vacíos si se
+    # guardó desde un fragmento.
+    verifier_passage: str | None = None
+    verifier_similarity: float | None = None
     history: tuple[HistoryEntry, ...] | None = None
 
     @property
@@ -156,6 +162,15 @@ class Evidence:
         last = PageRef(self.pdf_page_end, self.printed_page_end, self.printed_confidence_end or "none",
                        self.printed_needs_review)  # fmt: skip
         return (first, last)
+
+
+@dataclass(frozen=True)
+class Located:
+    """Dónde está un trozo marcado en un fragmento, sin guardar nada."""
+
+    excerpt: Excerpt
+    page_label: str  # lo que irá en «Página / párrafo»
+    warnings: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -334,16 +349,31 @@ def _status_label(category: str) -> str:
 # --- Guardar --------------------------------------------------------------------------------
 
 
-def save_from_chunk(
-    conn: psycopg.Connection,
-    actor: Actor,
-    chunk_id: int,
-    excerpt: str,
-    fields: Mapping[str, Any] | None = None,
-    *,
-    start_hint: int | None = None,
-) -> EvidenceResult:
-    """Guarda el extracto marcado en un fragmento, con sus páginas exactas."""
+def locate_in_chunk(
+    conn: psycopg.Connection, chunk_id: int, excerpt: str, *, start_hint: int | None = None
+) -> Located:
+    """Ubica el trozo marcado en el fragmento y da sus páginas y avisos, sin guardar nada.
+
+    Es exactamente lo que haría ``save_from_chunk``: la página que se ve antes de guardar es la
+    que se guarda. No gasta EVID_ID ni escribe en el registro.
+    """
+    found, *_ = _locate(conn, chunk_id, excerpt, start_hint)
+    return Located(found, pages_label(found.pages), tuple(_excerpt_warnings(found)))
+
+
+def _percent(value: float) -> str:
+    """Parecido con un decimal y coma, como en la interfaz: 93.04 → «93,0 %»."""
+    return f"{value:.1f}".replace(".", ",") + " %"
+
+
+def _excerpt_warnings(found: Excerpt) -> list[str]:
+    warnings = list(_page_warnings(found.pages))
+    if not found.exact_pages:
+        warnings.append("No se pudo ubicar el extracto dentro de sus páginas: se guardan todas las del fragmento.")
+    return warnings
+
+
+def _locate(conn: psycopg.Connection, chunk_id: int, excerpt: str, start_hint: int | None):
     row = conn.execute(
         "SELECT c.text, c.document_id, d.doc_id, d.source_file FROM chunks c "
         "JOIN documents d ON d.id = c.document_id WHERE c.id = %s",
@@ -368,11 +398,22 @@ def save_from_chunk(
             (chunk_id,),
         )
     ]
-    found = locate_excerpt(text, pages, excerpt, start_hint)
+    return locate_excerpt(text, pages, excerpt, start_hint), document_id, doc_id, source_file
+
+
+def save_from_chunk(
+    conn: psycopg.Connection,
+    actor: Actor,
+    chunk_id: int,
+    excerpt: str,
+    fields: Mapping[str, Any] | None = None,
+    *,
+    start_hint: int | None = None,
+) -> EvidenceResult:
+    """Guarda el extracto marcado en un fragmento, con sus páginas exactas."""
+    found, document_id, doc_id, source_file = _locate(conn, chunk_id, excerpt, start_hint)
     clean = _clean_fields(conn, fields, editing=False)
-    warnings = list(_page_warnings(found.pages))
-    if not found.exact_pages:
-        warnings.append("No se pudo ubicar el extracto dentro de sus páginas: se guardan todas las del fragmento.")
+    warnings = _excerpt_warnings(found)
     evid_id = _insert(conn, document_id, found.text, found.pages, source_file, chunk_id, clean)
     record(conn, "evidence_saved", actor.username, user_id=actor.user_id,
            detail={"evid_id": evid_id, "doc_id": doc_id, "source": "chunk"})  # fmt: skip
@@ -417,11 +458,12 @@ def save_from_quote(
     warnings = []
     if chosen.similarity < MATCH_THRESHOLD:
         warnings.append(
-            f"La cita coincide en un {similarity:.1f} % con el pasaje del documento: "
+            f"La cita coincide en un {_percent(similarity)} con el pasaje del documento: "
             "revisar en el PDF antes de usarla."
         )
     warnings.extend(_page_warnings(chosen.pages))
-    evid_id = _insert(conn, document_id, quote.strip(), chosen.pages, source_file, None, clean)
+    trace = {"verifier_passage": chosen.passage, "verifier_similarity": similarity}
+    evid_id = _insert(conn, document_id, quote.strip(), chosen.pages, source_file, None, clean, trace)
     record(conn, "evidence_saved", actor.username, user_id=actor.user_id,
            detail={"evid_id": evid_id, "doc_id": doc_id, "source": "verifier", "similarity": similarity})  # fmt: skip
     return EvidenceResult(get_evidence(conn, evid_id), tuple(warnings), similarity=similarity)
@@ -443,6 +485,7 @@ def _insert(
     source_file: str,
     chunk_id: int | None,
     fields: Mapping[str, Any],
+    trace: Mapping[str, Any] | None = None,
 ) -> str:
     first, last = pages[0], pages[-1]
     pdf = f"PDF p. {first.pdf_page}" if first.pdf_page == last.pdf_page else f"PDF pp. {first.pdf_page}–{last.pdf_page}"
@@ -460,6 +503,7 @@ def _insert(
         "printed_confidence_end": last.confidence,
         "printed_needs_review": any(p.needs_review for p in pages),
     }
+    values.update(trace or {})
     values.update(fields)
     columns = list(values)
     params = [values[c] for c in columns]
@@ -482,7 +526,7 @@ _SELECT = """
            e.notes, e.chunk_id, e.pdf_page_start, e.pdf_page_end, e.printed_page_start,
            e.printed_page_end, e.printed_confidence_start, e.printed_confidence_end,
            e.printed_needs_review, e.exported_at, e.discarded_at, e.discard_reason, e.created_at,
-           e.updated_at
+           e.updated_at, e.verifier_passage, e.verifier_similarity::float AS verifier_similarity
     FROM evidences e JOIN documents d ON d.id = e.document_id
 """
 

@@ -194,3 +194,27 @@ describe("teclado mientras verifica", () => {
     expect(button.getAttribute("aria-disabled")).toBeNull();
   });
 });
+
+describe("Guardar como evidencia desde una aparición", () => {
+  it("cada aparición de 75 % o más tiene el botón y entrega la cita escrita y esa aparición", async () => {
+    const onSave = vi.fn();
+    const { api } = fakeApi({ "POST /verify": () => json(200, verifyResponse()) });
+    render(<Verify api={api} documents={DOCS} onSaveEvidence={onSave} />);
+    await verifyQuote(`  ${QUOTE}  `);
+    const card = await screen.findByRole("article");
+    await userEvent.click(within(card).getByRole("button", { name: "Guardar como evidencia" }));
+    expect(onSave).toHaveBeenCalledWith({ kind: "quote", quote: QUOTE, match: verifyResponse().matches[0] });
+  });
+
+  it("«Lo más parecido» no se puede guardar: no es una cita verificada", async () => {
+    const { api } = fakeApi({
+      "POST /verify": () =>
+        json(200, verifyResponse({ similarity: 61.2, verdict: "no encontrada: no verificada", verdict_code: "not_found",
+          matches: [], closest: quoteMatch({ similarity: 61.2, verdict_code: "not_found" }) })),
+    });
+    render(<Verify api={api} documents={DOCS} onSaveEvidence={() => {}} />);
+    await verifyQuote(QUOTE);
+    await screen.findByRole("region", { name: /Lo más parecido/ });
+    expect(screen.queryByRole("button", { name: "Guardar como evidencia" })).toBeNull();
+  });
+});

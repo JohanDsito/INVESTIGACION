@@ -36,6 +36,7 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0012_pdf_link_audit.sql` | Acción `pdf_link` en el registro (quién pidió cada enlace de PDF). Paso API. |
 | `0013_evidence_who.sql` | Quién descartó o restauró (`evidence_events`); `printed_needs_review` en `evidences`; cita, documento y páginas fijos; acciones de evidencias en el registro. Paso 4. |
 | `0014_evidence_statuses.sql` | `evidence_statuses`: nombres de los estatutos de evidencia y sus subtipos (hoja 00). Solo agrega una tabla. Paso 4. |
+| `0015_verifier_trace.sql` | `evidences.verifier_passage` y `verifier_similarity`: traza del verificador cuando la cita se guarda desde él; las dos juntas o ninguna, y no se cambian. Paso 4. |
 
 ## 3. Tablas
 
@@ -86,6 +87,11 @@ Desde 0013 (Paso 4):
   `printed_page_*`, `printed_confidence_*`, `printed_needs_review`): la base rechaza el `UPDATE`. Si están mal,
   se descarta la evidencia y se guarda otra. El resto de campos sí se edita, y `chunk_id` se sigue vaciando al
   reprocesar.
+
+Desde 0015 (Paso 4): **traza del verificador.** Una evidencia guardada desde el verificador de citas guarda la
+cita tal como la escribió el investigador (`quote`) y, además, el pasaje real que encontró el verificador
+(`verifier_passage`) y su parecido de 0 a 100 (`verifier_similarity`). Van las dos o ninguna (las guardadas desde
+un fragmento no tienen traza) y, como la cita, no se cambian. La vista `evidences_active` se rehace para incluirlas.
 
 ### `evidence_events` — registro de decisiones
 Cada descarte y cada restauración (acción, motivo o nota, fecha) y, desde 0013, quién (`user_id` → `admin.users`,
