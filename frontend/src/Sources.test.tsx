@@ -4,12 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Sources } from "./Sources";
 import {
   accessCounts,
+  archiveUrl,
   authorsText,
+  copyLabel,
   duplicateOfText,
   filterResults,
   groupCounts,
   languageName,
   resultLinks,
+  scholarUrl,
   sourcesPath,
   statusText,
   summaryText,
@@ -43,6 +46,7 @@ function result(over: Partial<SourceResult> = {}): SourceResult {
     duplicate: null,
     doc_group: null,
     doc_group_label: null,
+    other_copies: [],
     ...over,
   };
 }
@@ -175,6 +179,20 @@ describe("lógica de Buscar fuentes", () => {
     expect(noAdmin.map((r) => r.number)).toEqual([1, 2]);
   });
 
+  it("si un enlace no abre: archivo web de la copia (no del DOI) y el título en Google Académico", () => {
+    expect(archiveUrl(result())).toBe("https://web.archive.org/web/https://repo.example/a.pdf");
+    expect(archiveUrl(result({ free_url: null }))).toBe("https://web.archive.org/web/https://ideas.example/x");
+    expect(archiveUrl(result({ free_url: null, url: "https://doi.org/10.1/x" }))).toBeNull();
+    expect(scholarUrl(result())).toBe(
+      "https://scholar.google.com/scholar?q=%22Determinantes%20de%20la%20calidad%20de%20la%20educaci%C3%B3n%22",
+    );
+    expect(scholarUrl(result({ title: null }))).toBeNull();
+    expect(copyLabel({ url: "u", host: "repo.uni.example", name: "Repositorio Uni", version: "versión aceptada" })).toBe(
+      "Repositorio Uni (repo.uni.example) · versión aceptada",
+    );
+    expect(copyLabel({ url: "u", host: "repo.uni.example", name: null, version: null })).toBe("repo.uni.example");
+  });
+
   it("no repite un enlace igual", () => {
     const same = result({ free_url: "https://a.example/x.pdf", url: "https://a.example/x.pdf" });
     expect(resultLinks(same).map((l) => l.label)).toEqual(["Abrir la copia gratuita"]);
@@ -202,7 +220,8 @@ describe("Buscar fuentes en internet", () => {
     const { api } = fakeApi({ "GET /sources/search": () => json(200, response()) });
     render(<Sources api={api} />);
     await searchFor("calidad");
-    const links = within((await screen.findAllByRole("article"))[2]).getAllByRole("link");
+    const card = (await screen.findAllByRole("article"))[2];
+    const links = within(card.querySelector(".actions") as HTMLElement).getAllByRole("link");
     expect(links.map((a) => a.textContent)).toEqual([
       "Ver dónde conseguirlo (se abre en otra pestaña)",
       "DOI 10.1234/z (se abre en otra pestaña)",
@@ -357,6 +376,36 @@ describe("Buscar fuentes en internet", () => {
     expect(screen.getByText(/^Banco Mundial \(estudios y evaluaciones de proyectos\): 76 resultados/)).toBeTruthy();
     await userEvent.click(screen.getByRole("checkbox", { name: /Banco Mundial/ }));
     expect(screen.queryByRole("radio", { name: "Todo" })).toBeNull();
+  });
+
+  it("cada tarjeta ofrece otras copias, el archivo web y Google Académico, en otra pestaña", async () => {
+    const copies = [
+      { url: "https://otro.repo.example/1.pdf", host: "otro.repo.example", name: "Repositorio Uno", version: "versión aceptada" },
+      { url: "https://arxiv.example/abs/2", host: "arxiv.example", name: null, version: null },
+    ];
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response({ results: [result({ other_copies: copies })] })) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const [card] = await screen.findAllByRole("article");
+    expect(screen.getByText(/Si un enlace no abre/)).toBeTruthy();
+    await userEvent.click(within(card).getByText("Otras copias (2)"));
+    const copy = within(card).getByRole("link", { name: /Repositorio Uno \(otro\.repo\.example\) · versión aceptada/ });
+    expect(copy.getAttribute("href")).toBe("https://otro.repo.example/1.pdf");
+    const archive = within(card).getByRole("link", { name: /Buscar en el archivo web/ });
+    expect(archive.getAttribute("href")).toBe("https://web.archive.org/web/https://repo.example/a.pdf");
+    const scholar = within(card).getByRole("link", { name: /Buscar el título en Google Académico/ });
+    for (const a of [copy, archive, scholar]) {
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  });
+
+  it("sin otras copias no hay lista de copias", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response({ results: [result()] })) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const [card] = await screen.findAllByRole("article");
+    expect(within(card).queryByText(/Otras copias/)).toBeNull();
   });
 
   it("un hallazgo sin título lo dice", async () => {

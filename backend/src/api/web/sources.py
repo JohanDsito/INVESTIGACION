@@ -11,6 +11,8 @@
 - Banco Mundial: cada resultado lleva su grupo de tipo de documento (``doc_group``: estudio o informe,
   evaluación o diseño de proyecto, administrativo de proyecto u otro) y ``wb_scope`` elige qué traer
   («all» por defecto: todo se muestra; «studies»; «studies_evaluations»). Propuesta aprobada el 27 dic. 2026.
+- ``other_copies``: las otras copias abiertas que conoce la fuente (hoy, OpenAlex), por si el enlace
+  principal ya no abre (propuesta aprobada el 27 dic. 2026).
 - «Ya está en tu biblioteca»: mismo título normalizado que un documento cargado (sin mayúsculas, tildes ni
   signos). Es una pista: dos ediciones distintas pueden tener el mismo título.
 """
@@ -73,6 +75,7 @@ def _result(item: Listed, library: dict[str, list[str]]) -> dict:
         "access_label": ACCESS_LABELS[r.access],
         "url": r.url,
         "free_url": r.free_url,
+        "other_copies": [{"url": c.url, "host": c.host, "name": c.name, "version": c.version} for c in r.other_copies],
         "doc_group": r.doc_group,
         "doc_group_label": GROUP_LABELS[r.doc_group] if r.doc_group else None,
         "in_library": library.get(normalize_title(r.title), []) if r.title else [],

@@ -5,6 +5,10 @@
   OpenAlex responde igual, pero con 0,10 USD al día compartidos por toda la IP; con la clave gratis,
   1 USD al día propio. Cada búsqueda cuesta 0,001 USD (unas 1.000 al día).
 - Datos CC0 («Data from OpenAlex (openalex.org), CC0»).
+- **Otras copias** (propuesta aprobada el 27 dic. 2026): ``locations`` trae todas las copias que OpenAlex
+  conoce (revista, repositorios, servidores de preimpresiones). Las abiertas, salvo la principal, van en
+  ``other_copies`` con su sitio y su versión, para cuando el enlace principal ya no abre. Medido: en las
+  búsquedas de prueba, 11 de 21 trabajos abiertos tienen más de una copia abierta.
 """
 
 from __future__ import annotations
@@ -14,15 +18,23 @@ from urllib.parse import urlencode
 
 from api.sources.http import Fetch, FetchError
 from api.sources.http import fetch as default_fetch
-from api.sources.model import Access, SourcePage, SourceResult, SourceError, clean_text, normalize_doi, web_url
+from api.sources.model import (
+    Access, Copy, SourcePage, SourceResult, SourceError, clean_text, host_of, normalize_doi, web_url,
+)  # fmt: skip
 
 ENDPOINT = "https://api.openalex.org/works"
 MAX_PER_PAGE = 100
 MAX_AUTHORS = 10
+MAX_OTHER_COPIES = 10
 FIELDS = (
     "id", "doi", "display_name", "publication_year", "type", "language", "authorships",
-    "primary_location", "open_access", "best_oa_location",
+    "primary_location", "open_access", "best_oa_location", "locations",
 )  # fmt: skip
+VERSIONS = {
+    "publishedVersion": "versión publicada",
+    "acceptedVersion": "versión aceptada",
+    "submittedVersion": "versión enviada (preimpresión)",
+}
 
 # oa_status (help.openalex.org/data/works/open-access): gold, diamond, hybrid y bronze están gratis en
 # la editorial; green es una copia abierta en un repositorio; closed, «todo lo demás».
@@ -100,6 +112,7 @@ def _result(work: dict, rank: int) -> SourceResult:
     free_url = None
     if access is not Access.NO_KNOWN_FREE_COPY:
         free_url = web_url(oa.get("oa_url")) or web_url(best.get("pdf_url")) or web_url(best.get("landing_page_url"))
+    url = web_url(primary.get("landing_page_url")) or (f"https://doi.org/{doi}" if doi else None)
     year = work.get("publication_year")
     raw_id = work.get("id") if isinstance(work.get("id"), str) else ""
     return SourceResult(
@@ -115,6 +128,30 @@ def _result(work: dict, rank: int) -> SourceResult:
         language=clean_text(work.get("language")),
         doi=doi,
         access=access,
-        url=web_url(primary.get("landing_page_url")) or (f"https://doi.org/{doi}" if doi else None),
+        url=url,
         free_url=free_url,
+        other_copies=_other_copies(work, {free_url, url}) if access is not Access.NO_KNOWN_FREE_COPY else (),
     )
+
+
+def _other_copies(work: dict, shown: set[str | None]) -> tuple[Copy, ...]:
+    copies, seen = [], set(shown)
+    locations = work.get("locations")
+    for loc in locations if isinstance(locations, list) else []:
+        loc = _dict(loc)
+        if loc.get("is_oa") is not True:
+            continue
+        link = web_url(loc.get("pdf_url")) or web_url(loc.get("landing_page_url"))
+        if not link or link in seen:
+            continue
+        seen.add(link)
+        version = loc.get("version")
+        copies.append(Copy(
+            url=link,
+            host=host_of(link),
+            name=clean_text(_dict(loc.get("source")).get("display_name")),
+            version=VERSIONS.get(version) if isinstance(version, str) else None,
+        ))  # fmt: skip
+        if len(copies) == MAX_OTHER_COPIES:
+            break
+    return tuple(copies)

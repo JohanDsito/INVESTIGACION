@@ -35,6 +35,16 @@ class SourceError(Exception):
 
 
 @dataclass(frozen=True)
+class Copy:
+    """Otra copia abierta del mismo trabajo (otro sitio), para cuando el enlace principal no abre."""
+
+    url: str
+    host: str  # nombre del sitio («repositorio.uni.edu.co»)
+    name: str | None  # nombre de la revista o el repositorio, si la fuente lo da
+    version: str | None  # «versión publicada», «versión aceptada»…, si la fuente lo da
+
+
+@dataclass(frozen=True)
 class SourceResult:
     source: str  # clave de SOURCE_NAMES
     source_id: str  # identificador en la fuente (W123 en OpenAlex)
@@ -51,6 +61,7 @@ class SourceResult:
     url: str | None  # página del documento en la fuente o en la editorial (o el DOI)
     free_url: str | None  # copia gratuita, si la fuente la conoce
     doc_group: str | None = None  # grupo de tipo de documento (solo el Banco Mundial: worldbank.GROUP_LABELS)
+    other_copies: tuple[Copy, ...] = ()  # otras copias abiertas, sin la de free_url ni la de url
 
     @property
     def doi_url(self) -> str | None:
@@ -82,6 +93,11 @@ def web_url(raw: object) -> str | None:
     value = raw.strip()
     parts = urlsplit(value)
     return value if parts.scheme in ("http", "https") and parts.netloc else None
+
+
+def host_of(url: str) -> str:
+    host = urlsplit(url).hostname or ""
+    return host[4:] if host.startswith("www.") else host
 
 
 def clean_text(raw: object) -> str | None:

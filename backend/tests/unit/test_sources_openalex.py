@@ -229,3 +229,63 @@ def test_an_empty_query_is_rejected_before_asking():
     with pytest.raises(ValueError):
         openalex.search("   ", fetch=fetch, api_key=None, limit=5, timeout=10)
     assert fetch.calls == []
+
+
+# --- Otras copias abiertas (propuesta aprobada el 27 dic. 2026) ------------------------------------
+
+
+def loc(url=None, pdf=None, is_oa=True, source=None, version=None):
+    return {"is_oa": is_oa, "landing_page_url": url, "pdf_url": pdf, "version": version,
+            "source": {"display_name": source} if source else None}  # fmt: skip
+
+
+def open_work(locations, oa_url="https://revista.example/a.pdf"):
+    return work(open_access={"is_oa": True, "oa_status": "gold", "oa_url": oa_url}, locations=locations)
+
+
+def test_the_locations_are_asked_for():
+    fetch = FakeFetch(response())
+    openalex.search("x", fetch=fetch, api_key=None, limit=5, timeout=10)
+    assert "locations" in parse_qs(urlsplit(fetch.calls[0][0]).query)["select"][0].split(",")
+
+
+def test_every_other_open_copy_is_listed_with_its_site_and_version():
+    w = open_work([
+        loc("https://revista.example/a", pdf="https://revista.example/a.pdf", source="Revista", version="publishedVersion"),
+        loc("https://repositorio.uni.example/handle/1", pdf="https://repositorio.uni.example/1.pdf",
+            source="Repositorio Uni", version="acceptedVersion"),
+        loc("https://arxiv.example/abs/2", version="submittedVersion"),
+        loc("https://cerrado.example/x", is_oa=False),
+    ])  # fmt: skip
+    [r] = openalex.search("x", fetch=FakeFetch(response(w)), api_key=None, limit=5, timeout=10).results
+    assert r.free_url == "https://revista.example/a.pdf"
+    assert [(c.url, c.host, c.name, c.version) for c in r.other_copies] == [
+        ("https://repositorio.uni.example/1.pdf", "repositorio.uni.example", "Repositorio Uni", "versión aceptada"),
+        ("https://arxiv.example/abs/2", "arxiv.example", None, "versión enviada (preimpresión)"),
+    ]  # la copia principal no se repite y la cerrada no cuenta
+
+
+def test_repeated_and_non_web_copies_are_dropped():
+    w = open_work([
+        loc("https://repo.example/1"), loc("https://repo.example/1"), loc("javascript:alert(1)"), loc(None, pdf=None),
+    ])  # fmt: skip
+    [r] = openalex.search("x", fetch=FakeFetch(response(w)), api_key=None, limit=5, timeout=10).results
+    assert [c.url for c in r.other_copies] == ["https://repo.example/1"]
+
+
+def test_other_copies_are_capped():
+    w = open_work([loc(f"https://repo{i}.example/x") for i in range(25)])
+    [r] = openalex.search("x", fetch=FakeFetch(response(w)), api_key=None, limit=5, timeout=10).results
+    assert len(r.other_copies) == openalex.MAX_OTHER_COPIES
+
+
+def test_a_closed_work_has_no_other_copies():
+    w = work(locations=[loc("https://repo.example/1", is_oa=False)])
+    [r] = openalex.search("x", fetch=FakeFetch(response(w)), api_key=None, limit=5, timeout=10).results
+    assert r.other_copies == ()
+
+
+def test_an_unknown_version_is_left_out():
+    w = open_work([loc("https://repo.example/1", version="draftVersionX")])
+    [r] = openalex.search("x", fetch=FakeFetch(response(w)), api_key=None, limit=5, timeout=10).results
+    assert r.other_copies[0].version is None

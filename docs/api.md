@@ -231,6 +231,11 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     del n.º `n`; `possible_duplicates` los cuenta. Motivos: `same_doi`, `same_title_year`,
     `same_title`, `other_version`, `similar_title` (solo cambian artículos o preposiciones) y
     `title_prefix` (un título es el comienzo del otro). Detalle en `api.sources.duplicates`.
+  - **Otras copias:** `other_copies` = lista de `{url, host, name, version}` con las copias abiertas que
+    conoce OpenAlex (`locations`), sin la de `free_url` ni la de `url`, hasta 10 (vacía en el Banco
+    Mundial). La interfaz añade, sin consultar nada al buscar, un enlace a la Wayback Machine
+    (`https://web.archive.org/web/<dirección>`, de la copia gratuita o de la página; nunca de un DOI) y
+    la búsqueda del título entre comillas en Google Académico (la hace el investigador en su navegador).
   - **Tipo de documento del Banco Mundial:** cada resultado lleva `doc_group` (`study`,
     `project_evaluation`, `project_admin`, `other`; `null` en OpenAlex) y `doc_group_label`, que salen de
     `docty` y `majdocty` (`api.sources.worldbank`). `wb_scope` elige qué tipos se piden: `all` (por

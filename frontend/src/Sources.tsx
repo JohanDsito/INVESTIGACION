@@ -1,21 +1,25 @@
 // Buscar fuentes en internet (CLAUDE.md §17): OpenAlex y Banco Mundial, con su acceso. Nada se une ni se esconde:
 // los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón). Cada resultado
 // del Banco Mundial dice su tipo, con un filtro en pantalla, y se puede elegir qué tipos traer (por defecto, todo).
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Api } from "./api";
 import { errorText } from "./parts";
 import {
   ACCESS_LABELS,
   ACCESS_ORDER,
   accessCounts,
+  archiveUrl,
+  copyLabel,
   DOC_GROUP_LABELS,
   DOC_GROUP_ORDER,
   filterResults,
   groupCounts,
   duplicateOfText,
   languageName,
+  LINK_HELP,
   metaText,
   resultLinks,
+  scholarUrl,
   SOURCES,
   sourcesPath,
   statusText,
@@ -267,6 +271,7 @@ export function Sources({ api }: Props) {
                     Se muestran {visible.length} de {result.results.length} resultados (filtros activos).
                   </p>
                 )}
+                <p className="muted link-help">{LINK_HELP}</p>
                 <ol className="hits">
                   {visible.map((r) => (
                     <li key={r.number}>
@@ -298,9 +303,20 @@ interface CardProps {
   headShown: boolean;
 }
 
+function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  return (
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+      <span className="sr-only"> (se abre en otra pestaña)</span>
+    </a>
+  );
+}
+
 function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
   const meta = metaText(r);
   const links = resultLinks(r);
+  const archive = archiveUrl(r);
+  const scholar = scholarUrl(r);
   const language = languageName(r.language);
   const goToHead = () => {
     const head = r.duplicate ? document.getElementById(cardId(r.duplicate.of)) : null;
@@ -340,20 +356,32 @@ function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
         {[`Fuente: ${r.source_name}`, typeName(r), language ? `idioma: ${language}` : null].filter(Boolean).join(" · ")}
       </p>
       {links.length > 0 && (
-      <div className="actions">
-        {links.map((link, i) => (
-          <a
-            key={link.href}
-            className={i === 0 ? "link-button primary" : "link-button"}
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {link.label}
-            <span className="sr-only"> (se abre en otra pestaña)</span>
-          </a>
-        ))}
-      </div>
+        <div className="actions">
+          {links.map((link, i) => (
+            <ExternalLink key={link.href} href={link.href} className={i === 0 ? "link-button primary" : "link-button"}>
+              {link.label}
+            </ExternalLink>
+          ))}
+        </div>
+      )}
+      {r.other_copies.length > 0 && (
+        <details className="other-copies">
+          <summary>Otras copias ({r.other_copies.length})</summary>
+          <ul>
+            {r.other_copies.map((c) => (
+              <li key={c.url}>
+                <ExternalLink href={c.url}>{copyLabel(c)}</ExternalLink>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {(archive || scholar) && (
+        <p className="fallback-links">
+          <span className="muted">¿No abre?</span>
+          {archive && <ExternalLink href={archive}>Buscar en el archivo web</ExternalLink>}
+          {scholar && <ExternalLink href={scholar}>Buscar el título en Google Académico</ExternalLink>}
+        </p>
       )}
     </article>
   );

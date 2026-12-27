@@ -168,6 +168,17 @@ texto y no solo con color:
   pago**: el botón **Ver dónde conseguirlo** lleva a la página de la editorial o al DOI. Si existe
   en tu universidad o en una biblioteca, puede que la consigas allí.
 
+**Si un enlace no abre** (el sitio no responde o dice «Not Found»), no es un fallo del sistema: los
+enlaces los da la fuente y a veces el sitio se cae o mueve el archivo. Cada tarjeta ofrece alternativas:
+
+- **Otras copias (N):** las demás copias abiertas que conoce OpenAlex (la revista, el repositorio de
+  una universidad, un servidor de preimpresiones), con el nombre del sitio y, si se sabe, la versión
+  («versión publicada», «versión aceptada», «versión enviada (preimpresión)»). Para citar, usa la
+  versión publicada si la hay.
+- **Buscar en el archivo web:** abre la copia que guardó la Wayback Machine. Si no hay ninguna, la
+  propia página lo dice. Es una copia guardada: puede ser de otra fecha.
+- **Buscar el título en Google Académico:** busca el título exacto, por si está en otro sitio.
+
 Los enlaces abren en otra pestaña. **«Ya está en tu biblioteca»** aparece cuando el título coincide con
 un documento que ya cargaste; es una pista, porque dos ediciones pueden tener el mismo título.
 

@@ -1149,6 +1149,55 @@ button.link-back {
   border: 1.5px dotted var(--border-strong);
 }
 
+/* Si un enlace no abre: otras copias, el archivo web y Google Académico. Enlaces de texto, sin competir
+   con el botón principal; cada uno con área de toque suficiente. */
+.link-help {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.other-copies {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.other-copies summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.other-copies ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.other-copies a,
+.fallback-links a {
+  color: var(--accent-ink);
+  overflow-wrap: anywhere;
+}
+
+.fallback-links {
+  margin: 0.25rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  font-size: 0.875rem;
+}
+
+.fallback-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .source-status {
   list-style: none;
   margin: 0;

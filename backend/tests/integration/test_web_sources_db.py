@@ -221,3 +221,20 @@ def test_an_unknown_world_bank_scope_is_rejected(setup):
     r = _get(client, token, wb_scope="admin")
     assert r.status_code == 422 and "error" in r.json()
     assert sources.calls == []
+
+
+def test_other_open_copies_reach_the_screen(setup):
+    client, sources, token, _ = setup
+    w = oa_work("W5", "Un trabajo con varias copias", status="green")
+    w["locations"] = [
+        {"is_oa": True, "landing_page_url": "https://repo.example/a.pdf", "pdf_url": None, "version": None, "source": None},
+        {"is_oa": True, "landing_page_url": "https://otro.repo.example/h/1", "pdf_url": "https://otro.repo.example/1.pdf",
+         "version": "acceptedVersion", "source": {"display_name": "Repositorio Uno"}},
+    ]  # fmt: skip
+    sources.oa = [w]
+    [r] = [x for x in _get(client, token).json()["results"] if x["source_id"] == "W5"]
+    assert r["free_url"] == "https://repo.example/a.pdf"
+    assert r["other_copies"] == [{"url": "https://otro.repo.example/1.pdf", "host": "otro.repo.example",
+                                  "name": "Repositorio Uno", "version": "versión aceptada"}]  # fmt: skip
+    wb = [x for x in _get(client, token).json()["results"] if x["source"] == "worldbank"][0]
+    assert wb["other_copies"] == []

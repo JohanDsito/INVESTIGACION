@@ -282,6 +282,14 @@ export interface DuplicateMark {
   label: string;
 }
 
+/** Otra copia abierta del mismo trabajo, por si el enlace principal no abre. */
+export interface SourceCopy {
+  url: string;
+  host: string;
+  name: string | null;
+  version: string | null;
+}
+
 export interface SourceResult {
   number: number;
   source: SourceId;
@@ -304,6 +312,7 @@ export interface SourceResult {
   duplicate: DuplicateMark | null;
   doc_group: DocGroup | null; // solo el Banco Mundial
   doc_group_label: string | null;
+  other_copies: SourceCopy[];
 }
 
 export interface SourcesResponse {

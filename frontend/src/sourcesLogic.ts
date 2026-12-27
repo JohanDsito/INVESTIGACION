@@ -1,6 +1,6 @@
 // Buscar fuentes en internet (CLAUDE.md §17): dirección de la consulta, filtros y textos de cada tarjeta.
 import { plural } from "./logic";
-import type { AccessCode, DocGroup, SourceId, SourceResult, SourceStatus, WorldBankScope } from "./types";
+import type { AccessCode, DocGroup, SourceCopy, SourceId, SourceResult, SourceStatus, WorldBankScope } from "./types";
 
 export const SOURCES: { id: SourceId; label: string; help: string }[] = [
   { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
@@ -143,4 +143,36 @@ export function resultLinks(r: SourceResult): { href: string; label: string }[] 
   add(r.url, r.access === "no_known_free_copy" || r.access === "paid" ? "Ver dónde conseguirlo" : "Ver en la fuente");
   add(r.doi_url, `DOI ${r.doi}`);
   return links;
+}
+
+// --- Si un enlace no abre (propuesta aprobada el 27 dic. 2026) --------------------------------------
+// Los enlaces los da la fuente y a veces cambian o el sitio se cae. Alternativas, sin consultar nada al buscar:
+// otras copias abiertas, la copia guardada por el archivo web y el título en Google Académico.
+
+export const LINK_HELP =
+  "Si un enlace no abre, prueba otra copia o el archivo web: los enlaces los da la fuente y a veces cambian o el sitio se cae.";
+
+/** «Repositorio Uni (repo.uni.example) · versión aceptada». */
+export function copyLabel(c: SourceCopy): string {
+  const where = c.name ? `${c.name} (${c.host})` : c.host;
+  return c.version ? `${where} · ${c.version}` : where;
+}
+
+/** La copia guardada por la Wayback Machine de la copia gratuita (o de la página). No del DOI: es solo una redirección. */
+export function archiveUrl(r: SourceResult): string | null {
+  const target = r.free_url ?? r.url;
+  if (!target) return null;
+  let host: string;
+  try {
+    host = new URL(target).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (host === "doi.org" || host === "dx.doi.org") return null;
+  return `https://web.archive.org/web/${target}`;
+}
+
+/** Búsqueda del título exacto en Google Académico: la hace el investigador en su navegador (sin raspado). */
+export function scholarUrl(r: SourceResult): string | null {
+  return r.title ? `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${r.title}"`)}` : null;
 }
