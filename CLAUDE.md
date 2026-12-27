@@ -878,7 +878,8 @@ Si algo aquí contradice una sección anterior, manda esta sección.
          - después: `pages.ocr_needs_review` booleana, NOT NULL, falsa por defecto; regla `pages_ocr_review_needs_ocr` validada; `anon` y `authenticated` sin permisos sobre la columna; 12 MB; repetir `migrar` no cambia nada.
          - Push de `b05fad1` y `6d8f97f`; Render publicó en ~1 min. `/health` 200 (`database: ok`) y `/search` sin sesión 401.
          - `search()` y `verify()` contra Supabase desde este PC, en una transacción de solo lectura: 0 resultados y «no encontrada», sin errores.
-         - **No verificado:** una búsqueda y una verificación **con sesión a través de Render**: requiere la sesión del desarrollador (Claude no usa su contraseña).
+         - **Con sesión a través de Render** (27 dic. 2026, el desarrollador en la interfaz, cuenta `investigador`, con Brave; tras publicar `f3635d8`): entrar, «Mi biblioteca» vacía con su mensaje, buscar «calidad», verificar una cita y «Mis evidencias», todo sin errores. `/health` 200 y `/search` sin sesión 401 tras publicar.
+         - **No verificado en Render:** la marca «OCR por verificar» en una evidencia (hace falta un documento cargado; los de prueba no van a la base real). Solo probada en local.
    - **Forzar OCR** (decisión del 27 dic. 2026; procesador 0.4.0, JSON 1.3, sin migración). **Hecho y probado en local:**
      - `procesar … --forzar-ocr 95-119,290` (páginas **del PDF**). Antes de empezar comprueba los rangos (orden, que existan en el PDF; mensajes en español) y Tesseract.
      - La página forzada se lee y se comprueba igual, pero su texto sale del OCR: `text_source = ocr`, `ocr.forced = true`, `ocr.layer_similarity` (parecido con la capa original, 0–100 %, palabra por palabra) y `ocr.layer_chars` (largo de la capa). **El texto de la capa no se guarda** (con prueba).
@@ -928,7 +929,6 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Pendiente:**
      - la lista de Edge, que hace el desarrollador;
      - la comprobación de Render en solo lectura;
-     - una búsqueda y una verificación con sesión a través de Render (la hace el desarrollador en la interfaz).
 
 **Criterios de aceptación del Paso 4**
 1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.
