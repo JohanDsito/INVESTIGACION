@@ -86,7 +86,8 @@ export function fieldLabel(name: string, lists: Lists | null): string {
 export function historyText(entry: HistoryEntry, lists: Lists | null): string {
   switch (entry.action) {
     case "saved":
-      return "Guardada";
+      // El servidor solo pone detalle si se guardó desde una página con OCR por verificar.
+      return entry.detail ?? "Guardada";
     case "edited": {
       const names = (entry.detail ?? "").split(",").map((n) => n.trim()).filter(Boolean);
       return names.length ? `Editada: ${names.map((n) => fieldLabel(n, lists)).join(", ")}` : "Editada";

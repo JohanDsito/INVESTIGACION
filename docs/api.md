@@ -408,8 +408,14 @@ existe, 422 si el cuerpo no tiene la forma esperada.
   `is_sure` ni la etiqueta. La interfaz lo muestra aparte de la página, con texto y borde punteado: «OCR por
   verificar (PDF N): … puede faltar texto; una cita «no encontrada» puede deberse al escaneo». En el
   verificador va también en «Lo más parecido». Al ubicar o guardar una evidencia en esa página, la API añade
-  un aviso. `buscar` y `verificar` (línea de comandos) muestran la misma marca. Las evidencias ya guardadas no
-  guardan la marca.
+  un aviso. `buscar` y `verificar` (línea de comandos) muestran la misma marca. Las páginas de una evidencia
+  no llevan `ocr_review` (se leen de la evidencia, no de la página): ver el punto siguiente.
+- **Evidencias desde una página con OCR por verificar** (sin migración): al guardar, si alguna página de la
+  evidencia tiene la marca, la entrada `evidence_saved` del registro de acciones lleva `ocr_review_pages`
+  (páginas del PDF); si no, no se guarda nada. `GET /evidences/{evid_id}` da entonces `ocr_review_pages` y,
+  en el historial, la entrada «saved» con el detalle «Guardada desde una página con OCR por verificar (PDF N)».
+  Sin la marca, la respuesta no trae el campo. La interfaz lo muestra arriba del detalle, con texto y borde
+  punteado.
 - **Abrir PDF en esa página:** `#page=N` con la página **del PDF** de la coincidencia (o la primera del
   fragmento), nunca la impresa. La pestaña se abre en el mismo clic con `window.open("", "_blank")` (sin
   `noopener`, para conservar la referencia), se le pone `opener = null` en seguida y, cuando llega el enlace

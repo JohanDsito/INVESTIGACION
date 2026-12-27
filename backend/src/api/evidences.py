@@ -149,6 +149,8 @@ class Evidence:
     verifier_passage: str | None = None
     verifier_similarity: float | None = None
     history: tuple[HistoryEntry, ...] | None = None
+    # Páginas del PDF con «OCR por verificar» al guardarla (del historial); vacía si no había ninguna.
+    ocr_review_pages: tuple[int, ...] | None = None
 
     @property
     def pages(self) -> tuple[PageRef, ...]:
@@ -416,8 +418,8 @@ def save_from_chunk(
     clean = _clean_fields(conn, fields, editing=False)
     warnings = _excerpt_warnings(found)
     evid_id = _insert(conn, document_id, found.text, found.pages, source_file, chunk_id, clean)
-    record(conn, "evidence_saved", actor.username, user_id=actor.user_id,
-           detail={"evid_id": evid_id, "doc_id": doc_id, "source": "chunk"})  # fmt: skip
+    detail = {"evid_id": evid_id, "doc_id": doc_id, "source": "chunk"} | _ocr_review_detail(found.pages)
+    record(conn, "evidence_saved", actor.username, user_id=actor.user_id, detail=detail)
     return EvidenceResult(get_evidence(conn, evid_id), tuple(warnings))
 
 
@@ -465,9 +467,20 @@ def save_from_quote(
     warnings.extend(_page_warnings(chosen.pages))
     trace = {"verifier_passage": chosen.passage, "verifier_similarity": similarity}
     evid_id = _insert(conn, document_id, quote.strip(), chosen.pages, source_file, None, clean, trace)
+    detail = {"evid_id": evid_id, "doc_id": doc_id, "source": "verifier", "similarity": similarity}
     record(conn, "evidence_saved", actor.username, user_id=actor.user_id,
-           detail={"evid_id": evid_id, "doc_id": doc_id, "source": "verifier", "similarity": similarity})  # fmt: skip
+           detail=detail | _ocr_review_detail(chosen.pages))  # fmt: skip
     return EvidenceResult(get_evidence(conn, evid_id), tuple(warnings), similarity=similarity)
+
+
+def _ocr_review_detail(pages: Sequence[PageRef]) -> dict:
+    """Marca «OCR por verificar» para el registro: solo si alguna página la tiene; si no, nada."""
+    marked = [p.pdf_page for p in pages if p.ocr_review]
+    return {"ocr_review_pages": marked} if marked else {}
+
+
+def ocr_review_note(pages: Sequence[int]) -> str:
+    return f"Guardada desde una página con OCR por verificar (PDF {', '.join(str(n) for n in pages)})"
 
 
 def _page_warnings(pages: Sequence[PageRef]) -> list[str]:
@@ -550,7 +563,7 @@ def get_evidence(conn: psycopg.Connection, evid_id: str, *, with_history: bool =
     if row is None:
         raise EvidenceNotFound(f"No existe la evidencia {evid_id}.")
     if with_history:
-        row["history"] = _history(conn, evid_id)
+        row["history"], row["ocr_review_pages"] = _history(conn, evid_id)
     return Evidence(**row)
 
 
@@ -570,15 +583,18 @@ def list_evidences(
     return [Evidence(**r) for r in rows]
 
 
-def _history(conn: psycopg.Connection, evid_id: str) -> tuple[HistoryEntry, ...]:
+def _history(conn: psycopg.Connection, evid_id: str) -> tuple[tuple[HistoryEntry, ...], tuple[int, ...]]:
+    """Historial y páginas con «OCR por verificar» al guardarla."""
     entries = []
+    ocr_pages: tuple[int, ...] = ()
     for action, username, at, detail in conn.execute(
         "SELECT action, username, at, detail FROM admin.audit_log "
         "WHERE action IN ('evidence_saved', 'evidence_edited') AND detail->>'evid_id' = %s ORDER BY id",
         (evid_id,),
     ):
         if action == "evidence_saved":
-            entries.append(HistoryEntry("saved", username, at, None))
+            ocr_pages = tuple(detail.get("ocr_review_pages") or ())
+            entries.append(HistoryEntry("saved", username, at, ocr_review_note(ocr_pages) if ocr_pages else None))
         else:
             entries.append(HistoryEntry("edited", username, at, ", ".join(detail.get("fields", []))))
     for action, username, at, reason in conn.execute(
@@ -587,7 +603,7 @@ def _history(conn: psycopg.Connection, evid_id: str) -> tuple[HistoryEntry, ...]
         (evid_id,),
     ):
         entries.append(HistoryEntry("discarded" if action == "discard" else "restored", username, at, reason))
-    return tuple(sorted(entries, key=lambda h: h.at))
+    return tuple(sorted(entries, key=lambda h: h.at)), ocr_pages
 
 
 # --- Editar, descartar y restaurar ----------------------------------------------------------

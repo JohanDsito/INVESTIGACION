@@ -49,7 +49,11 @@ Parámetros con que se generó el archivo: `ocr_lang` (ej. `spa+eng+fra`), `ocr_
 `min_word_ratio` (umbrales para decidir si una página necesita OCR), `chunk_target_chars`, `chunk_overlap_chars`
 y, desde la versión 1.3, `force_ocr`: lista de rangos `[desde, hasta]` de páginas **del PDF** cuyo texto se forzó a
 salir del OCR (`--forzar-ocr`), ordenados y unidos (`[]` si no se forzó ninguna). Cada página de esos rangos tiene
-`text_source = ocr` con `ocr.forced = true` (o es una página fallida, `none`).
+`text_source = ocr` con `ocr.forced = true` (o es una página fallida, `none`). **Página impresa de una página
+forzada** (procesador 0.4.1): se detecta con la capa original (sus líneas del borde, que solo se guardan en la
+carpeta de trabajo) y el texto sale del OCR. Si la capa y el OCR dan números distintos, queda nula y por verificar;
+si la capa no es legible o no pasa la comprobación (`text_layer.status` distinto de `text`), se usa el OCR, como sin forzar. `printed.raw` es entonces la lectura de la capa, y `printed.source_line`
+apunta a la línea del OCR con el mismo número (o es `null` si el OCR no lo leyó).
 
 ## `manual_rules`
 

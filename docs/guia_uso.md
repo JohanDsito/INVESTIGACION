@@ -83,7 +83,8 @@ texto»**.
   y la página tener el aviso a la vez.
 - En esas páginas, **una búsqueda o una cita «no encontrada» puede deberse al escaneo**, no a que el
   pasaje no exista. Abre el PDF en esa página y mira la imagen antes de dar la cita por no encontrada.
-- Al guardar una evidencia de esa página, el formulario te pide comparar el extracto con la imagen.
+- Al guardar una evidencia de esa página, el formulario te pide comparar el extracto con la imagen. La
+  evidencia lo recuerda: su detalle y su historial dicen «Guardada desde una página con OCR por verificar».
 - El aviso no lo detecta todo: una línea perdida que el sistema no vio no se marca. Ante la duda
   con un escaneo, mira la imagen.
 

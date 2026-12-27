@@ -70,6 +70,8 @@ describe("historial", () => {
   it("dice qué pasó con el nombre de los campos de la hoja 09", () => {
     const l = lists();
     expect(historyText({ action: "saved", username: "inv", at: "", detail: null }, l)).toBe("Guardada");
+    const ocrNote = "Guardada desde una página con OCR por verificar (PDF 96)";
+    expect(historyText({ action: "saved", username: "inv", at: "", detail: ocrNote }, l)).toBe(ocrNote);
     expect(historyText({ action: "edited", username: "inv", at: "", detail: "notes, claim" }, l)).toBe(
       "Editada: Observaciones, Afirmación que sustenta u objeta",
     );

@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from enum import Enum
 from pathlib import Path
@@ -510,6 +510,32 @@ def detect_printed_pages(
     if manual_rules:
         _apply_manual_rules(results, manual_rules)
     return [results[p.pdf_page] for p in pages]
+
+
+def merge_forced_printed(
+    layer: list[PrintedPage], ocr: list[PrintedPage], forced: set[int] | frozenset[int]
+) -> list[PrintedPage]:
+    """Página impresa de un documento con OCR forzado (decisión del 27 dic. 2026).
+
+    ``layer`` se detectó con la capa original (en las páginas forzadas, con sus líneas del borde) y
+    ``ocr`` con el texto del OCR. Vale la detección con la capa. En una página forzada que la tiene:
+    - si los dos dan números distintos, nula y por verificar, nunca uno de los dos;
+    - si dan el mismo, la lectura de la capa, con la línea del OCR que lleva el número (la que la
+      limpieza quita del texto de los fragmentos);
+    - si el OCR no da número, el de la capa, sin línea que quitar.
+    El ajuste manual no se toca.
+    """
+    merged: list[PrintedPage] = []
+    for a, b in zip(layer, ocr, strict=True):
+        if a.pdf_page not in forced or a.confidence is Confidence.MANUAL:
+            merged.append(a)
+        elif a.printed_page is not None and b.printed_page is not None and a.printed_page != b.printed_page:
+            merged.append(PrintedPage(a.pdf_page, None, None, None, Confidence.NONE, True, None))
+        elif a.printed_page is not None and b.printed_page == a.printed_page:
+            merged.append(replace(a, source_line=b.source_line))
+        else:
+            merged.append(replace(a, source_line=None))
+    return merged
 
 
 def long_null_runs(results: list[PrintedPage], min_len: int = LONG_NULL_RUN) -> list[tuple[int, int]]:

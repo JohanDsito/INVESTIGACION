@@ -224,6 +224,8 @@ export interface Evidence {
   updated_at: string;
   verifier_passage: string | null;
   verifier_similarity: number | null;
+  /** Solo si al guardarla alguna página tenía «OCR por verificar» (viene con el detalle). */
+  ocr_review_pages?: number[];
   history?: HistoryEntry[];
 }
 

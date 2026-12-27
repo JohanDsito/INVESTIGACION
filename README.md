@@ -35,6 +35,11 @@ Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng
   comprobando; el JSON guarda el parecido entre el OCR y la capa (0–100 %, palabra por palabra) y el largo de
   la capa, **sin su texto**. Comprueba Tesseract y los rangos antes de empezar. Cambiar los rangos rehace solo
   las páginas que entran o salen; quitar la opción las devuelve a su capa de texto.
+  - La página impresa de esas páginas se detecta con la capa original; si la capa y el OCR dan números
+    distintos, queda nula y por verificar. Si la capa no sirve (vacía, de mala calidad o ilegible), se usa el OCR.
+  - Lleva unos 2–3 s por página (unos 47 min para un libro de 1.000 páginas, estimado): conviene hacerlo por
+    tramos (`--forzar-ocr 1-200`, luego `1-400`…). Cada tramo reutiliza lo ya hecho, y Ctrl+C se reanuda
+    repitiendo el mismo comando.
 
 - Genera `salida/<nombre del PDF>.json`. Esquema: [docs/esquema_json.md](docs/esquema_json.md).
 - Si se interrumpe (Ctrl+C, apagón), repetir el mismo comando continúa donde quedó.

@@ -53,9 +53,19 @@ from processor.output import (
     write_json_atomic,
 )
 from processor.page_ranges import Ranges, check_ranges, merge_ranges, ranges_to_pages
-from processor.printed_page import Confidence, PrintedPage, detect_printed_pages, load_manual_rules, long_null_runs
+from processor.printed_page import (
+    EDGE_LINES,
+    Confidence,
+    PrintedPage,
+    detect_printed_pages,
+    load_manual_rules,
+    long_null_runs,
+    merge_forced_printed,
+)
 
-PAGE_CACHE_VERSION = 4  # 2: extraction_error y páginas ilegibles; 3: OCR por verificar; 4: OCR forzado (27 dic. 2026)
+# 2: extraction_error y páginas ilegibles; 3: OCR por verificar; 4: OCR forzado; 5: líneas del borde de la capa
+# en las páginas forzadas, para su página impresa (27 dic. 2026)
+PAGE_CACHE_VERSION = 5
 UNREADABLE_LAYER = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
 WORK_DIR_NAME = ".trabajo"
 
@@ -139,18 +149,30 @@ def _ocr_record(result: OcrResult, forced: bool = False, layer: PageText | None 
     }  # fmt: skip
 
 
+def _edge_lines(text: PageText) -> list[dict]:
+    """Las líneas del borde (las que mira el detector de página impresa), no el resto del texto."""
+    order = sorted(range(len(text.lines)), key=lambda i: text.lines[i].top)
+    keep = sorted(set(order[:EDGE_LINES]) | set(order[-EDGE_LINES:]))
+    return [line_to_dict(text.lines[i]) for i in keep]
+
+
 def _process_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig, forced: bool = False) -> dict:
     try:
         text = extract_page(page, n)
     except PageExtractionError as exc:
         return _unreadable_page(pdf_path, page, n, config, str(exc), forced)
     check = check_page(text, min_chars=config.min_chars, min_word_ratio=config.min_word_ratio)
-    record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": check_to_dict(check), "extraction_error": None}
+    record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": check_to_dict(check), "extraction_error": None,
+              "layer_edge_lines": None}  # fmt: skip
     if check.needs_ocr or forced:
         # Forzada: un fallo del OCR detiene el proceso, no se cae en silencio a la capa de texto.
         result = ocr_pdf_page(pdf_path, n, lang=config.ocr_lang, dpi=config.ocr_dpi)
         record["text_source"] = "ocr"
         record["ocr"] = _ocr_record(result, forced, text)
+        if forced and not check.needs_ocr:
+            # Solo en la caché local: la página impresa se detecta con la capa (no va al JSON). Una capa
+            # que no pasa la comprobación (casi vacía, de mala calidad) no sirve: se usa el OCR, como sin forzar.
+            record["layer_edge_lines"] = _edge_lines(text)
         text = result.page
     else:
         record["text_source"] = "pdf_text_layer"
@@ -166,7 +188,8 @@ def _unreadable_page(
     pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig, error: str, forced: bool = False
 ) -> dict:
     """La capa de texto no es fiable: OCR de la página; si no se puede, página fallida sin texto."""
-    record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": dict(UNREADABLE_LAYER), "extraction_error": error}
+    record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": dict(UNREADABLE_LAYER), "extraction_error": error,
+              "layer_edge_lines": None}  # fmt: skip
     try:
         result = ocr_pdf_page(pdf_path, n, lang=config.ocr_lang, dpi=config.ocr_dpi)
     except (OcrUnavailableError, RuntimeError, OSError):  # sin Tesseract o con un error del OCR
@@ -183,7 +206,7 @@ def _unreadable_page(
 
 _RECORD_KEYS = {
     "cache_version", "pdf_page", "width", "height", "char_count", "lines", "text_layer", "text_source", "ocr",
-    "extraction_error",
+    "extraction_error", "layer_edge_lines",
 }  # fmt: skip
 
 
@@ -265,6 +288,13 @@ def process_pdf(
 
     pages = [page_text_from_record(r) for r in records]
     printed = detect_printed_pages(pages, manual_rules=rules)
+    with_layer = {r["pdf_page"] for r in records if r["layer_edge_lines"]}
+    if with_layer:  # OCR forzado: la página impresa se detecta con la capa original
+        layer_pages = [
+            page_text_from_record({**r, "lines": r["layer_edge_lines"]}) if r["pdf_page"] in with_layer else p
+            for r, p in zip(records, pages)
+        ]
+        printed = merge_forced_printed(detect_printed_pages(layer_pages, manual_rules=rules), printed, with_layer)
     failed = tuple(r["pdf_page"] for r in records if r["text_source"] == "none")
     recovered = tuple(r["pdf_page"] for r in records if r["extraction_error"] and r["text_source"] == "ocr")
     for n in failed:  # sin texto no hay nada que verificar: nula y por verificar (salvo ajuste manual)

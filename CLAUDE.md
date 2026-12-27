@@ -865,13 +865,20 @@ Si algo aquí contradice una sección anterior, manda esta sección.
        - Marcó las 2 páginas de la muestra (en las líneas perdidas exactas) y 2 de 50 páginas de los libros: PDF 96 y 102 de *Biblioteca*, las dos con una línea realmente saltada.
        - 0 marcas en 10 páginas más de los libros. Unos 60–240 ms por página.
        - No medido cuántas pérdidas se le escapan.
-       - **Aprobada y hecha (27 dic. 2026), en local; 0017 no está aplicada en Supabase:**
+       - **Aprobada y hecha (27 dic. 2026):**
          - procesador: `ocr.mean_conf`, `ocr.unread_lines` y `ocr.needs_review` (JSON 1.2, caché de páginas 3); `procesar` lista las páginas con OCR por verificar; `subir` envía el bloque `ocr` sin las cajas de palabras;
          - migración `0017_ocr_review.sql`: `pages.ocr_needs_review`, solo verdadero en páginas `ocr`. Solo agrega una columna y una regla;
          - búsqueda, verificador y API: `ocr_review` en cada página, aparte de la confianza (no cambia `is_sure` ni la etiqueta); `buscar` y `verificar` lo muestran; ubicar o guardar una evidencia en esa página da un aviso;
          - interfaz: aviso con texto y borde punteado en los resultados, en cada aparición del verificador y en «Lo más parecido» («una cita "no encontrada" puede deberse al escaneo»);
-         - `docs/guia_uso.md` lo explica. La marca no se guarda en las evidencias.
+         - `docs/guia_uso.md` lo explica.
          - Con los escaneos de prueba reproduce las mismas marcas que la medición (las dos páginas de la muestra; PDF 96 y 102 de *Biblioteca*).
+       - **La evidencia recuerda la marca** (decisión del 27 dic. 2026; **sin migración**): solo si es verdadera, el registro de acciones `evidence_saved` guarda `ocr_review_pages` (las páginas del PDF marcadas) y el historial de la evidencia dice «Guardada desde una página con OCR por verificar (PDF N)». Si es falsa no se guarda nada. `GET /evidences/{evid_id}` da `ocr_review_pages` solo cuando hay alguna, y el detalle de «Mis evidencias» muestra el aviso. Vale desde el fragmento y desde el verificador (con pruebas).
+       - **0017 aplicada en Supabase (27 dic. 2026, con confirmación del desarrollador):**
+         - antes, en solo lectura: última migración 0016, sin la columna ni la regla, 0 documentos, 0 páginas y 0 evidencias;
+         - después: `pages.ocr_needs_review` booleana, NOT NULL, falsa por defecto; regla `pages_ocr_review_needs_ocr` validada; `anon` y `authenticated` sin permisos sobre la columna; 12 MB; repetir `migrar` no cambia nada.
+         - Push de `b05fad1` y `6d8f97f`; Render publicó en ~1 min. `/health` 200 (`database: ok`) y `/search` sin sesión 401.
+         - `search()` y `verify()` contra Supabase desde este PC, en una transacción de solo lectura: 0 resultados y «no encontrada», sin errores.
+         - **No verificado:** una búsqueda y una verificación **con sesión a través de Render**: requiere la sesión del desarrollador (Claude no usa su contraseña).
    - **Forzar OCR** (decisión del 27 dic. 2026; procesador 0.4.0, JSON 1.3, sin migración). **Hecho y probado en local:**
      - `procesar … --forzar-ocr 95-119,290` (páginas **del PDF**). Antes de empezar comprueba los rangos (orden, que existan en el PDF; mensajes en español) y Tesseract.
      - La página forzada se lee y se comprueba igual, pero su texto sale del OCR: `text_source = ocr`, `ocr.forced = true`, `ocr.layer_similarity` (parecido con la capa original, 0–100 %, palabra por palabra) y `ocr.layer_chars` (largo de la capa). **El texto de la capa no se guarda** (con prueba).
@@ -906,13 +913,22 @@ Si algo aquí contradice una sección anterior, manda esta sección.
        - **El OCR forzado pierde números de página impresa** (la regla «mejor nulo que equivocado» se cumple: **0 números distintos** en los dos libros):
          - *Biblioteca*: Tesseract lee mal los números «-47-» del encabezado («=p», «-55�»), así que el tramo forzado queda sin número. Con el detector de una sola secuencia, eso cambia también páginas **fuera del tramo**: el comienzo del tomo 1 (PDF 58–116) pierde su número y el tomo 2 gana PDF 547–610 (correctos: PDF 547 = p. 2, como la revisión a mano). En total 59 páginas pierden número y 64 lo ganan.
          - *History*: lee las versalitas de «PERIOD» distinto en cada página («Perron», «Perrop»), y 8 páginas pasan de alta a inferida, con el mismo número.
-       - **No verificado:** que estos resultados valgan para otros escaneos. Forzar todo *Biblioteca* (1.051 páginas) llevaría unos 47 min (estimación con la mediana).
-       - **Posible mejora (pendiente de decisión, no hecha):** en una página forzada, detectar la página impresa con la capa original, que se sigue leyendo, y tomar el texto del OCR.
+       - **No verificado:** que estos resultados valgan para otros escaneos.
+       - **Tiempo (estimación con la mediana, no medida):** forzar el OCR en un libro de 1.000 páginas toma **unos 47 minutos**. Conviene hacerlo **por tramos**, con la reanudación: `--forzar-ocr 1-200`, luego `1-400`, y así; cada vuelta reutiliza las páginas ya hechas de la carpeta de trabajo. Lo explica el README.
+     - **Página impresa de las páginas forzadas** (decisión del 27 dic. 2026; procesador 0.4.1, caché de páginas 5). **Hecho y probado en local:**
+       - el texto sale del OCR, pero la página impresa se detecta **con la capa original** (sus 2 primeras y 2 últimas líneas, `EDGE_LINES`, que se guardan solo en la caché de la carpeta de trabajo, nunca en el JSON);
+       - `merge_forced_printed` (`printed_page.py`): si la capa y el OCR dan **números distintos** para la misma página, queda **nula y por verificar**, nunca uno de los dos; si coinciden, se usa la línea del OCR para quitarla del texto; si solo la capa da número, se usa ese número; si la capa no da número, manda la capa (aunque el OCR lea uno); el ajuste manual manda siempre;
+       - si la capa no sirve (ilegible, o no pasa la comprobación: sin texto o de mala calidad), se usa el OCR, como sin forzar. **Corregido al medir** la revista forzada entera: su PDF 79 tiene una capa casi vacía («77 HUMOR», estado `no_text`) que ya iba a OCR sin forzar; al forzarla se usaban sus líneas, la racha se rompía y PDF 79–81 quedaban nulas (sin números equivocados). Prueba nueva con *Respuestas*;
+       - pruebas: 6 unitarias de la regla y 4 con *Respuestas* (encabezado del OCR dañado a propósito: la página conserva el número de la capa; la caché guarda solo las líneas del borde; capa ilegible o casi vacía: el OCR, como sin forzar).
+       - **Verificado (medido, con la corrección):**
+         - 25 páginas por libro: *Biblioteca* y *History* forzados dan **el mismo resumen de página impresa que sin forzar** (*Biblioteca* 427 / 33 / 591; *History* 465 / 104 / 35), 0 páginas con otra página impresa o confianza y 0 números distintos. Parecido, tiempos y palabras pegadas, iguales a la comparación anterior.
+         - Documentos enteros forzados: *Respuestas* (176 págs., 381 s) y la revista (84 págs., 242 s) dan la misma página y confianza que sin forzar en **todas** las páginas (176/176 y 84/84). Frente a sus tablas de referencia (13 y 15 filas verificadas): **0 números distintos**; las nulas con número esperado son las mismas que sin forzar (*Respuestas* PDF 8, 9, 114; revista PDF 6–8).
+       - **No verificado:** en las páginas forzadas de *Biblioteca* donde el OCR no leyó el número («=p»), esa línea dañada se queda en el texto del fragmento (no hay línea del OCR que coincida con el número para quitarla). No está medido cuánto afecta.
    - **Espacio según la densidad del texto (estimación por proporción, no medida):** el costo por página varía mucho: *History*, unos 26 kB por página, frente a unos 13 kB de los libros de Bourdieu. Con libros densos, 15.000 páginas podrían acercarse a **unos 400 MB, el 80 % del límite** de 0,5 GB.
    - **Pendiente:**
      - la lista de Edge, que hace el desarrollador;
      - la comprobación de Render en solo lectura;
-     - aplicar 0017 en Supabase (con confirmación) **antes de publicar este código en Render**: la búsqueda, el verificador y la carga leen y escriben `pages.ocr_needs_review`, y sin esa columna fallan.
+     - una búsqueda y una verificación con sesión a través de Render (la hace el desarrollador en la interfaz).
 
 **Criterios de aceptación del Paso 4**
 1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.

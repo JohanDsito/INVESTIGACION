@@ -298,6 +298,12 @@ function Detail({ api, lists, documents, evidence: e, mode, setMode, message, ha
         {e.discarded && <span className="source discarded">Descartada: {e.discard_reason}</span>}
       </div>
       {e.exported_at && <p className="note">Exportada a la matriz el {bogotaTime(e.exported_at)}.</p>}
+      {e.ocr_review_pages && e.ocr_review_pages.length > 0 && (
+        <p className="ocr-review" role="note">
+          <strong>Guardada desde una página con OCR por verificar (PDF {e.ocr_review_pages.join(", ")}).</strong> El OCR
+          dejó líneas sin leer en esa página: compara la cita con la imagen del PDF.
+        </p>
+      )}
       {message && (
         <div className="done" role="status">
           <p>{message.text}</p>

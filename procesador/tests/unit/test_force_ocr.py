@@ -91,3 +91,56 @@ def test_empty_texts():
 def test_similarity_is_rounded_to_one_decimal():
     value = layer_similarity("a b c", "a b d")
     assert value == round(value, 1)
+
+
+# --- página impresa de una página forzada: con la capa original ---------------------------------
+
+from processor.printed_page import Confidence, PrintedPage, merge_forced_printed  # noqa: E402
+
+
+def pp(n, label, conf=Confidence.HIGH, line=0, raw=None, review=False):
+    value = int(label) if label and label.isdigit() else None
+    return PrintedPage(n, label, value, "arabic" if label else None, conf, review, line if label else None,
+                       raw if raw is not None else label)  # fmt: skip
+
+
+NULL = Confidence.NONE
+
+
+def test_same_number_keeps_the_layer_reading_and_the_ocr_line():
+    """El número es el de la capa; la línea que la limpieza quita es la del texto del OCR."""
+    layer = [pp(1, "47", raw="-47-", line=0)]
+    ocr = [pp(1, "47", Confidence.INFERRED, line=3, raw="4 7")]
+    [r] = merge_forced_printed(layer, ocr, {1})
+    assert (r.printed_page, r.confidence, r.raw, r.source_line, r.needs_review) == ("47", Confidence.HIGH, "-47-", 3, False)
+
+
+def test_different_numbers_leave_the_page_null_and_to_review():
+    [r] = merge_forced_printed([pp(1, "47")], [pp(1, "41")], {1})
+    assert r.printed_page is None and r.printed_value is None and r.style is None
+    assert r.confidence is NULL and r.needs_review is True and r.source_line is None
+
+
+def test_ocr_without_number_keeps_the_layer_number_without_a_line_to_remove():
+    """El OCR leyó mal el número («=p»): vale el de la capa; no hay línea del OCR que señalar."""
+    [r] = merge_forced_printed([pp(1, "47")], [pp(1, None, NULL, review=True)], {1})
+    assert (r.printed_page, r.confidence, r.source_line) == ("47", Confidence.HIGH, None)
+
+
+def test_layer_without_number_stays_null_even_if_the_ocr_has_one():
+    """La página se detecta con la capa: el número que solo da el OCR no se toma."""
+    [r] = merge_forced_printed([pp(1, None, NULL, review=True)], [pp(1, "47")], {1})
+    assert r.printed_page is None and r.needs_review is True
+
+
+def test_pages_not_forced_keep_the_layer_detection():
+    layer = [pp(1, "46"), pp(2, "47")]
+    ocr = [pp(1, "99"), pp(2, "47")]
+    merged = merge_forced_printed(layer, ocr, {2})
+    assert merged[0] == layer[0]
+
+
+def test_manual_pages_are_not_touched():
+    manual = PrintedPage(1, "12", 12, "arabic", Confidence.MANUAL, False, None, None)
+    [r] = merge_forced_printed([manual], [pp(1, "99")], {1})
+    assert r == manual

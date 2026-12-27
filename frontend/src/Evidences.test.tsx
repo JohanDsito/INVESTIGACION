@@ -233,3 +233,36 @@ describe("Mis evidencias: editar, descartar y restaurar", () => {
     expect(sent).toEqual({});
   });
 });
+
+describe("Mis evidencias: OCR por verificar", () => {
+  const NOTE = "Guardada desde una página con OCR por verificar (PDF 96)";
+
+  it("el detalle avisa si se guardó desde una página con OCR por verificar, también en el historial", async () => {
+    const saved = { ...HISTORY[0], detail: NOTE };
+    const { api } = fakeApi({
+      "GET /evidences": () => listOf(evidence()),
+      "GET /evidences/EVID-001": () => json(200, { ...evidence(), ocr_review_pages: [96], history: [saved] }),
+    });
+    renderEvidences(api);
+    await userEvent.click(await screen.findByRole("button", { name: /EVID-001/ }));
+    const detail = await screen.findByRole("region", { name: "EVID-001" });
+    const note = within(detail).getByRole("note");
+    expect(note.textContent).toContain(NOTE);
+    expect(note.textContent).toContain("imagen");
+    expect(note.className).toContain("ocr-review");
+    expect(within(detail).getByRole("list", { name: "Historial" }).textContent).toContain(NOTE);
+  });
+
+  it("sin la marca, el detalle no dice nada de OCR", async () => {
+    const { api } = fakeApi({
+      "GET /evidences": () => listOf(evidence()),
+      "GET /evidences/EVID-001": () => json(200, { ...evidence(), history: HISTORY }),
+    });
+    renderEvidences(api);
+    await userEvent.click(await screen.findByRole("button", { name: /EVID-001/ }));
+    const detail = await screen.findByRole("region", { name: "EVID-001" });
+    expect(within(detail).queryByRole("note")).toBeNull();
+    expect(detail.textContent).not.toContain("OCR");
+  });
+});
+

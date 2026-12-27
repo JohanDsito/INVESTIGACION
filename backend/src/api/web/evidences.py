@@ -63,6 +63,8 @@ def _evidence(e: ev.Evidence) -> dict:
         "verifier_passage": e.verifier_passage,
         "verifier_similarity": e.verifier_similarity,
     }
+    if e.ocr_review_pages:  # solo cuando la había al guardarla
+        out["ocr_review_pages"] = list(e.ocr_review_pages)
     if e.history is not None:
         out["history"] = [
             {"action": h.action, "username": h.username, "at": h.at.isoformat(), "detail": h.detail}
