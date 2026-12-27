@@ -32,9 +32,27 @@ export function accessCounts(results: SourceResult[]): Map<AccessCode, number> {
   return counts;
 }
 
-/** Los resultados cuyo acceso está elegido y que salieron de alguna fuente elegida. */
-export function filterResults(results: SourceResult[], access: Set<AccessCode>, sources: Set<SourceId>): SourceResult[] {
-  return results.filter((r) => access.has(r.access) && r.found_in.some((f) => sources.has(f.source)));
+/** Los resultados con un acceso y una fuente elegidos; sin los posibles duplicados si se pidió ocultarlos. */
+export function filterResults(
+  results: SourceResult[],
+  access: Set<AccessCode>,
+  sources: Set<SourceId>,
+  hideDuplicates = false,
+): SourceResult[] {
+  return results.filter((r) => access.has(r.access) && sources.has(r.source) && !(hideDuplicates && r.duplicate));
+}
+
+export function summaryText(results: SourceResult[], duplicates: number): string {
+  const total = plural(results.length, "resultado", "resultados");
+  if (duplicates === 0) return `${total} · ninguno marcado como posible duplicado`;
+  return `${total} · ${plural(duplicates, "marcado como posible duplicado", "marcados como posibles duplicados")}`;
+}
+
+/** «del n.º 3 (OpenAlex)»: a qué resultado se parece un posible duplicado. */
+export function duplicateOfText(r: SourceResult, results: SourceResult[]): string | null {
+  if (!r.duplicate) return null;
+  const of = results.find((x) => x.number === r.duplicate?.of);
+  return of ? `n.º ${of.number} (${of.source_name})` : `n.º ${r.duplicate.of}`;
 }
 
 export function authorsText(r: SourceResult): string | null {
@@ -76,13 +94,7 @@ export function languageName(code: string | null): string | null {
 
 export function typeName(r: SourceResult): string | null {
   if (!r.doc_type) return null;
-  const fromOpenAlex = r.found_in.length > 0 && r.found_in[0].source === "openalex";
-  return fromOpenAlex ? (OPENALEX_TYPES[r.doc_type] ?? r.doc_type) : r.doc_type;
-}
-
-export function foundInText(r: SourceResult): string {
-  const names = [...new Set(r.found_in.map((f) => f.name))];
-  return `Encontrado en ${names.join(" y ")}`;
+  return r.source === "openalex" ? (OPENALEX_TYPES[r.doc_type] ?? r.doc_type) : r.doc_type;
 }
 
 /** Enlaces de la tarjeta, en orden: la copia gratuita, la página en la fuente y el DOI (sin repetir). */

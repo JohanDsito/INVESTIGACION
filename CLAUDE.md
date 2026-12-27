@@ -1018,4 +1018,21 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - **Problema de la unión, visto aquí:** el Banco Mundial tiene varios documentos distintos con el mismo título y año (planes de compras sucesivos del proyecto PACES), y la unión por título los junta en uno (hasta 6 en una tarjeta, que enlaza solo a uno). **Corregido (aprobado el 27 dic. 2026):** dos registros de la misma fuente con identificadores distintos ya no se unen por título, salvo en OpenAlex, donde sí son duplicados (en español unió 3 registros del mismo artículo); `TITLE_DUPLICATES_WITHIN` en `api.sources.merge`, con 4 pruebas. Con las mismas consultas: 36 → 37 hallazgos en español y 27 → 39 en inglés (cada plan de compras en su tarjeta: más ruido a la vista, pero ningún documento escondido). La unión entre fuentes sigue (el informe de 2008, OpenAlex + Banco Mundial).
      - El idioma lo da la fuente y a veces no corresponde: el Banco Mundial marca «English» documentos con título en español.
      - **Para el paso de sinónimos e idiomas:** conviene buscar en los dos idiomas a la vez y unir los resultados.
+   - **Posibles duplicados: se muestra todo y se etiqueta** (decisión del desarrollador, 27 dic. 2026; **reemplaza la unión de la tarea 3** y la corrección anterior). «Que todo lo investigado se muestre, con su etiqueta, y que el cliente escoja qué hacer.»
+     - `api.sources.duplicates` (sustituye a `api.sources.merge`): cada registro de cada fuente es un resultado numerado; los parecidos llevan `duplicate` (número del parecido, motivo y etiqueta en español) y salen justo debajo de él. `possible_duplicates` los cuenta.
+     - Motivos, del más seguro al menos: mismo DOI; mismo título y año; mismo título con un año ausente (6 palabras o más); título igual o casi igual con DOI distinto («puede ser otra versión»); solo cambian artículos o preposiciones; un título es el comienzo del otro (4 palabras con contenido o más en el corto).
+     - **Por palabras, no por porcentaje de letras** (cambio frente al plan, que decía «título casi igual (93 %)»): medido, «básica primaria» / «básica y media» se parecen un 91 % letra a letra y «…on Crime» / «…on Violence» un 93 %, y son trabajos distintos. Con palabras, cambiar una palabra con contenido basta para no marcar (con prueba).
+     - Interfaz: número en cada tarjeta, nota con borde discontinuo («Posible duplicado del n.º 2 (Banco Mundial): …»), sangría bajo su parecido, botón «Ir al n.º …» que lleva el foco a esa tarjeta, y botón **«Ocultar posibles duplicados (N)»**, apagado por defecto (aprobado).
+     - Pruebas: 18 unitarias (con casos en contra), la ruta reescrita (11) y 4 nuevas de Vitest (160 en total). Suite completa del backend: 939 pasan, 4 omitidas (las opcionales).
+     - **Comprobado en Chrome** (local, con la clave y las fuentes reales): «education quality Colombia» → 40 resultados, 14 marcados (11 planes de compras del proyecto PACES por «mismo título y año», el informe de 2008 OpenAlex / Banco Mundial y dos documentos del proyecto de Cundinamarca por «comienzo del otro»); «Ir al n.º 2» lleva el foco; ocultar deja 26 de 40.
+   - **Corregido al comprobar:** con el ratón encima, la pestaña activa (todas, no solo «Buscar fuentes») se volvía azul oscuro con el texto azul, ilegible: la regla general del hover de los botones ganaba por especificidad. Lo mismo habría pasado con «Ir al n.º …».
+   - **Tiempos en Render** (27 dic. 2026, con la clave, 20 por fuente, medidos en el navegador con la sesión del desarrollador; versión `ae5baa2`, la unión anterior: el tiempo lo ponen las fuentes):
+
+     | Consulta | 1.ª | 2.ª | 3.ª |
+     |---|---|---|---|
+     | «calidad de la educación Colombia» | 3,1 s | 1,5 s | 1,5 s |
+     | «education quality Colombia» | 0,6 s | 0,5 s | 0,7 s |
+
+   - Guía de uso: apartado 8, «Buscar fuentes en internet».
+   - **No verificado:** la versión con los posibles duplicados en Render (falta subirla) y la ventana estrecha de esta pantalla (la nota y la sangría tienen su regla para ventanas de 760 px o menos).
 

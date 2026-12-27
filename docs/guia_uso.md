@@ -141,11 +141,58 @@ página**.
 Si una evidencia ya estaba copiada en tu matriz y la editas o la descartas, el sistema te avisa de
 que actualices esa fila en tu Excel.
 
-## 8. Lo que todavía no hace
+## 8. Buscar fuentes en internet
+
+Busca documentos nuevos en dos fuentes a la vez:
+
+- **OpenAlex:** artículos, libros y tesis académicos de todo el mundo.
+- **Banco Mundial:** sus documentos e informes.
+
+1. Abre **Buscar fuentes**, escribe el tema y pulsa **Buscar en internet**.
+2. Puedes desmarcar una de las dos fuentes.
+
+**Consejos para buscar:**
+- **Busca también en inglés.** Con «calidad de la educación Colombia» y «education quality Colombia»
+  salen casi siempre documentos distintos: en español, sobre todo estudios colombianos; en inglés,
+  revistas internacionales y proyectos del Banco Mundial.
+- **En el Banco Mundial las tildes cuentan:** «educación» y «educacion» dan resultados distintos.
+- El Banco Mundial trae documentos de proyectos que solo mencionan Colombia (planes ambientales,
+  auditorías, planes de compras). Si te sobran, quita el Banco Mundial con el filtro **Fuente**.
+
+**Cada resultado** dice su número (n.º 1, n.º 2…), de qué fuente salió y su acceso, siempre con
+texto y no solo con color:
+
+- **Gratis:** se puede leer gratis en la fuente o en la editorial.
+- **Versión gratuita legal:** hay una copia abierta, por ejemplo en el repositorio de una universidad.
+- **Sin copia gratuita conocida:** la fuente no conoce una copia gratis. **No quiere decir que sea de
+  pago**: el botón **Ver dónde conseguirlo** lleva a la página de la editorial o al DOI. Si existe
+  en tu universidad o en una biblioteca, puede que la consigas allí.
+
+Los enlaces abren en otra pestaña. **«Ya está en tu biblioteca»** aparece cuando el título coincide con
+un documento que ya cargaste; es una pista, porque dos ediciones pueden tener el mismo título.
+
+**Posibles duplicados.** El sistema no borra ni junta nada: todo lo que encuentra se muestra. Cuando un
+resultado se parece a otro, sale justo debajo de él, un poco hacia la derecha, con una nota que dice
+con cuál se parece y por qué:
+
+- **mismo DOI**;
+- **mismo título y año** (en el Banco Mundial suelen ser documentos distintos de un mismo proyecto);
+- **título casi igual**: solo cambian palabras como «la» o «de»;
+- **un título es el comienzo del otro**, por ejemplo cuando a uno le falta el subtítulo;
+- **DOI distinto**: puede ser otra versión del mismo trabajo, como un borrador y el artículo publicado.
+
+Tú decides qué hacer con ellos. **Ir al n.º …** te lleva al resultado parecido para compararlos. El
+botón **Ocultar posibles duplicados** los quita de la vista; vuelve a pulsarlo para verlos.
+
+Cada búsqueda tarda entre medio segundo y unos 3 segundos. Si una fuente no responde, verás el aviso y
+los resultados de la otra.
+
+## 9. Lo que todavía no hace
 
 - **Copiar las evidencias a tu Excel.** Llega en el próximo paso. Tu matriz no se toca nunca: el
   sistema te dará las filas para que las pegues.
-- **Buscar documentos nuevos en internet** (Fase 2).
+- **Guardar los resultados de internet** en una bandeja o traerlos a tu biblioteca, y buscar en más
+  fuentes (CORE, repositorios universitarios, prensa). Llegan en los próximos pasos de la Fase 2.
 - **Sugerir códigos teóricos** o comprobar los umbrales de evidencia (Fase 3).
 - **Subir documentos desde la página.** Los documentos se procesan en tu computador con un programa
   aparte (que lee las páginas, y las escaneadas con OCR) y se suben desde allí. Su instalador está

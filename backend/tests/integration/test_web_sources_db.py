@@ -90,21 +90,25 @@ def test_it_needs_a_web_session(setup):
     assert sources.calls == []
 
 
-def test_both_sources_are_asked_and_merged(setup):
+def test_both_sources_are_asked_and_nothing_is_hidden(setup):
     client, sources, token, _ = setup
     body = _get(client, token).json()
     assert {c[0] for c in sources.calls} == {"openalex", "worldbank"}
     assert [(s["source"], s["name"], s["status"], s["total"]) for s in body["sources"]] == [
         ("openalex", "OpenAlex", "ok", 361), ("worldbank", "Banco Mundial", "ok", 76)]  # fmt: skip
-    titles = [r["title"] for r in body["results"]]
-    # W1 y W2 son el mismo trabajo (mismo título y año): uno solo, alternando fuentes
-    assert titles == ["Determinantes de la calidad de la educación", "La calidad de la educación en Colombia",
-                      "Sociología reflexiva de la escuela"]  # fmt: skip
-    first = body["results"][0]
-    assert [f["source"] for f in first["found_in"]] == ["openalex", "openalex"]
-    assert (first["access"], first["access_label"]) == ("legal_free_copy", "Versión gratuita legal")
+    # W1 y W2 tienen el mismo título y año: los dos salen, W2 marcado justo debajo de W1
+    assert [(r["number"], r["source"], r["source_id"]) for r in body["results"]] == [
+        (1, "openalex", "W1"), (2, "openalex", "W2"),
+        (3, "worldbank", "11"), (4, "openalex", "W3")]  # fmt: skip
+    assert body["possible_duplicates"] == 1
+    first, second = body["results"][:2]
+    assert first["duplicate"] is None
+    assert second["duplicate"] == {"of": 1, "reason": "same_title_year", "label": "mismo título y año"}
+    assert first["source_name"] == "OpenAlex"
+    # cada registro conserva su propio acceso y sus enlaces
+    assert (first["access"], first["access_label"]) == ("no_known_free_copy", "Sin copia gratuita conocida")
     assert first["doi"] == "10.1234/a" and first["doi_url"] == "https://doi.org/10.1234/a"
-    assert first["free_url"] == "https://repo.example/a.pdf"
+    assert (second["access"], second["free_url"]) == ("legal_free_copy", "https://repo.example/a.pdf")
 
 
 def test_closed_shows_where_to_get_it(setup):
@@ -139,7 +143,7 @@ def test_one_failing_source_does_not_hide_the_other(setup):
     body = response.json()
     wb = next(s for s in body["sources"] if s["source"] == "worldbank")
     assert (wb["status"], wb["message"]) == ("error", "El Banco Mundial no respondió a tiempo.")
-    assert body["results"] and all(f["source"] == "openalex" for r in body["results"] for f in r["found_in"])
+    assert body["results"] and all(r["source"] == "openalex" for r in body["results"])
 
 
 def test_a_source_slower_than_the_limit_is_cut(setup):

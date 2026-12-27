@@ -272,14 +272,18 @@ export interface SourceStatus {
   message: string | null;
 }
 
-export interface FoundIn {
-  source: SourceId;
-  name: string;
-  source_id: string;
-  url: string | null;
+// Posible duplicado (CLAUDE.md §17): nada se une ni se esconde; el investigador decide.
+export interface DuplicateMark {
+  of: number;
+  reason: "same_doi" | "same_title_year" | "same_title" | "other_version" | "similar_title" | "title_prefix";
+  label: string;
 }
 
 export interface SourceResult {
+  number: number;
+  source: SourceId;
+  source_name: string;
+  source_id: string;
   title: string | null;
   authors: string[];
   more_authors: number;
@@ -293,14 +297,15 @@ export interface SourceResult {
   access_label: string;
   url: string | null;
   free_url: string | null;
-  found_in: FoundIn[];
   in_library: string[];
+  duplicate: DuplicateMark | null;
 }
 
 export interface SourcesResponse {
   query: string;
   sources: SourceStatus[];
   results: SourceResult[];
+  possible_duplicates: number;
   notes: string[];
   attribution: string;
 }

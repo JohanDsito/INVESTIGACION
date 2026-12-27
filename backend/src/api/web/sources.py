@@ -5,6 +5,9 @@
   si una fuente falla, las demás salen igual y la que falló dice por qué.
 - La búsqueda viaja en la consulta (``?q=…``): el registro de acceso no la guarda (``api.web.app``) y
   esta ruta no la registra. La clave de OpenAlex va en una cabecera, nunca en la dirección ni en los registros.
+- **Nada se une ni se esconde** (decisión del 27 dic. 2026): cada registro de cada fuente es un resultado
+  numerado; los posibles duplicados llevan ``duplicate`` (número del parecido, motivo y etiqueta en
+  español) y salen justo debajo de él (``api.sources.duplicates``). El investigador decide.
 - «Ya está en tu biblioteca»: mismo título normalizado que un documento cargado (sin mayúsculas, tildes ni
   signos). Es una pista: dos ediciones distintas pueden tener el mismo título.
 """
@@ -18,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from api.sources.federated import SOURCES, search_sources
 from api.sources.http import fetch as default_fetch
-from api.sources.merge import MergedResult, merge, normalize_title
+from api.sources.duplicates import Listed, duplicate_label, label_duplicates, normalize_title
 from api.sources.model import ACCESS_LABELS, SOURCE_NAMES
 
 from .auth import require_web
@@ -46,26 +49,28 @@ def _library_titles(conn: psycopg.Connection) -> dict[str, list[str]]:
     return by_title
 
 
-def _result(m: MergedResult, library: dict[str, list[str]]) -> dict:
+def _result(item: Listed, library: dict[str, list[str]]) -> dict:
+    r, d = item.result, item.duplicate
     return {
-        "title": m.title,
-        "authors": list(m.authors),
-        "more_authors": m.more_authors,
-        "year": m.year,
-        "venue": m.venue,
-        "doc_type": m.doc_type,
-        "language": m.language,
-        "doi": m.doi,
-        "doi_url": m.doi_url,
-        "access": m.access.value,
-        "access_label": ACCESS_LABELS[m.access],
-        "url": m.url,
-        "free_url": m.free_url,
-        "found_in": [
-            {"source": f.source, "name": SOURCE_NAMES[f.source], "source_id": f.source_id, "url": f.url}
-            for f in m.found_in
-        ],
-        "in_library": library.get(normalize_title(m.title), []) if m.title else [],
+        "number": item.number,
+        "source": r.source,
+        "source_name": SOURCE_NAMES[r.source],
+        "source_id": r.source_id,
+        "title": r.title,
+        "authors": list(r.authors),
+        "more_authors": r.more_authors,
+        "year": r.year,
+        "venue": r.venue,
+        "doc_type": r.doc_type,
+        "language": r.language,
+        "doi": r.doi,
+        "doi_url": r.doi_url,
+        "access": r.access.value,
+        "access_label": ACCESS_LABELS[r.access],
+        "url": r.url,
+        "free_url": r.free_url,
+        "in_library": library.get(normalize_title(r.title), []) if r.title else [],
+        "duplicate": {"of": d.of, "reason": d.reason, "label": duplicate_label(d)} if d else None,
     }
 
 
@@ -92,6 +97,7 @@ def search_sources_route(
     notes = []
     if "openalex" in chosen and not settings.openalex_api_key:
         notes.append(NO_KEY_NOTE)
+    listed = label_duplicates(pages)
     return {
         "query": text,
         "sources": [
@@ -99,7 +105,8 @@ def search_sources_route(
              "returned": s.returned, "message": s.message}
             for s in statuses
         ],  # fmt: skip
-        "results": [_result(m, library) for m in merge(pages)],
+        "results": [_result(item, library) for item in listed],
+        "possible_duplicates": sum(item.duplicate is not None for item in listed),
         "notes": notes,
         "attribution": ATTRIBUTION,
     }

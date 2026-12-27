@@ -1,20 +1,21 @@
-// Buscar fuentes en internet (CLAUDE.md §17): OpenAlex y Banco Mundial, sin duplicados, con su acceso.
+// Buscar fuentes en internet (CLAUDE.md §17): OpenAlex y Banco Mundial, con su acceso. Nada se une ni se esconde:
+// los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
-import { plural } from "./logic";
 import { errorText } from "./parts";
 import {
   ACCESS_LABELS,
   ACCESS_ORDER,
   accessCounts,
   filterResults,
-  foundInText,
+  duplicateOfText,
   languageName,
   metaText,
   resultLinks,
   SOURCES,
   sourcesPath,
   statusText,
+  summaryText,
   typeName,
 } from "./sourcesLogic";
 import type { AccessCode, SourceId, SourceResult, SourcesResponse } from "./types";
@@ -31,6 +32,7 @@ export function Sources({ api }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [access, setAccess] = useState<Set<AccessCode>>(() => new Set(ACCESS_ORDER));
   const [shownSources, setShownSources] = useState<Set<SourceId>>(() => new Set(SOURCES.map((s) => s.id)));
+  const [hideDuplicates, setHideDuplicates] = useState(false);
   const request = useRef(0);
   const busy = useRef(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
@@ -65,6 +67,7 @@ export function Sources({ api }: Props) {
       setResult(response);
       setAccess(new Set(ACCESS_ORDER));
       setShownSources(new Set(response.sources.map((s) => s.source)));
+      setHideDuplicates(false);
       focusAfter.current = true;
     } catch (e) {
       if (id !== request.current) return;
@@ -86,7 +89,8 @@ export function Sources({ api }: Props) {
   }
 
   const counts = result ? accessCounts(result.results) : new Map<AccessCode, number>();
-  const visible = result ? filterResults(result.results, access, shownSources) : [];
+  const visible = result ? filterResults(result.results, access, shownSources, hideDuplicates) : [];
+  const visibleNumbers = new Set(visible.map((r) => r.number));
   const answered = result ? result.sources.filter((s) => s.status === "ok") : [];
 
   return (
@@ -136,8 +140,7 @@ export function Sources({ api }: Props) {
         {result && (
           <>
             <p className="summary" role="status" ref={summaryRef} tabIndex={-1}>
-              {plural(result.results.length, "hallazgo", "hallazgos")} sin duplicados · las fuentes se alternan, cada una
-              por su relevancia
+              {summaryText(result.results, result.possible_duplicates)} · las fuentes se alternan, cada una por su relevancia
             </p>
             <ul className="source-status">
               {result.sources.map((s) => (
@@ -187,6 +190,21 @@ export function Sources({ api }: Props) {
                     </div>
                   </fieldset>
                 )}
+                {result.possible_duplicates > 0 && (
+                  <fieldset>
+                    <legend>Posibles duplicados</legend>
+                    <div className="toggles">
+                      <button
+                        type="button"
+                        className="toggle"
+                        aria-pressed={hideDuplicates}
+                        onClick={() => setHideDuplicates(!hideDuplicates)}
+                      >
+                        Ocultar posibles duplicados ({result.possible_duplicates})
+                      </button>
+                    </div>
+                  </fieldset>
+                )}
               </div>
             )}
             {result.results.length === 0 ? (
@@ -197,13 +215,17 @@ export function Sources({ api }: Props) {
               <>
                 {visible.length < result.results.length && (
                   <p className="muted">
-                    Se muestran {visible.length} de {result.results.length} hallazgos (filtros activos).
+                    Se muestran {visible.length} de {result.results.length} resultados (filtros activos).
                   </p>
                 )}
                 <ol className="hits">
-                  {visible.map((r, i) => (
-                    <li key={`${r.found_in[0]?.source}-${r.found_in[0]?.source_id}-${i}`}>
-                      <SourceCard result={r} />
+                  {visible.map((r) => (
+                    <li key={r.number}>
+                      <SourceCard
+                        result={r}
+                        duplicateOf={duplicateOfText(r, result.results)}
+                        headShown={r.duplicate !== null && visibleNumbers.has(r.duplicate.of)}
+                      />
                     </li>
                   ))}
                 </ol>
@@ -217,20 +239,55 @@ export function Sources({ api }: Props) {
   );
 }
 
-function SourceCard({ result: r }: { result: SourceResult }) {
+function cardId(n: number): string {
+  return `fuente-${n}`;
+}
+
+interface CardProps {
+  result: SourceResult;
+  duplicateOf: string | null;
+  headShown: boolean;
+}
+
+function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
   const meta = metaText(r);
   const links = resultLinks(r);
   const language = languageName(r.language);
+  const goToHead = () => {
+    const head = r.duplicate ? document.getElementById(cardId(r.duplicate.of)) : null;
+    head?.focus();
+    head?.scrollIntoView?.({ block: "nearest" });
+  };
   return (
-    <article className="hit source-card enter">
+    <article
+      id={cardId(r.number)}
+      tabIndex={-1}
+      className={r.duplicate ? "hit source-card duplicate enter" : "hit source-card enter"}
+      aria-label={`n.º ${r.number}: ${r.title ?? "sin título"}`}
+    >
+      {r.duplicate && (
+        <div className="duplicate-note">
+          <p>
+            Posible duplicado del {duplicateOf}: {r.duplicate.label}
+          </p>
+          {headShown ? (
+            <button type="button" className="link" onClick={goToHead}>
+              Ir al n.º {r.duplicate.of}
+            </button>
+          ) : (
+            <span className="muted">(el n.º {r.duplicate.of} está oculto por los filtros)</span>
+          )}
+        </div>
+      )}
       <div className="tags">
+        <span className="number">n.º {r.number}</span>
         <span className={`access access-${r.access}`}>{r.access_label}</span>
         {r.in_library.length > 0 && <span className="source">Ya está en tu biblioteca · {r.in_library.join(", ")}</span>}
       </div>
       <h3>{r.title ?? "[sin título en la fuente]"}</h3>
       {meta && <p className="source-meta">{meta}</p>}
       <p className="muted source-found">
-        {[foundInText(r), typeName(r), language ? `idioma: ${language}` : null].filter(Boolean).join(" · ")}
+        {[`Fuente: ${r.source_name}`, typeName(r), language ? `idioma: ${language}` : null].filter(Boolean).join(" · ")}
       </p>
       {links.length > 0 && (
       <div className="actions">

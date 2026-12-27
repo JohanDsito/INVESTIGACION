@@ -224,9 +224,15 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
   - Consulta OpenAlex y el Banco Mundial a la vez, con un tope común de `SOURCES_TIMEOUT_S`
     segundos (10 por defecto). Si una fuente falla, la otra sale igual y `sources[].message`
     dice por qué.
-  - Devuelve `results` sin duplicados (por DOI o por título y año), con `access` (`free`,
-    `legal_free_copy`, `no_known_free_copy`; `paid` solo si la fuente lo dijera), `found_in` e
-    `in_library` (DOC_ID si el título coincide con un documento cargado).
+  - **Nada se une ni se esconde:** `results` trae cada registro de cada fuente, numerado (`number`), con
+    `source`, `source_id`, `access` (`free`, `legal_free_copy`, `no_known_free_copy`; `paid` solo si la
+    fuente lo dijera) e `in_library` (DOC_ID si el título coincide con un documento cargado).
+  - Un posible duplicado lleva `duplicate` = `{"of": n, "reason": …, "label": …}` y sale justo debajo
+    del n.º `n`; `possible_duplicates` los cuenta. Motivos: `same_doi`, `same_title_year`,
+    `same_title`, `other_version`, `similar_title` (solo cambian artículos o preposiciones) y
+    `title_prefix` (un título es el comienzo del otro). Detalle en `api.sources.duplicates`.
+  - Medido en Render (27 dic. 2026, con la clave, 20 por fuente, desde el navegador): «calidad de la
+    educación Colombia» 3,1 s la primera vez y 1,5 s después; «education quality Colombia» 0,5–0,7 s.
   - `OPENALEX_API_KEY` va en la cabecera `Authorization`, nunca en la dirección. Sin clave,
     `notes` avisa del límite compartido.
   - Ni la consulta ni la clave llegan a los registros.

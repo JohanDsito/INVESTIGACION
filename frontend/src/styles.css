@@ -299,7 +299,9 @@ label.check {
     background: var(--surface-2);
     border-color: var(--surface-2);
   }
-  .tab.active:hover {
+  /* Con «button» delante: si no, la regla general del hover de los botones (fondo azul oscuro) gana y el
+     texto de la pestaña activa deja de verse. */
+  button.tab.active:not(:disabled):not([aria-disabled="true"]):hover {
     background: var(--accent-soft);
     border-color: var(--accent-soft);
   }
@@ -1200,6 +1202,68 @@ button.toggle[aria-pressed="true"]::before {
   font-size: 0.875rem;
 }
 
+/* Número del resultado en la lista (los posibles duplicados lo citan). */
+.number {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Posible duplicado: sangrado bajo su parecido, con una nota de texto y borde discontinuo (no solo color).
+   Nunca se atenúa: el investigador decide qué hacer con él. */
+.source-card.duplicate {
+  margin-left: 1.5rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+.duplicate-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.duplicate-note p {
+  margin: 0;
+}
+
+button.link {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-ink);
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.link:not(:disabled):not([aria-disabled="true"]):hover {
+    background: none;
+    border: none;
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* Al ir desde un posible duplicado a su parecido, la tarjeta de destino se ve con el foco. */
+.source-card:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 a.link-button {
   display: inline-flex;
   align-items: center;
@@ -1228,6 +1292,10 @@ a.link-button.primary {
 /* --- Ventana estrecha ----------------------------------------------------------------------- */
 
 @media (max-width: 760px) {
+  .source-card.duplicate {
+    margin-left: 0.75rem;
+  }
+
   .library,
   .form-grid,
   .evidence-form:has(.code-panel) {

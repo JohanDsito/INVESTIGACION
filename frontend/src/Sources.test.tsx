@@ -2,7 +2,18 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { Sources } from "./Sources";
-import { accessCounts, authorsText, filterResults, languageName, resultLinks, sourcesPath, statusText, typeName } from "./sourcesLogic";
+import {
+  accessCounts,
+  authorsText,
+  duplicateOfText,
+  filterResults,
+  languageName,
+  resultLinks,
+  sourcesPath,
+  statusText,
+  summaryText,
+  typeName,
+} from "./sourcesLogic";
 import { fakeApi, json } from "./testing";
 import type { SourceResult, SourcesResponse, SourceStatus } from "./types";
 
@@ -10,6 +21,10 @@ afterEach(cleanup);
 
 function result(over: Partial<SourceResult> = {}): SourceResult {
   return {
+    number: 1,
+    source: "openalex",
+    source_name: "OpenAlex",
+    source_id: "W1",
     title: "Determinantes de la calidad de la educación",
     authors: ["Ana Pérez"],
     more_authors: 0,
@@ -23,8 +38,8 @@ function result(over: Partial<SourceResult> = {}): SourceResult {
     access_label: "Versión gratuita legal",
     url: "https://ideas.example/x",
     free_url: "https://repo.example/a.pdf",
-    found_in: [{ source: "openalex", name: "OpenAlex", source_id: "W1", url: "https://ideas.example/x" }],
     in_library: [],
+    duplicate: null,
     ...over,
   };
 }
@@ -39,16 +54,21 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
     results: [
       result(),
       result({
+        number: 2,
+        source: "worldbank",
+        source_name: "Banco Mundial",
+        source_id: "11",
         title: "La calidad de la educación en Colombia",
         access: "free",
         access_label: "Gratis",
         venue: "Banco Mundial",
         url: "http://documents.worldbank.org/curated/en/11",
         free_url: "http://documents.worldbank.org/11.pdf",
-        found_in: [{ source: "worldbank", name: "Banco Mundial", source_id: "11", url: null }],
         in_library: ["DOC-900"],
       }),
       result({
+        number: 3,
+        source_id: "W3",
         title: "Un trabajo cerrado",
         access: "no_known_free_copy",
         access_label: "Sin copia gratuita conocida",
@@ -58,6 +78,7 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
         free_url: null,
       }),
     ],
+    possible_duplicates: 0,
     notes: [],
     attribution: "Datos de OpenAlex (openalex.org), CC0, y del Banco Mundial (Documents & Reports).",
     ...over,
@@ -112,8 +133,21 @@ describe("lógica de Buscar fuentes", () => {
     expect(languageName("Klingon")).toBe("Klingon");
     expect(languageName(null)).toBeNull();
     expect(typeName(result({ doc_type: "preprint" }))).toBe("preimpresión");
-    const wb = result({ doc_type: "Report", found_in: [{ source: "worldbank", name: "Banco Mundial", source_id: "1", url: null }] });
+    const wb = result({ doc_type: "Report", source: "worldbank", source_name: "Banco Mundial" });
     expect(typeName(wb)).toBe("Report");
+  });
+
+  it("los posibles duplicados se pueden ocultar, y se dice con cuál se parecen", () => {
+    const dup = result({ number: 2, source_id: "W2", duplicate: { of: 1, reason: "same_title_year", label: "mismo título y año" } });
+    const rs = [result(), dup];
+    const all = new Set(["free", "legal_free_copy", "no_known_free_copy"] as const);
+    const both = new Set(["openalex", "worldbank"] as const);
+    expect(filterResults(rs, new Set(all), new Set(both))).toHaveLength(2);
+    expect(filterResults(rs, new Set(all), new Set(both), true).map((r) => r.number)).toEqual([1]);
+    expect(duplicateOfText(dup, rs)).toBe("n.º 1 (OpenAlex)");
+    expect(duplicateOfText(result(), rs)).toBeNull();
+    expect(summaryText(rs, 1)).toBe("2 resultados · 1 marcado como posible duplicado");
+    expect(summaryText(rs, 0)).toBe("2 resultados · ninguno marcado como posible duplicado");
   });
 
   it("no repite un enlace igual", () => {
@@ -164,7 +198,7 @@ describe("Buscar fuentes en internet", () => {
     await userEvent.click(closed);
     expect(closed.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getAllByRole("article")).toHaveLength(2);
-    expect(screen.getByText("Se muestran 2 de 3 hallazgos (filtros activos).")).toBeTruthy();
+    expect(screen.getByText("Se muestran 2 de 3 resultados (filtros activos).")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Banco Mundial" }));
     expect(screen.getAllByRole("article")).toHaveLength(1);
   });
@@ -215,6 +249,42 @@ describe("Buscar fuentes en internet", () => {
     render(<Sources api={api} />);
     await searchFor("calidad");
     expect((await screen.findByRole("alert")).textContent).toBe("Escribe qué quieres buscar.");
+  });
+
+  it("un posible duplicado se muestra con su motivo, lleva al parecido y se puede ocultar", async () => {
+    const dup = result({
+      number: 2,
+      source_id: "W2",
+      access: "free",
+      access_label: "Gratis",
+      duplicate: { of: 1, reason: "same_title_year", label: "mismo título y año" },
+    });
+    const body = response({ results: [result(), dup, { ...response().results[1], number: 3 }], possible_duplicates: 1 });
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, body) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const cards = await screen.findAllByRole("article");
+    expect(cards).toHaveLength(3);
+    expect(screen.getByText("3 resultados · 1 marcado como posible duplicado", { exact: false })).toBeTruthy();
+    const note = within(cards[1]).getByText(/Posible duplicado/);
+    expect(note.textContent).toBe("Posible duplicado del n.º 1 (OpenAlex): mismo título y año");
+    expect(within(cards[0]).getByText("Fuente: OpenAlex", { exact: false })).toBeTruthy();
+    await userEvent.click(within(cards[1]).getByRole("button", { name: "Ir al n.º 1" }));
+    expect(document.activeElement).toBe(cards[0]);
+    const hide = screen.getByRole("button", { name: "Ocultar posibles duplicados (1)" });
+    expect(hide.getAttribute("aria-pressed")).toBe("false");
+    await userEvent.click(hide);
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.getByText("Se muestran 2 de 3 resultados (filtros activos).")).toBeTruthy();
+  });
+
+  it("sin posibles duplicados no hay botón para ocultarlos", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response()) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("button", { name: /Ocultar posibles duplicados/ })).toBeNull();
   });
 
   it("un hallazgo sin título lo dice", async () => {
