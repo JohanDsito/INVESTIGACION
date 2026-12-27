@@ -41,7 +41,7 @@ from processor.output import (
     validate_document,
     write_json_atomic,
 )
-from processor.printed_page import Confidence, PrintedPage, detect_printed_pages, load_manual_rules
+from processor.printed_page import Confidence, PrintedPage, detect_printed_pages, load_manual_rules, long_null_runs
 
 PAGE_CACHE_VERSION = 2  # 2: extraction_error y la recuperación de páginas ilegibles (27 dic. 2026)
 UNREADABLE_LAYER = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
@@ -90,6 +90,7 @@ class ProcessResult:
     chunk_count: int
     recovered_pages: tuple[int, ...] = ()  # capa de texto ilegible, rehechas con OCR
     failed_pages: tuple[int, ...] = ()  # capa de texto ilegible y sin OCR: sin texto, por verificar
+    long_null_runs: tuple[tuple[int, int], ...] = ()  # tramos largos sin página impresa (aviso)
 
 
 def file_sha256(path: Path) -> str:
@@ -285,4 +286,5 @@ def process_pdf(
         chunk_count=len(chunks),
         recovered_pages=recovered,
         failed_pages=failed,
+        long_null_runs=tuple(long_null_runs(printed)),
     )

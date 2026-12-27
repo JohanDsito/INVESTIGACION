@@ -63,7 +63,19 @@ SHORT_LINE_EXTRA = 3  # signos que puede tener una línea corta aparte del núme
 MIN_TEXT_REPEATS = 2
 MIN_SIGNATURE_LEN = 4
 TEXT_SIMILARITY = 0.85
+# Arreglo B (decisión del 27 dic. 2026; caso History of Spanish Literature): un encabezado cuyo título
+# cambia en cada página también cuenta si sus primeras o sus últimas palabras ("PERIOD I", "CHAP XIII")
+# se repiten en MIN_PIECE_REPEATS páginas o más.
+HEADER_PIECE_WORDS = 2
+MIN_PIECE_REPEATS = 3
+# Arreglo A (decisión del 27 dic. 2026; caso Biblioteca hispano americana): adornos alrededor de un
+# número que ocupa toda la línea ("-49-", "- 49 -", "[49]", "(49)", "— xii —").
+_DECORATION = "-\u2013\u2014[]() "
 MAX_ARABIC = 3000
+# Aviso al final de procesar (decisión del 27 dic. 2026): tramos de páginas nulas seguidas de este
+# largo o más. En los documentos de prueba los preliminares sin número miden 8–21 páginas; los dos
+# tomos de la Biblioteca hispano americana dejan 494 seguidas.
+LONG_NULL_RUN = 30
 MAX_ROMAN = 100
 
 _STYLE_RANK = {"roman": 0, "arabic": 1}
@@ -180,9 +192,18 @@ def _arabic_from_tokens(tokens: list[str]) -> list[tuple[int, str, bool]]:
     return found
 
 
+def _undecorated(text: str) -> str:
+    """Si la línea es solo un número con adornos ("-49-", "[49]"), el número; si no, la línea igual."""
+    stripped = text.strip()
+    core = stripped.strip(_DECORATION)
+    if core and core != stripped and not any(ch.isspace() for ch in core):
+        return core
+    return text
+
+
 def edge_candidates(text: str) -> list[Candidate]:
     """Candidatos a número de página al inicio y al final de una línea."""
-    tokens = text.split()
+    tokens = _undecorated(text).split()
     if not tokens:
         return []
     out: list[Candidate] = []
@@ -312,7 +333,25 @@ def _repeated_signatures(candidates: dict[int, list[Candidate]], min_repeats: in
                         break
         if len(pages) >= min_repeats:
             repeated.add(sig)
+
+    # Arreglo B: principio o final del texto repetido en MIN_PIECE_REPEATS páginas o más.
+    pages_by_piece: dict[str, set[int]] = {}
+    for sig, pages in pages_by_sig.items():
+        for piece in _signature_pieces(sig):
+            pages_by_piece.setdefault(piece, set()).update(pages)
+    for sig in sigs:
+        if any(len(pages_by_piece[piece]) >= MIN_PIECE_REPEATS for piece in _signature_pieces(sig)):
+            repeated.add(sig)
     return repeated
+
+
+def _signature_pieces(sig: str) -> set[str]:
+    """Las primeras y las últimas HEADER_PIECE_WORDS palabras de una firma (si tiene más que eso)."""
+    words = sig.split()
+    if len(words) <= HEADER_PIECE_WORDS:
+        return set()
+    pieces = {" ".join(words[:HEADER_PIECE_WORDS]), " ".join(words[-HEADER_PIECE_WORDS:])}
+    return {p for p in pieces if len(p.replace(" ", "")) >= MIN_SIGNATURE_LEN}
 
 
 def _page_number_like(c: Candidate, repeated: set[str]) -> bool:
@@ -471,6 +510,27 @@ def detect_printed_pages(
     if manual_rules:
         _apply_manual_rules(results, manual_rules)
     return [results[p.pdf_page] for p in pages]
+
+
+def long_null_runs(results: list[PrintedPage], min_len: int = LONG_NULL_RUN) -> list[tuple[int, int]]:
+    """Tramos (PDF inicial, PDF final) de min_len páginas o más seguidas sin página impresa.
+
+    Mejora futura (anotada en CLAUDE.md): detectar por tramos la numeración que vuelve a empezar
+    (varios tomos en un PDF). Por ahora se avisa y se resuelve con el ajuste manual.
+    """
+    runs: list[tuple[int, int]] = []
+    start: int | None = None
+    previous: int | None = None
+    for r in results:
+        if r.printed_page is None and start is not None and previous == r.pdf_page - 1:
+            previous = r.pdf_page
+            continue
+        if start is not None and previous - start + 1 >= min_len:
+            runs.append((start, previous))
+        start, previous = (r.pdf_page, r.pdf_page) if r.printed_page is None else (None, None)
+    if start is not None and previous - start + 1 >= min_len:
+        runs.append((start, previous))
+    return runs
 
 
 # ---------------------------------------------------------------- archivo de ajuste manual

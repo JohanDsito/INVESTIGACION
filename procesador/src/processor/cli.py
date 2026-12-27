@@ -154,6 +154,13 @@ def main(argv: list[str] | None = None) -> int:
             "  Su capa de texto no es fiable y no se pudo hacer OCR (¿falta Tesseract?). "
             "Vuelva a ejecutar el mismo comando cuando esté instalado: solo se rehacen esas páginas."
         )
+    if result.long_null_runs:
+        runs = ", ".join(f"PDF {a}–{b} ({b - a + 1} páginas)" for a, b in result.long_null_runs)
+        print(f"Páginas sin número impreso seguidas: {runs}.")
+        print(
+            "  Si esas páginas tienen número impreso (p. ej., varios tomos en un PDF, con la numeración "
+            "que vuelve a empezar), revise si hace falta un ajuste manual (--ajuste)."
+        )
     print(f"Archivo: {result.output_path}")
     return 0
 

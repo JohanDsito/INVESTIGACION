@@ -53,3 +53,28 @@ def test_cli_rejects_invalid_chunk_config(tmp_path):
     result = run_cli("procesar", fake, "--salida", tmp_path, "--tamano", "100", "--solapamiento", "200")
     assert result.returncode == 1
     assert "solapamiento" in result.stderr.lower() or "overlap" in result.stderr.lower()
+
+
+def test_cli_warns_about_long_runs_of_pages_without_number(monkeypatch, tmp_path, capsys):
+    """Varios tomos en un PDF (caso Biblioteca hispano americana): aviso al final de procesar."""
+    from processor import cli
+    from processor.pipeline import ProcessResult
+
+    summary = {"high": 10, "inferred": 0, "manual": 0, "none": 524, "needs_review": 524}
+    result = ProcessResult(tmp_path / "libro.json", 534, 534, 0, 0, summary, 900,
+                           long_null_runs=((1, 30), (41, 534)))  # fmt: skip
+    monkeypatch.setattr(cli, "process_pdf", lambda *a, **k: result)
+    assert cli.main(["procesar", str(tmp_path / "libro.pdf"), "--salida", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Páginas sin número impreso seguidas: PDF 1–30 (30 páginas), PDF 41–534 (494 páginas)." in out
+    assert "--ajuste" in out and "varios tomos" in out
+
+
+def test_cli_does_not_warn_without_long_runs(monkeypatch, tmp_path, capsys):
+    from processor import cli
+    from processor.pipeline import ProcessResult
+
+    summary = {"high": 10, "inferred": 0, "manual": 0, "none": 0, "needs_review": 0}
+    monkeypatch.setattr(cli, "process_pdf", lambda *a, **k: ProcessResult(tmp_path / "x.json", 10, 10, 0, 0, summary, 30))
+    assert cli.main(["procesar", str(tmp_path / "x.pdf"), "--salida", str(tmp_path)]) == 0
+    assert "sin número impreso seguidas" not in capsys.readouterr().out

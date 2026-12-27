@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 import pytesseract
 
 from processor.extract import Line, PageText
@@ -131,6 +132,29 @@ def words_to_page(
     return page, tuple(words)
 
 
+FULL_PAGE_IMAGE = 0.90  # parte de la página que debe cubrir la imagen para tratarla como un escaneo
+
+
+def render_dpi(page: pdfium.PdfPage, dpi: int) -> int:
+    """Resolución a la que se renderiza la página para el OCR.
+
+    Si la página es una sola imagen que la cubre (un escaneo) y la imagen tiene menos resolución que
+    `dpi`, se usa la de la imagen: aumentarla empeoraba el OCR de un escaneo con ruido (medido el 27
+    dic. 2026: 200 ppp, 3 de 4 líneas de control a 200 ppp y 0 de 4 a 300). Nunca se sube por encima
+    de `dpi`: a 600 ppp el OCR era 1,6 veces más lento sin ganar nada. No medido por debajo de 200 ppp.
+    """
+    images = [obj for obj in page.get_objects() if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE]
+    if len(images) != 1:
+        return dpi
+    width_pt, height_pt = page.get_size()
+    left, bottom, right, top = images[0].get_bounds()
+    if (right - left) * (top - bottom) < FULL_PAGE_IMAGE * width_pt * height_pt:
+        return dpi
+    px_w, px_h = images[0].get_px_size()
+    native = min(px_w / ((right - left) / 72), px_h / ((top - bottom) / 72))
+    return min(dpi, round(native))
+
+
 def ocr_pdf_page(
     path: str | Path,
     pdf_page: int,
@@ -145,6 +169,7 @@ def ocr_pdf_page(
         page = pdf[pdf_page - 1]
         try:
             width_pt, height_pt = page.get_size()
+            dpi = render_dpi(page, dpi)
             image = page.render(scale=dpi / 72).to_pil()
         finally:
             page.close()

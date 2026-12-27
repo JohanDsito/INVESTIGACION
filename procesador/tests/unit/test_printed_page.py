@@ -9,11 +9,15 @@ import pytest
 
 from processor.extract import Line, PageText
 from processor.printed_page import (
+    LONG_NULL_RUN,
     Confidence,
+    PrintedPage,
     ManualRule,
     detect_printed_pages,
     edge_candidates,
+    is_short_line,
     load_manual_rules,
+    long_null_runs,
     roman_to_int,
 )
 
@@ -483,3 +487,96 @@ def test_inferred_page_still_points_to_its_number_line_for_the_cleaning():
     assert result[10].source_line == 0  # la limpieza la quita del texto de los fragmentos
     assert result[10].raw is None  # no se muestra como lectura: el número se dedujo de las vecinas
     assert result[10].needs_review is False
+
+
+# ---------------------------------------------------------------- números con adorno (arreglo A)
+
+
+@pytest.mark.parametrize("line", ["-49-", "- 49 -", "—49—", "— 49 —", "[49]", "(49)", "-49", "49-"])
+def test_edge_candidates_read_a_number_between_dashes_or_brackets(line):
+    """Caso Biblioteca hispano americana (Google Books): "-49-"; el OCR a veces pierde un guion."""
+    matches = [c for c in edge_candidates(line) if c.style == "arabic" and c.value == 49]
+    assert matches and matches[0].clean and matches[0].raw == "49"
+    assert is_short_line(line, "49")
+
+
+def test_edge_candidates_read_a_roman_number_between_dashes():
+    assert {c.value for c in edge_candidates("— xii —") if c.style == "roman"} == {12}
+
+
+@pytest.mark.parametrize("decorated", ["-{n}-", "- {n} -", "[{n}]", "— {n} —"])
+def test_decorated_page_numbers_count(decorated):
+    pages = [page(n, header=decorated.format(n=n - 51)) for n in range(60, 80)]
+    result = result_map(pages)
+    assert all(result[n].printed_page == str(n - 51) for n in range(60, 80))
+    assert all(r.confidence is Confidence.HIGH for r in result.values())
+
+
+def test_a_citation_in_brackets_inside_the_body_is_not_a_page_number():
+    """Una llamada a nota o cita "[49]" en el cuerpo, sola en su línea o dentro de una frase."""
+    pages = []
+    for n in range(1, 11):
+        lines = [(BODY, 0.1 + i * 0.07) for i in range(12)]
+        lines[5] = (f"[{n + 40}]", lines[5][1])  # sola en su línea, a mitad de página
+        lines[8] = (f"como se explica en la obra citada [{n + 40}]", lines[8][1])
+        pages.append(lines_page(n, lines))
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+def test_a_citation_in_brackets_at_the_end_of_a_footer_line_is_not_a_page_number():
+    """En la franja del pie, una línea de texto que termina en "[49]" no es una línea de número."""
+    pages = [page(n, footer=f"nota {n}: véase la referencia citada en el capítulo [{n + 40}]") for n in range(1, 11)]
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+# ---------------------------------------------------------------- encabezado con trozo repetido (arreglo B)
+
+
+TOPICS = ["RELIGIOUS ORIGIN OF THE DRAMA", "MINGO REVULGO", "RODRIGO COTA", "THE CELESTINA",
+          "BALLADS OF CHIVALRY", "POEM OF THE CID", "DON JUAN MANUEL", "FERNAN PEREZ DE GUZMAN",
+          "MENDOZA'S GUERRA", "JUAN DE MENA", "THE MARQUIS OF SANTILLANA", "GARCI SANCHEZ"]  # fmt: skip
+
+
+def test_a_header_whose_title_changes_counts_if_its_start_or_end_repeats():
+    """Caso History of Spanish Literature: el título cambia en cada página, pero los pares terminan
+    en "[PERIOD I." y los impares empiezan por "CHAP. XIII.]"."""
+    pages = []
+    for i, n in enumerate(range(20, 32)):
+        printed = n - 28 + 300
+        topic = TOPICS[i]
+        header = f"{printed} {topic}. [PERIOD I." if printed % 2 == 0 else f"CHAP. XIII.] {topic}. {printed}"
+        pages.append(page(n, header=header))
+    result = result_map(pages)
+    assert all(result[n].printed_page == str(n - 28 + 300) for n in range(20, 32))
+    assert all(r.confidence is Confidence.HIGH for r in result.values())
+
+
+def test_a_repeated_piece_on_only_two_pages_does_not_count():
+    pages = [page(n, header=f"{n + 4} {TOPICS[n - 1]} ANEXO FINAL" if n in (3, 6) else f"{n + 4} {TOPICS[n - 1]}")
+             for n in range(1, 9)]  # fmt: skip
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+# ---------------------------------------------------------------- aviso de tramos largos sin número
+
+
+def _printed(n: int, value: int | None) -> PrintedPage:
+    if value is None:
+        return PrintedPage(n, None, None, None, Confidence.NONE, True, None)
+    return PrintedPage(n, str(value), value, "arabic", Confidence.HIGH, False, 0, str(value))
+
+
+def test_long_null_runs_lists_only_runs_of_the_threshold_or_more():
+    """Caso Biblioteca hispano americana (dos tomos): 494 páginas nulas seguidas entre los dos."""
+    pages = [_printed(n, None if n <= 10 or 41 <= n <= 70 or 100 <= n <= 129 else n) for n in range(1, 140)]
+    assert long_null_runs(pages, min_len=30) == [(41, 70), (100, 129)]  # el tramo 1–10 (preliminares) no
+    assert long_null_runs(pages, min_len=31) == []
+
+
+def test_long_null_runs_default_threshold_is_30():
+    pages = [_printed(n, None) for n in range(1, 30)] + [_printed(30, 30)]
+    assert LONG_NULL_RUN == 30 and long_null_runs(pages) == []
+    assert long_null_runs([_printed(n, None) for n in range(1, 31)]) == [(1, 30)]

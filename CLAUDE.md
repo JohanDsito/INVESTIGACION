@@ -136,7 +136,23 @@ Nombres reales de los archivos (no renombrar los archivos del cliente):
 
 **Fase 2 — Búsqueda profunda:** fuentes externas una por una, bandeja con tipo de acceso, sinónimos e idiomas, "dónde está la copia física", alertas.
 
+- **Capa nueva «Prensa y organizaciones»** (requisito del cliente, 27 dic. 2026; registrado, **no implementado**). Es donde las instituciones publican sobre sus programas y procesos de calidad:
+  - medios: *Semana*, *El Tiempo*, *Revista Dinero*, *Cambio* y columnas de opinión;
+  - fundaciones: Fundación Empresarios por la Educación y Fundación Terpel;
+  - redes sociales.
+  - **Pendiente de verificar (nada de esto está verificado):**
+    - qué medios tienen muro de pago (etiqueta «De pago»);
+    - si se puede buscar dentro de cada sitio con el buscador web (Tavily) y con Wayback Machine;
+    - qué permiten hoy las redes sociales para el acceso automático (condiciones y costos).
+
 **Fase 3 — Análisis:** sugeridor de códigos con umbrales, registro único de agentes, panel de hipótesis, línea de tiempo (con dos fechas: publicación y período al que se refiere), medidor de saturación, bitácora, Zotero y Drive.
+
+- **Pestaña «Objetivos»**, junto al panel de hipótesis (requisito del cliente, 27 dic. 2026; registrado, **no implementado**):
+  - **Origen:** los objetivos salen de la propuesta del cliente (`fixtures/Proyecto de investigación…Nov2026.docx`, sección «Objetivos de la investigación»): uno general y cuatro específicos. Se cargan desde ese archivo **sin escribirlos en el repositorio** (material del cliente).
+  - **Relación con las hipótesis:** cada objetivo se relaciona con una o varias (HP-G, HP-01 … HP-05). La relación la define el investigador en la interfaz; el sistema no la deduce.
+  - **Postura:** cada evidencia o documento puede marcarse frente a un objetivo como **confirma / matiza / contradice**, el vocabulario de la propia propuesta. La postura la asigna siempre el investigador (P1).
+  - **Vista:** por objetivo, cuántas evidencias confirman, matizan o contradicen, con acceso a cada una.
+- **Inspiración, no integración:** el cliente organiza sus apuntes con mapas de ideas conectadas («PersonalBrain»). Es una idea para una posible vista de red en la Fase 3 (objetivos, hipótesis, documentos y agentes conectados), **por confirmar con él**. No es una herramienta que haya que integrar.
 
 ## 9. Forma de trabajar (obligatoria)
 
@@ -157,6 +173,7 @@ Nombres reales de los archivos (no renombrar los archivos del cliente):
 - Si usa Zotero.
 - Corrección de las listas desplegables corridas en la hoja 01.
 - Si la línea de tiempo debe usar la fecha de publicación, la del período al que se refiere el documento, o ambas.
+- La relación entre sus 4 objetivos específicos y sus 5 hipótesis (para la pestaña «Objetivos» de la Fase 3).
 - **Titularidad de las cuentas por confirmar con el cliente** (a nombre de quién quedan y quién paga si se supera lo gratis). Proveedor de almacenamiento: Backblaze B2 salvo que el cliente diga otra cosa, con la cuenta a su nombre y acceso del desarrollador (decisión del 24 dic. 2026). Ver §15, tarea 5, y `docs/guia_b2.md`.
 
 ## 11. Material de referencia (fuera del repo)
@@ -760,7 +777,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      | MEN | 5 (las 5 que tenía) | 0 | 0 | 0 |
 
      - Las tablas de referencia dan 0 números equivocados en las cinco (el MEN tenía 5). `men.csv` (165 filas, todas nulas) es prueba permanente.
-     - `restrepo.csv` y `revista.csv` están en `no_verificada`: **falta que el desarrollador verifique una muestra**.
+     - `restrepo.csv` (12 filas) y `revista.csv` (15 filas) **verificadas por el desarrollador** (27 dic. 2026), sin ningún valor equivocado. Se agregó la fila trampa de la revista (PDF 9: el pie dice «EDICIÓN 145 | 7»; la página es la 7, alta). Las pruebas ya no las omiten y pasan.
      - En una página inferida, la línea de la franja con justo el número deducido se sigue quitando del texto de los fragmentos (*Respuestas* PDF 77, *El oficio* PDF 194), sin contar como lectura.
      - En las páginas que quedan nulas, su línea con el número ya no se quita. Por eso *El oficio* pasa de 1.198 a **1.197 fragmentos** (PDF 7 y 8, preliminares); *Respuestas* sigue con 769. El criterio 2 del Paso 2 se midió con el detector anterior.
    - **Extracción:**
@@ -794,6 +811,62 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **JSON 1.1 en la API** (pruebas en `test_web_uploads_db.py`, en local):
      - `POST /uploads/{sha256}/complete` carga un JSON 1.1 con una página fallida (`none`, `unreadable`, sin texto, por verificar);
      - una versión desconocida da 400 «El JSON no es válido: … versión '9.9' no soportada (soportadas: 1.0, 1.1)» y no carga nada ni escribe en el registro.
+   - **Escaneos reales (27 dic. 2026)**, en `fixtures/`, procesados solo en local con una base desechable. Procesador 0.2.0, sin cambios en el código.
+     - **Verificado (medido):**
+
+       | Documento | Págs. | Tiempo | Memoria máx. | JSON (gz) | Base | Página impresa (alta / inferida / nula) |
+       |---|---|---|---|---|---|---|
+       | *Biblioteca hispano americana setentrional* (Google Books, 1803–1821) | 1.051 | 24,1 s | 201 MB | 12,7 MB (3,2 MB) | +13,5 MB (12,9 kB/pág.) | 0 / 0 / 1.051 |
+       | *History of Spanish Literature* (Internet Archive) | 604 | 14,6 s | 135 MB | 8,3 MB (2,1 MB) | +16,0 MB (26,5 kB/pág., incluye el costo fijo de los índices GIN) | 259 / 138 / 207 |
+       | `sample-scanned.pdf` (2 págs., solo imagen) | 2 | 2,7 s (todo OCR) | — | — | — | 0 / 0 / 2 (no tiene números) |
+       | `fulltext.pdf` (artículo de 5 págs.) | 5 | 0,1 s | — | — | — | 0 / 0 / 5 |
+
+       Los cuatro juntos: 39,7 MB en una base vacía de 9,5 MB (7,9 % de 0,5 GB). Los dos libros solo pasaron por OCR en sus páginas en blanco (21 y 12): todas las demás tienen capa de texto.
+     - **El detector pierde números en estos libros (verificado):**
+       - ***Biblioteca:*** los números van entre guiones («-49-») y el lector no los reconoce (el detector anterior tampoco). Además, el PDF junta **dos tomos y la numeración vuelve a empezar** en PDF 545. El detector busca una sola secuencia creciente: con los guiones aceptados (simulado), daría alta 409, nula 591, y quedaría con el tomo 2 por ser el tramo más largo. En PDF 376–399 el escaneo trae páginas fuera de orden o repetidas; ahí la nula es correcta.
+       - ***History:*** el detector anterior daba alta 511, inferida 63, nula 30, con los mismos números. El encabezado cambia de título cada una o dos páginas («272 MINGO REVULGO. [PERIOD I.») y el OCR lo daña («ORIGIK»), así que no cumple «texto repetido en 2 páginas».
+       - **Variante simulada (no aplicada):** el encabezado también cuenta si sus dos primeras o dos últimas palabras se repiten en 3 páginas o más («PERIOD I», «CHAP XIII»). *History* queda en alta 465, inferida 104, nula 35, sin números distintos de los del detector anterior. Los otros cinco documentos no cambian; el MEN sigue todo nulo y las tablas, con 0 números equivocados.
+     - **Revisión a mano de la página impresa (imagen):**
+       - *History* (8 páginas):
+         - correctas: PDF 22 → xxii, 40 → 12, 100 → 72 y 590 → 562;
+         - PDF 451 → 423, correcta pero inferida;
+         - PDF 514 sin número, nula (correcto);
+         - PDF 170 (142) y 300 (272) se ven impresas y salen nulas.
+       - *Biblioteca*: la capa de Google coincide con la imagen en PDF 100 (49), 300 (249), 402 (343), 547 (2), 634 (89), 641 (66) y 1000 (425). El escaneo es borroso; PDF 375 y 380 no se leen con seguridad.
+       - En el artículo los números de página no se ven impresos: la nula es correcta. Su línea técnica («….indd 261») cae fuera de la página visible y no se usa.
+     - **Metadatos con tildes dañadas** (`fulltext.pdf`, «educaciÃ³n»): el procesador **no lee los metadatos del PDF**, así que ni los corrige ni los guarda. El texto de las páginas sale bien (0 caracteres dañados), y el título del documento se toma de la matriz.
+     - **OCR de un escaneo con ruido** (`sample-scanned.pdf`, imagen de 200 ppp con motas): **Tesseract pierde líneas enteras sin avisar.** En la página 2 faltan 2 líneas y otra sale ilegible; nuestro código no filtra nada. A 300 ppp (lo que usamos) falla en las 4 líneas de control con cualquier modo de página; renderizada a su resolución propia (200 ppp), recupera 3 de 4. Esto pesa en la regla R2: un pasaje puede faltar del texto.
+     - **No verificado:** la calidad de la capa de Google o de Internet Archive frente a nuestro OCR (pendiente de la opción de forzar OCR). En *Biblioteca* la capa de Google pega palabras («presidentedel consejode»); no está medido cuánto afecta a la búsqueda.
+     - La primera página de *Biblioteca* (el aviso de Google) queda como texto buscable, sin número.
+   - **Arreglos del detector A y B y aviso de tramos sin número** (decisión del 27 dic. 2026; procesador 0.3.0):
+     - **A:** un número que ocupa toda la línea con adornos («-49-», «- 49 -», «[49]», «(49)», «— xii —») se lee como línea de número. Una cita «[49]» en el cuerpo, o al final de una línea de texto del pie, no cuenta (con prueba).
+     - **B:** un encabezado cuyo título cambia también cuenta si sus 2 primeras o sus 2 últimas palabras se repiten en **3 páginas o más** (`HEADER_PIECE_WORDS`, `MIN_PIECE_REPEATS`).
+     - **Verificado:**
+       - las seis tablas de referencia pasan, también la fila trampa de la revista;
+       - el MEN sigue todo nulo;
+       - en los siete documentos, 0 números distintos de los del detector anterior.
+
+       | Documento | Antes de A y B | Con A y B |
+       |---|---|---|
+       | *History* | 259 / 138 / 207 | **465 / 104 / 35** |
+       | *Biblioteca* | 0 / 0 / 1.051 | **427 / 33 / 591** |
+       | Los otros cinco | — | sin cambios |
+
+       - En *Biblioteca* salen el comienzo del tomo 1 (PDF 58–116) y el tomo 2 (PDF 611–1043); el resto del tomo 1 queda nulo, porque el detector se queda con una sola secuencia creciente.
+     - **Aviso:** al final de `procesar`, si hay **30 páginas nulas seguidas o más** (`LONG_NULL_RUN`), se listan los tramos y se sugiere revisar el ajuste manual (`--ajuste`). Los preliminares sin número miden 8–21 páginas en los documentos de prueba; el aviso sale en el MEN (165, no tiene números) y en *Biblioteca* (494, 57 y 32).
+     - **Mejora futura (no hecha):** detectar por tramos la numeración que vuelve a empezar (varios tomos en un PDF). Por ahora, ajuste manual.
+   - **OCR de escaneos con ruido** (decisión del 27 dic. 2026):
+     - **Hecho y verificado:** si la página es una sola imagen que cubre el 90 % o más, se renderiza a la resolución de la imagen cuando es menor que la configurada, sin aumentarla nunca (`render_dpi`; `ocr.dpi` guarda la usada).
+       - Medido: `sample-scanned.pdf` (200 ppp) recupera a 200 ppp 3 de las 4 líneas que perdía a 300; *History* (600 ppp) a 600 es 1,6 veces más lento sin ganar nada.
+       - Reprocesado: siguen faltando 2 líneas, una por página.
+       - No medido por debajo de 200 ppp.
+     - **Medido: la confianza de Tesseract no detecta las líneas perdidas.** Una línea que se salta no da palabras, así que no baja la media: la página que perdía líneas tenía confianza media 89, como las buenas.
+     - **Señal medida que sí las detecta:** tinta que queda en la imagen después de tapar las cajas de las palabras reconocidas, en franjas del alto de una línea y con el 15 % o más del ancho.
+       - Marcó las 2 páginas de la muestra (en las líneas perdidas exactas) y 2 de 50 páginas de los libros: PDF 96 y 102 de *Biblioteca*, las dos con una línea realmente saltada.
+       - 0 marcas en 10 páginas más de los libros. Unos 60–240 ms por página.
+       - No medido cuántas pérdidas se le escapan.
+       - **Pendiente de aprobación** como señal para «por verificar».
+   - **Espacio según la densidad del texto (estimación por proporción, no medida):** el costo por página varía mucho: *History*, unos 26 kB por página, frente a unos 13 kB de los libros de Bourdieu. Con libros densos, 15.000 páginas podrían acercarse a **unos 400 MB, el 80 % del límite** de 0,5 GB.
    - **Pendiente:**
      - la lista de Edge, que hace el desarrollador;
      - la comprobación de Render en solo lectura.
