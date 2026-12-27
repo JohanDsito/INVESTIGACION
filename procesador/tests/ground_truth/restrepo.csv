@@ -1,13 +1,13 @@
 pdf_page,printed_page,numero_en_capa_texto,caso,estado,metodo_verificacion
-1,,,Primera página; sin número,no_verificada,
-2,2,2,Número al pie,no_verificada,
-3,3,3,El número está en la capa de texto pero no se ve impreso; encaja con la secuencia. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-4,4,,Página en blanco entre la 3 y la 5,no_verificada,
-16,16,,Página en blanco,no_verificada,
-18,18,,Página en blanco,no_verificada,
-48,48,,Página en blanco,no_verificada,
-77,77,77,El número está en la capa de texto pero no se ve impreso; encaja con la secuencia. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-78,78,,Página en blanco,no_verificada,
-120,120,120,Número al pie. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-199,199,199,Número al pie. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-256,256,256,Número al pie. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
+1,,,Primera página; sin número,verificada,imagen
+2,2,2,El número está solo en la capa de texto y no se ve impreso; encaja con la secuencia (la página de créditos termina en la fecha de edición),verificada,vecinas
+3,3,3,El número está solo en la capa de texto y no se ve impreso; encaja con la secuencia,verificada,vecinas
+4,4,,Página en blanco entre la 3 y la 5,verificada,vecinas
+16,16,,Página en blanco,verificada,vecinas
+18,18,,Página en blanco,verificada,vecinas
+48,48,,Página en blanco,verificada,vecinas
+77,77,77,El número está solo en la capa de texto y no se ve impreso; encaja con la secuencia,verificada,vecinas
+78,78,,Página en blanco,verificada,vecinas
+120,120,120,Número al pie,verificada,imagen
+199,199,199,Número al pie,verificada,imagen
+256,256,256,Número al pie,verificada,imagen

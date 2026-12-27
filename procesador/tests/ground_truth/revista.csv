@@ -1,15 +1,16 @@
 pdf_page,printed_page,numero_en_capa_texto,caso,estado,metodo_verificacion
-1,,,Primera página; sin número,no_verificada,
-5,,,Sin número visible,no_verificada,
-6,4,4,Desfase -2; sección de una sola página. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-7,5,5,Sección de una sola página,no_verificada,
-8,6,6,Sección de una sola página,no_verificada,
-13,11,,Página de publicidad sin número; se deduce de las vecinas,no_verificada,
-30,28,28,Pie de la revista con el número y la edición. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-36,34,34,Sección de una sola página,no_verificada,
-53,51,,Página de publicidad sin número; se deduce de las vecinas,no_verificada,
-77,75,75,Sección de una sola página,no_verificada,
-80,78,78,Sección de una sola página,no_verificada,
-81,79,79,Pie de la revista. Revisada por Claude en la imagen el 26 dic. 2026; falta la verificación del desarrollador,no_verificada,
-82,,,Sin número visible,no_verificada,
-84,,,Sin número visible,no_verificada,
+1,,,Primera página; sin número,verificada,imagen
+5,,,Sin número visible,verificada,imagen
+6,4,4,"Desfase -2. Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+7,5,5,"Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+8,6,6,"Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+9,7,7,"TRAMPA: el pie dice «EDICIÓN 145 | 7» (error de la revista; en las demás páginas, 146). El 145 no es la página y la variación del texto repetido no debe impedir leer el 7",verificada,imagen
+13,11,,Página de publicidad sin número; se deduce de las vecinas,verificada,vecinas
+30,28,28,Pie de la revista con el número y la edición,verificada,imagen
+36,34,34,"Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+53,51,,Página de publicidad sin número; se deduce de las vecinas,verificada,vecinas
+77,75,75,"Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+80,78,78,"Sección de una sola página; el número va junto al título de la sección, en la franja superior, y lo confirma el índice de la revista",verificada,imagen
+81,79,79,Pie de la revista,verificada,imagen
+82,,,Sin número visible,verificada,imagen
+84,,,Sin número visible,verificada,imagen

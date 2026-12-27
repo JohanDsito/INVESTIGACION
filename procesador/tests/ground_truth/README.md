@@ -7,8 +7,8 @@ Una tabla por libro de prueba. **Solo contienen números y descripciones**, ning
 | `respuestas.csv` | *Respuestas* (Bourdieu y Wacquant) | Muestra verificada por el desarrollador. |
 | `oficio.csv` | *El oficio de sociólogo* | Muestra verificada por el desarrollador. |
 | `men.csv` | Informe de gestión 2020 del MEN (165 páginas) | **Todas las páginas**, sin número: el informe no tiene números de página visibles (lo confirmó el desarrollador el 27 dic. 2026). Prueba permanente: todas deben salir nulas. Las filas `TRAMPA` son los puntos de una lista y los números de fila de una tabla que antes salían como páginas seguras. |
-| `restrepo.csv` | *Investigación en educación* (Restrepo, ICFES) | `no_verificada`: la armó Claude y revisó algunas páginas en la imagen; falta la verificación del desarrollador. Las pruebas la omiten hasta entonces. |
-| `revista.csv` | *Educación y Cultura* n.º 146 | Igual que `restrepo.csv`. |
+| `restrepo.csv` | *Investigación en educación* (Restrepo, ICFES) | 12 filas, verificadas por el desarrollador (27 dic. 2026). En las PDF 2, 3 y 77 el número está solo en la capa de texto y no se ve impreso: la secuencia lo confirma (método `vecinas`). |
+| `revista.csv` | *Educación y Cultura* n.º 146 | 15 filas, verificadas por el desarrollador (27 dic. 2026). Fila `TRAMPA` en la PDF 9: el pie dice «EDICIÓN 145 \| 7» (error de la revista); la página es la 7. |
 
 | Columna | Significado |
 |---|---|

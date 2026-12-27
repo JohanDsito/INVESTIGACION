@@ -100,8 +100,16 @@ def test_men_report_has_no_page_numbers(men_pdf):
     assert all(r.printed_page is None and r.confidence is Confidence.NONE for r in results.values())
 
 
-@pytest.mark.parametrize("name, fixture", [("restrepo", "restrepo_pdf"), ("revista", "revista_pdf")])
-def test_education_documents_verified_pages(name, fixture, request):
-    if not verified(name):
-        pytest.skip(f"{name}: la tabla de referencia espera la verificación del desarrollador")
-    check_book(request.getfixturevalue(fixture), name)
+def test_restrepo_verified_pages(restrepo_pdf):
+    results = check_book(restrepo_pdf, "restrepo")
+    # PDF 2, 3 y 77: el número está solo en la capa de texto (no se ve impreso) y la secuencia lo
+    # confirma; "alta" significa leído limpio en la capa de texto y confirmado (CLAUDE.md §12).
+    for n in (2, 3, 77):
+        assert results[n].printed_page == str(n), results[n]
+
+
+def test_revista_verified_pages(revista_pdf):
+    results = check_book(revista_pdf, "revista")
+    # Fila trampa (PDF 9): el pie dice "EDICIÓN 145 | 7" (error de la revista; en las demás, 146).
+    # El 145 no es la página, y que el texto repetido cambie no impide leer el 7.
+    assert results[9].printed_page == "7" and results[9].confidence is Confidence.HIGH, results[9]
