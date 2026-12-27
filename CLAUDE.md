@@ -1076,3 +1076,38 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Ventana estrecha, simulada** (Chrome no deja reducir la ventana y bloquea la emergente): la página limitada a 390 px con las reglas de 760 y 480 px aplicadas sin condición. Ningún elemento se sale de los 390 px; la sangría de los posibles duplicados baja a 12 px; la nota, los filtros y el botón de ocultar se reparten en varias líneas y se leen. **No es una ventana real:** queda para la lista de Edge.
    - **Tarea 5 hecha (27 dic. 2026).**
 
+
+## 18. Fase 2, segundo paso — Más fuentes: LA Referencia, CEPAL, ERIC y CORE (plan aprobado el 27 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Decisiones (27 dic. 2026)**
+- Todas las fuentes marcadas por defecto. Tope de 10 s por fuente (`SOURCES_TIMEOUT_S`): los resultados de las que responden se muestran aunque otra tarde o falle, cada una con su línea de estado. En la prueba real se mide el tiempo total con todas las fuentes a la vez.
+- **Etiqueta nueva «Acceso no indicado por la fuente»** (R2): si una fuente no dice nada del acceso, nunca «Gratis».
+- **CORE:** la cuenta la crea el desarrollador para el desarrollo; con la titularidad decidida, se cambia la clave en Render.
+- **Después de estas fuentes**, cada uno con su plan: español e inglés a la vez; «Traer más»; filtros por años y país.
+- El filtro por tipo del Banco Mundial ya está hecho (§17, tarea 5; `213c50f`). En la comparación eran **16 planes de compras de 40** resultados (14 era el número de posibles duplicados marcados).
+
+**Tareas**
+0. ~~Verificar condiciones, límites, campos y qué dice cada fuente del acceso.~~ Hecha (27 dic. 2026). Páginas oficiales y consultas reales sin clave desde el PC del desarrollador:
+   - **ERIC** (`api.ies.ed.gov/eric/`, `eric.ed.gov/?faq`, `eric.ed.gov/?copyright`):
+     - sin clave; `search`, `format=json`, `rows`, `start`, `fields`. Con `rows=2000` devolvió todos (1.642) de una consulta;
+     - **el operador por defecto es O** (dicho en sus preguntas frecuentes): la consulta se arma con `AND`; sin raíces; frases con comillas rectas;
+     - campos comprobados: `id`, `title`, `author`, `publicationdateyear`, `publicationtype`, `source`, `language`, `url` (editorial), `peerreviewed`, `e_fulltextauth` (0/1), `issn`, `publisher`, `description`, `subject`;
+     - **acceso:** con `e_fulltextauth = 1`, `files.eric.ed.gov/fulltext/<id>.pdf` responde 200 con el PDF (2 comprobados); con 0 (ED539029), 404. La ficha `eric.ed.gov/?id=<id>` responde 200;
+     - «Colombia AND "educational quality"»: 62 resultados, 23 con texto completo, 33 con enlace a la editorial;
+     - condiciones: ERIC se ofrece «free for public use» y sus metadatos se pueden usar; sin licencia expresa de los metadatos; las obras conservan sus derechos. `robots.txt` sin restricciones.
+   - **LA Referencia** (`buscador.lareferencia.info`, VuFind 11):
+     - la API pasó a `https://buscador.lareferencia.info/api/v1/search` (`lookfor`, `limit` hasta 100 comprobado, `field[]`), sin clave;
+     - `field[]=rawData` trae `eu_rights_str_mv` (`openAccess`, `embargoedAccess`…), licencia, `publishDate`, `institution`, `network_name_str` (país de la red), `identifier_str_mv` (DOI), `url` y `format`;
+     - «calidad de la educación Colombia»: 7.299 resultados, ~1,0 s, 82 KB por 20 registros; los 20 `openAccess`; 16 de Colombia y 4 de España; 7 con DOI. «education quality Colombia»: 3.981; 19 `openAccess` y 1 `embargoedAccess`;
+     - sin `robots.txt` (404) y sin condiciones de la API publicadas; el pie dice que los materiales propios de LA Referencia son CC BY 4.0;
+     - el sitio enlaza una página de «protección frente a bots y scraping» (no leída): **puede desafiar las peticiones desde Render**; se mide en la prueba real. Si pasa, no se intenta saltar.
+   - **CEPAL** (`repositorio.cepal.org`):
+     - su `robots.txt` prohíbe `/server/` y `/api/` a todos los programas y todo el sitio a ClaudeBot; la herramienta de lectura recibió 403. **Antes de leer el `robots.txt` se hicieron unas pocas consultas de prueba a `/server/api`**; después, ninguna.
+     - OpenAlex indexa las series de la CEPAL (p. ej., Revista de la CEPAL 1.642 trabajos, Libros de la CEPAL 778) y encontró el título de prueba.
+   - **CORE** (`core.ac.uk/services/api`, `core.ac.uk/terms`):
+     - registro gratis por correo; límite «one batch request or five single requests per 10 seconds»; sin clave, 429;
+     - condiciones: hace falta una licencia para usar la API (muchos usuarios la reciben gratis); piden contactarlos si el producto puede monetizarse, sirve a un grupo restringido de beneficiarios o se parece a sus servicios de búsqueda. Uso personal libre con reconocimiento;
+     - la documentación de campos es solo JavaScript: **no se leyeron los campos ni qué dicen del acceso**.
+   - **Descartadas antes** (protecciones contra bots o sin orden útil; nunca se saltan): BID, SciELO, Banco de la República, Crossref, DOAJ, Redalyc, Dialnet.
