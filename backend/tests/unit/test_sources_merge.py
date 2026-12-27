@@ -87,3 +87,39 @@ def test_the_best_access_wins_but_paid_never_hides_a_free_copy():
 def test_an_untitled_result_is_kept():
     merged = merge([page("openalex", r("openalex", 1, None, year=None), r("openalex", 2, None, year=None))])
     assert len(merged) == 2
+
+
+def test_distinct_world_bank_documents_with_the_same_title_and_year_stay_apart():
+    """Caso real de la tarea 5: planes de compras sucesivos de un proyecto, mismo título y año, documentos distintos."""
+    title = "Colombia - Access and Quality in Higher Education Project - Procurement Plan"
+    merged = merge([page("worldbank",
+        r("worldbank", 1, title, year=2019, sid="D1", url="https://wb.example/1"),
+        r("worldbank", 2, title, year=2019, sid="D2", url="https://wb.example/2"),
+        r("worldbank", 3, title, year=2019, sid="D3", url="https://wb.example/3"),
+    )])  # fmt: skip
+    assert [m.url for m in merged] == ["https://wb.example/1", "https://wb.example/2", "https://wb.example/3"]
+    assert all(len(m.found_in) == 1 for m in merged)
+
+
+def test_the_same_world_bank_record_twice_is_still_one_result():
+    merged = merge([page("worldbank", r("worldbank", 1, "Un informe", sid="D1"), r("worldbank", 2, "Un informe", sid="D1"))])
+    assert len(merged) == 1
+
+
+def test_a_world_bank_document_still_joins_its_openalex_twin_by_title():
+    """Otra fuente con el mismo título y año sigue uniéndose, aunque haya varios documentos del Banco Mundial."""
+    title = "The Quality of Education in Colombia: An Analysis and Options for a Policy Agenda"
+    merged = merge([
+        page("openalex", r("openalex", 1, title, year=2008, sid="W1")),
+        page("worldbank", r("worldbank", 1, title, year=2008, sid="D1"), r("worldbank", 2, title, year=2008, sid="D2")),
+    ])  # fmt: skip
+    assert [[f.source_id for f in m.found_in] for m in merged] == [["W1", "D1"], ["D2"]]
+
+
+def test_openalex_records_with_the_same_title_and_year_are_still_duplicates():
+    """En OpenAlex, dos registros con el mismo título y año son el mismo trabajo indexado dos veces (visto en la tarea 5)."""
+    merged = merge([page("openalex",
+        r("openalex", 1, "Calidad de la educación básica y media en Colombia", year=2012, sid="W1"),
+        r("openalex", 2, "Calidad de la educación básica y media en Colombia", year=2012, sid="W2"),
+    )])  # fmt: skip
+    assert len(merged) == 1

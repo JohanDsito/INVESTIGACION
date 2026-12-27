@@ -1001,4 +1001,21 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Visto en los datos, sin hacer (propuesta):** OpenAlex devuelve a veces el mismo trabajo dos veces sin DOI y con títulos casi iguales que no se unen; y algunos nombres de revista llegan con tildes dañadas en la propia fuente («Economía» llega como «EconomÃ…»). Se muestran como vienen.
 5. Prueba real con la clave de OpenAlex en Render; tiempos medidos allí; guía de uso. Además (decisión del 27 dic. 2026):
    - buscar «calidad de la educación Colombia» y «education quality Colombia» y comparar cuántos resultados útiles trae cada una; anotarlo para el paso de sinónimos e idiomas.
+   - **En curso (27 dic. 2026).** Push de `b720064` y `ae5baa2`; Render publicó el paquete nuevo y `/sources/search` sin sesión da 401. La clave del desarrollador está en el `.env` y en Render (comprobado en `GET /rate-limit` de OpenAlex, sin mostrarla: presupuesto de 1 USD al día).
+   - **Comparación español / inglés** (desde este PC, con la clave, 20 resultados por fuente; clasificación de Claude por el título, **no revisada por el investigador**; «útil» = trata de la calidad de la educación en Colombia):
+
+     | | «calidad de la educación Colombia» | «education quality Colombia» |
+     |---|---|---|
+     | Total en OpenAlex / Banco Mundial | 361.719 / 76 | 264.763 / 882 |
+     | Hallazgos tras unir | 36 | 27 |
+     | Útiles / dudosos / no útiles | 19 / 5 / 12 | 17 / 3 / 7 |
+     | OpenAlex (útiles de sus hallazgos) | 15 de 17 | 14 de 20 |
+     | Banco Mundial (útiles de sus hallazgos) | 4 de 19 | 4 de 8 |
+     | Tiempo OpenAlex / Banco Mundial | 1,4 / 1,3 s | 0,8 / 0,5 s |
+
+     - **Las dos búsquedas se complementan:** solo un documento sale en ambas (el informe del Banco Mundial de 2008 sobre la calidad de la educación en Colombia, en su versión en español y en inglés). En español sale sobre todo literatura colombiana en español (revistas y universidades); en inglés, revistas internacionales y proyectos del Banco Mundial de los años noventa y dos mil (p. ej., Cundinamarca 2007, educación secundaria 1993).
+     - **El Banco Mundial trae mucho ruido:** en español, documentos de proyectos que solo mencionan Colombia (planes ambientales, de reasentamiento, de pueblos indígenas, auditorías); en inglés, planes de compras de un mismo proyecto.
+     - **Problema de la unión, visto aquí:** el Banco Mundial tiene varios documentos distintos con el mismo título y año (planes de compras sucesivos del proyecto PACES), y la unión por título los junta en uno (hasta 6 en una tarjeta, que enlaza solo a uno). **Corregido (aprobado el 27 dic. 2026):** dos registros de la misma fuente con identificadores distintos ya no se unen por título, salvo en OpenAlex, donde sí son duplicados (en español unió 3 registros del mismo artículo); `TITLE_DUPLICATES_WITHIN` en `api.sources.merge`, con 4 pruebas. Con las mismas consultas: 36 → 37 hallazgos en español y 27 → 39 en inglés (cada plan de compras en su tarjeta: más ruido a la vista, pero ningún documento escondido). La unión entre fuentes sigue (el informe de 2008, OpenAlex + Banco Mundial).
+     - El idioma lo da la fuente y a veces no corresponde: el Banco Mundial marca «English» documentos con título en español.
+     - **Para el paso de sinónimos e idiomas:** conviene buscar en los dos idiomas a la vez y unir los resultados.
 

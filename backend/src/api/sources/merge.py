@@ -4,6 +4,10 @@
   relevancia: sus puntajes no se pueden comparar entre sí.
 - **Duplicados:** el mismo DOI, o el mismo título (sin mayúsculas, tildes ni signos) y el mismo año. Un
   título sin año solo se une si es largo (6 palabras o más). Dos DOI distintos nunca se unen.
+- **Misma fuente:** por título solo se unen dos registros de la misma fuente si esa fuente está en
+  `TITLE_DUPLICATES_WITHIN` (OpenAlex, que a veces indexa el mismo trabajo dos veces). En el Banco
+  Mundial, dos identificadores con el mismo título y año son documentos distintos (p. ej., planes de
+  compras sucesivos de un proyecto): se muestran aparte (decisión del 27 dic. 2026).
 - Al unir, el acceso es el mejor de los registros («Gratis» antes que «Versión gratuita legal»…) con su
   enlace gratuito; los demás campos, del primero que los tenga.
 """
@@ -19,6 +23,7 @@ from api.sources.model import Access, SourcePage, SourceResult
 
 _WORD = re.compile(r"\w+")
 MIN_WORDS_WITHOUT_YEAR = 6
+TITLE_DUPLICATES_WITHIN = frozenset({"openalex"})
 _ACCESS_ORDER = (Access.FREE, Access.LEGAL_FREE_COPY, Access.PAID, Access.NO_KNOWN_FREE_COPY)
 
 
@@ -65,6 +70,13 @@ def _title_key(r: SourceResult) -> tuple | None:
     return ("title", words, r.year)
 
 
+def _other_record_of_its_source(m: MergedResult, r: SourceResult) -> bool:
+    """Verdadero si `m` ya tiene otro documento de la misma fuente que no se une por título."""
+    if r.source in TITLE_DUPLICATES_WITHIN:
+        return False
+    return any(f.source == r.source and f.source_id != r.source_id for f in m.found_in)
+
+
 def _absorb(m: MergedResult, r: SourceResult) -> None:
     m.found_in.append(Found(r.source, r.source_id, r.url))
     for name in ("title", "year", "venue", "doc_type", "language", "doi", "url"):
@@ -88,7 +100,11 @@ def merge(pages: list[SourcePage]) -> list[MergedResult]:
         target = by_key.get(doi_key) if doi_key else None
         if target is None and title_key:
             candidate = by_key.get(title_key)
-            if candidate is not None and not (candidate.doi and r.doi and candidate.doi != r.doi):
+            if (
+                candidate is not None
+                and not (candidate.doi and r.doi and candidate.doi != r.doi)
+                and not _other_record_of_its_source(candidate, r)
+            ):
                 target = candidate
         if target is None:
             target = MergedResult(None, (), 0, None, None, None, None, None, r.access, None, r.free_url)
