@@ -879,6 +879,35 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - Si el OCR de una página forzada falla, el proceso se detiene: no se vuelve en silencio a la capa.
      - `procesar` informa «Páginas con OCR forzado: 95–119, 290 (parecido con la capa original: mediana …, mínimo … en PDF N)».
      - La API acepta el esquema 1.3; los rangos quedan en `documents.processing_config`.
+     - **Comparación capa original frente a OCR forzado (27 dic. 2026, en local; 25 páginas por libro: *Biblioteca* PDF 95–119, *History* PDF 290–314).** Verificado (medido):
+
+       | | *Biblioteca* (capa de Google) | *History* (capa de Internet Archive) |
+       |---|---|---|
+       | Parecido capa–OCR (mín. / mediana / máx.) | 70,6 / 83,7 / 92,3 % | 62,7 / 84,0 / 99,1 % |
+       | Tiempo de OCR por página (mín. / mediana / máx.) | 1,9 / 2,7 / 3,1 s | 0,7 / 1,8 / 3,1 s |
+       | Confianza media de Tesseract | 78–93 | 92–95 |
+       | Palabras pegadas (en 25 páginas): capa / OCR | **462 / 9** | 3 / 10 |
+       | OCR por verificar (tinta sin leer) | 2 (PDF 96 y 102, las mismas de antes) | 0 |
+
+       - **Control de calidad** (un párrafo transcrito a mano de la imagen en 3 páginas por libro; error por palabras, alineado, sin mayúsculas, tildes ni signos):
+
+         | Página | Palabras | Error de la capa | Error del OCR |
+         |---|---|---|---|
+         | *Biblioteca* PDF 98 | 71 | 9,9 % | 9,9 % |
+         | *Biblioteca* PDF 106 | 104 | 14,4 % | 5,8 % |
+         | *Biblioteca* PDF 114 | 87 | 20,7 % | 9,2 % |
+         | *History* PDF 292 | 117 | 0,9 % | 0,0 % |
+         | *History* PDF 301 (nota al pie a dos columnas) | 57 | **115,8 %** | 5,3 % |
+         | *History* PDF 309 | 125 | 2,4 % | 0,8 % |
+
+         - En *Biblioteca* el error de la capa son sobre todo palabras pegadas; letra a letra las dos quedan en 98–99 %.
+         - En *History* PDF 301 la capa **junta en una línea las dos columnas de las notas al pie** («treats Pulgar wrote a commentary…»): una cita de esa nota no se encuentra como frase. El OCR respeta las columnas.
+         - Por eso **el parecido capa–OCR no mide la calidad**: en *History* es bajo (62–65 %) justo en las páginas con notas a dos columnas, donde el OCR es mejor.
+       - **El OCR forzado pierde números de página impresa** (la regla «mejor nulo que equivocado» se cumple: **0 números distintos** en los dos libros):
+         - *Biblioteca*: Tesseract lee mal los números «-47-» del encabezado («=p», «-55�»), así que el tramo forzado queda sin número. Con el detector de una sola secuencia, eso cambia también páginas **fuera del tramo**: el comienzo del tomo 1 (PDF 58–116) pierde su número y el tomo 2 gana PDF 547–610 (correctos: PDF 547 = p. 2, como la revisión a mano). En total 59 páginas pierden número y 64 lo ganan.
+         - *History*: lee las versalitas de «PERIOD» distinto en cada página («Perron», «Perrop»), y 8 páginas pasan de alta a inferida, con el mismo número.
+       - **No verificado:** que estos resultados valgan para otros escaneos. Forzar todo *Biblioteca* (1.051 páginas) llevaría unos 47 min (estimación con la mediana).
+       - **Posible mejora (pendiente de decisión, no hecha):** en una página forzada, detectar la página impresa con la capa original, que se sigue leyendo, y tomar el texto del OCR.
    - **Espacio según la densidad del texto (estimación por proporción, no medida):** el costo por página varía mucho: *History*, unos 26 kB por página, frente a unos 13 kB de los libros de Bourdieu. Con libros densos, 15.000 páginas podrían acercarse a **unos 400 MB, el 80 % del límite** de 0,5 GB.
    - **Pendiente:**
      - la lista de Edge, que hace el desarrollador;
