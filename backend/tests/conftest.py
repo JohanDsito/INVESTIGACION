@@ -312,6 +312,36 @@ def make_document():
     return build_document
 
 
+UNREADABLE_ERROR = "Página 3: el texto de PDFium no coincide con sus caracteres"
+
+
+def with_unreadable_page(data: dict, source: str) -> dict:
+    """La página 3 del documento sintético, rehecha con OCR ('ocr') o fallida ('none')."""
+    data["schema_version"] = "1.1"
+    data["processor_version"] = "0.2.0"
+    for page in data["pages"]:
+        page["extraction_error"] = None
+    page = data["pages"][2]
+    page.update(text_source=source, extraction_error=UNREADABLE_ERROR)
+    page["text_layer"] = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
+    if source == "none":
+        page.update(lines=[], ocr=None)
+        page["printed"] = {"page": None, "value": None, "style": None, "confidence": "none",
+                           "needs_review": True, "raw": None, "source_line": None}  # fmt: skip
+        page["clean"] = {"text": "", "removed": [], "ends_with_hyphen": False}
+        data["chunks"] = [c for c in data["chunks"] if all(s["pdf_page"] != 3 for s in c["page_spans"])]
+        for i, chunk in enumerate(data["chunks"], start=1):
+            chunk["index"] = i
+    else:
+        page["ocr"] = {"lang": "spa", "dpi": 300, "image_width": 10, "image_height": 20, "words": []}
+    return data
+
+
+@pytest.fixture
+def unreadable_page():
+    return with_unreadable_page
+
+
 @pytest.fixture
 def migrated_db(empty_db):
     """URL de una base vacía con todas las migraciones del repositorio aplicadas."""

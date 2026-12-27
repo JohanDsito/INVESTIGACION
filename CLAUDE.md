@@ -200,12 +200,23 @@ Acordadas con el desarrollador el 18 dic. 2026. Si algo aquí contradice una sec
   - **Nula (`none`):** ninguna de las anteriores. Además existe `manual`, fijada por el ajuste manual.
   - Unir dígitos separados ("12 2") cuenta como corrección. Un número pegado al título ("72RESPUESTAS") o con punto final ("91.") cuenta como lectura limpia.
 - **En PDFs reconstruidos desde OCR, la consistencia de la secuencia entre páginas vecinas pesa más que el número leído en una sola página.** El detector solo acepta un número leído si lo confirma la secuencia; si no, lo infiere de las vecinas o lo deja nulo.
+- **Qué cuenta como número de página** (decisión del 27 dic. 2026, Paso 4, tarea 7; caso del informe del MEN, que no tiene números y daba 5 páginas «altas» falsas con los puntos de una lista y los números de fila de una tabla). Un número solo cuenta si cumple las tres condiciones:
+  - **franja:** la línea está en el 20 % superior o inferior de la página, nunca en el cuerpo (medido: los números reales terminan como mucho en 0,141 y empiezan como poco en 0,896);
+  - **línea de número:** la línea es corta (sin letras aparte del número y con 3 signos más como mucho: «12», «| 28», «91.») o su texto, sin cifras, se repite en **2 o más páginas** («44 RESPUESTAS», «28 | EDICIÓN 146»), con tolerancia a errores de OCR. Con 3 páginas, los títulos de capítulos cortos de *Respuestas* (dos páginas) perdían su número sin ganar seguridad;
+  - **confirmación:** al menos **3 páginas** con el mismo desfase, cada una a 2 páginas como mucho de la anterior (una página sin número dentro de la racha no la corta).
+- **«Alta» significa «leído limpio en la capa de texto y confirmado por la secuencia»**, no necesariamente visible en la imagen: hay PDF que guardan en la capa de texto un número invisible (*Investigación en educación*, Restrepo, PDF 3 y 77). Documentado en `printed_page.py`, `docs/esquema_json.md` y la guía de uso.
 
 **Fragmentos**
 - Unos 1.000 caracteres, cortados por párrafos, con solapamiento; todo configurable.
 - Cada fragmento guarda su **página inicial y su página final, tanto impresa como del PDF**, para que una cita que cruza de página se pueda referenciar bien.
 - Implementación (tarea 6): los párrafos se deducen de la geometría (sangría, línea corta con punto final, espacio vertical, página vacía). Corte preferente: fin de párrafo > fin de oración > fin de palabra. El solapamiento empieza en un inicio de oración. Cada fragmento guarda `page_spans` (qué parte de cada página cubre), para que la búsqueda pueda dar la página exacta de una coincidencia dentro de un fragmento que cruza de página.
 - Limitación conocida: las notas al pie no se separan del cuerpo; PDFium a veces las intercala y un párrafo puede quedar partido alrededor de la nota.
+- Limitación conocida (Paso 4, tarea 7, revista *Educación y Cultura* n.º 146): el texto a varias columnas sale en orden de lectura, pero **las cajas sueltas (títulos, recuadros, fichas de autor) se mezclan** con el texto de al lado, a veces en medio de una palabra, y en algunos títulos PDFium pierde los espacios («ESTRATEGIASPEDAGÓGICAS»). Afecta a las frases exactas y al verificador en esos puntos; la guía de uso aconseja buscar sin comillas o con la aproximada.
+
+**Extracción carácter por carácter y páginas ilegibles** (decisión del 27 dic. 2026, Paso 4, tarea 7; caso Restrepo, PDF 3: dos comillas con código Windows-1252 U+0093/U+0094 que PDFium cuenta pero deja fuera de su texto, y la comprobación rechazaba el libro entero)
+- El texto de la página se arma carácter por carácter (`FPDFText_GetUnicode`), así que siempre está alineado con los índices de los caracteres. Los códigos 0x80–0x9F se cambian por su carácter de Windows-1252 (0x93 → “); los que no tienen carácter (0x81, 0x8D, 0x8F, 0x90, 0x9D) se dejan igual. El guion de corte, 0x02 carácter a carácter, se escribe U+FFFE, como en el texto de PDFium (la limpieza lo usa).
+- **La comprobación de seguridad no se debilitó, se endureció:** antes comparaba longitudes; ahora el texto de PDFium debe ser idéntico al armado, y la única diferencia admitida es un carácter 0x80–0x9F que PDFium dejó fuera. Verificado: en las 1.054 páginas que ya pasaban (cinco documentos), el texto y las posiciones son idénticos a los de antes.
+- **Una página que falla no rechaza el documento:** se rehace con OCR; si no se puede (sin Tesseract), queda **fallida**: sin texto, página impresa nula y por verificar, y no se guarda en la caché, para reintentarla. El resto se procesa igual y `procesar` lista las páginas rehechas y las fallidas. JSON 1.1 (`extraction_error`, `text_source = none`, `text_layer.status = unreadable`), procesador 0.2.0, migración 0016.
 
 **Entregable del Paso 1**
 - Un archivo JSON local por documento. La subida a la base de datos y a R2 queda para los Pasos 2 y 3.
@@ -373,6 +384,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 7. ~~Medición del tiempo de respuesta con unas 15.000 páginas simuladas.~~ Hecha. Prueba opcional `test_search_timing_db.py` (solo con `pytest --medir-tiempos`; ~2 min): los dos libros y 26 copias de cada uno más una de *Respuestas* = 14.999 páginas, 53.878 fragmentos, 189 MB (carga en ~52 s), tras `VACUUM ANALYZE`; falla si una mediana pasa de 3 s. Medido en local (20 resultados, mediana de 3):
    - **Búsqueda:** casi todo entre 15 y 740 ms (dos palabras 138 ms, frase 246 ms, exclusión 265 ms, términos con sinónimos 568–703 ms, título con aproximadas 73 ms, sin resultados 15 ms). **Palabras muy comunes del corpus: 1,1–2,0 s** ("campo" 1.098 ms y 2.054 ms con sinónimos; "sociólogo", 16.766 fragmentos, 1.949 ms). Causa medida: de los ~2 s de "sociólogo", 149 ms son el filtro por índice y el resto, analizar de nuevo el texto de los candidatos para ordenarlos.
    - **Palanca medida y descartada por ahora** (decisión del desarrollador, 23 dic. 2026): guardar las formas A y B analizadas en columnas reduce el orden a la mitad ("sociólogo" 1.984 → 892 ms; "campo" 1.273 → 610 ms) pero cuesta **95 MB a 15.000 páginas** (proyección de ~195 MB, 39 %, a ~290 MB, 58 %) y quita sitio a la búsqueda semántica. Se vuelve a medir en Render y Supabase en el Paso API.
+     - **Con documentos reales del cliente, se vuelve a evaluar guardar las formas A y B analizadas** (unos 95 MB a 15.000 páginas, el orden a la mitad): con los cinco documentos de prueba del tema (Paso 4, tarea 7), las palabras centrales de la tesis superan el umbral de 1.000 fragmentos a 15.000 páginas (estimación) y salen sin ordenar.
    - **Verificador:** con el umbral de trigramas en 0,6 el índice ya no filtraba (mediana 1,6 s, máximo 5,6 s por cita). Subido a **0,8** (decisión del desarrollador): copiadas 343–437 ms, inventadas ~160 ms, título con OCR dañado 181 ms; la calibración da exactamente los mismos números con 0,8 (los pasajes dañados los aporta la búsqueda por palabras).
    - **Salvedades:** las copias repiten el vocabulario (un corpus real tendrá más palabras distintas). En producción cada búsqueda hace 11–16 consultas a la base y el verificador unas 7: con Render y Supabase en regiones distintas, la latencia de red se multiplica por ese número. **Para el Paso API:** poner los dos servicios en la misma región y medir de nuevo allí (CPU compartida del plan gratis).
 8. ~~Comandos `buscar` y `verificar`, `docs/busqueda.md` y README.~~ Hecha.
@@ -733,7 +745,58 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Corregido al comprobar en Chrome:** el elemento elegido de una lista (también en «Mi biblioteca») se volvía ilegible al pasar el ratón (especificidad de CSS); la lista vacía decía «no hay evidencias» con descartadas ocultas; el aviso «revisar» del servidor decía «93.0 %» (ahora «93,0 %»); la ayuda de `cargar-codigos` no mencionaba la hoja 00.
    - **Pruebas:** 36 nuevas de Vitest (126 en total); en el backend, las de 0015, `locate` (lógica, ruta y libro) y la coma decimal. Suite completa del backend: 820 pasan, 4 omitidas (las opcionales).
    - **Comprobado en Chrome** con los dos libros y los códigos reales en la base local desechable: criterio 1 (p. 44 alta, `#page=40`), página inferida con aviso, cita del verificador al 93,0 % con las dos versiones, editar, descartar, restaurar e historial con quién, con el teclado.
-7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README.
+7. Prueba en local con los dos libros (Chrome), publicación con confirmación, guía de uso para el investigador en `docs/` y README. **En curso (27 dic. 2026).**
+   - **Hecho y comprobado en local:**
+     - ventana de 390 px, teclado, «reducir movimiento» y prueba del criterio 5;
+     - tres documentos nuevos del tema en `fixtures/`, procesados solo en una base local desechable: el informe del MEN, *Investigación en educación* (Restrepo) y la revista *Educación y Cultura* n.º 146. Ninguno es un escaneo: **la prueba de OCR con escaneos reales sigue pendiente**.
+   - **Detector de página** (decisión del 27 dic. 2026; ver §12): el número cuenta solo si está en la franja, en una línea de número y confirmado por 3 páginas. Comparado con el detector anterior (calculado sobre los JSON):
+
+     | Documento | Alta → nula | Alta → inferida | Inferida → nula | Número distinto |
+     |---|---|---|---|---|
+     | *Respuestas* | 2 (PDF 8, 10) | 1 (PDF 77) | 1 (PDF 9) | 0 |
+     | *El oficio* | 2 (PDF 7, 8) | 1 (PDF 194) | 2 (PDF 9, 10) | 0 |
+     | Restrepo | 0 | 0 | 0 | 0 |
+     | Revista | 3 (PDF 6–8) | 4 (PDF 36, 46, 77, 80) | 0 | 0 |
+     | MEN | 5 (las 5 que tenía) | 0 | 0 | 0 |
+
+     - Las tablas de referencia dan 0 números equivocados en las cinco (el MEN tenía 5). `men.csv` (165 filas, todas nulas) es prueba permanente.
+     - `restrepo.csv` y `revista.csv` están en `no_verificada`: **falta que el desarrollador verifique una muestra**.
+     - En una página inferida, la línea de la franja con justo el número deducido se sigue quitando del texto de los fragmentos (*Respuestas* PDF 77, *El oficio* PDF 194), sin contar como lectura.
+     - En las páginas que quedan nulas, su línea con el número ya no se quita. Por eso *El oficio* pasa de 1.198 a **1.197 fragmentos** (PDF 7 y 8, preliminares); *Respuestas* sigue con 769. El criterio 2 del Paso 2 se midió con el detector anterior.
+   - **Extracción:**
+     - texto carácter por carácter y páginas ilegibles (§12);
+     - las comillas de Restrepo PDF 3 ya salen;
+     - en los cinco documentos, todas las páginas que ya pasaban salen idénticas;
+     - ninguna página fallida.
+   - **Demasiadas coincidencias:**
+     - umbral de 1.000 sin cambios;
+     - recuento por documento (`doc_counts`, «Buscar solo aquí»);
+     - muestra alternando documentos;
+     - sugerencia de frase entre comillas.
+     - Medido en local con los cinco documentos: «educación», 1.379 fragmentos, sin ordenar en 28 ms; «calidad», «evaluación» y «calidad de la educación», ordenadas en 113–143 ms.
+   - **Aplicado en Supabase (27 dic. 2026, con confirmación del desarrollador):**
+     - **Antes, en solo lectura:** las tres reglas que se borran y se vuelven a crear eran la lista actual más lo nuevo, sin quitar ni repetir nada:
+       - `audit_log_action_check`: las 11 acciones, más las 4 de evidencias;
+       - `pages_text_source_check`: más `none`;
+       - `pages_text_layer_status_check`: más `unreadable`.
+     - Ninguna fila usaba un valor fuera de esas listas; la base tenía 0 páginas y 0 evidencias.
+     - **Aplicadas** 0013, 0014, 0015 y 0016, en ese orden y sin errores.
+     - **`cargar-codigos`:** 31 códigos y 16 riesgos sin cambios; 7 estatutos y 2 subtipos nuevos. La matriz no cambió (mismo SHA-256).
+     - **Comprobado en solo lectura:**
+       - las 12 tablas de `public` con RLS y sin políticas, también `evidence_statuses`;
+       - `anon` y `authenticated` sin permisos sobre tablas, vistas ni funciones de `public` y `admin`, y sin USAGE en `admin`; `anon` recibe «permiso denegado»;
+       - ninguna función de `public` ejecutable por PUBLIC;
+       - las 4 reglas validadas;
+       - contadores DOC 63 y EVID 0;
+       - 12,5 MB (2,5 %);
+       - repetir `migrar` no cambia nada.
+     - Siguen sin RLS `admin.schema_migrations` y `admin.storage_settings`, como desde el Paso 2: `admin` no está expuesto y `anon` no tiene USAGE.
+   - **JSON 1.1 en la API** (pruebas en `test_web_uploads_db.py`, en local):
+     - `POST /uploads/{sha256}/complete` carga un JSON 1.1 con una página fallida (`none`, `unreadable`, sin texto, por verificar);
+     - una versión desconocida da 400 «El JSON no es válido: … versión '9.9' no soportada (soportadas: 1.0, 1.1)» y no carga nada ni escribe en el registro.
+   - **Pendiente:**
+     - la lista de Edge, que hace el desarrollador;
+     - la comprobación de Render en solo lectura.
 
 **Criterios de aceptación del Paso 4**
 1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.

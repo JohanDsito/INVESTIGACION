@@ -146,5 +146,17 @@ def main(argv: list[str] | None = None) -> int:
         f"{s['none']} sin número ({s['needs_review']} por verificar)."
     )
     print(f"Fragmentos: {result.chunk_count}")
+    if result.recovered_pages:
+        print(f"Páginas con la capa de texto ilegible, rehechas con OCR: {_page_list(result.recovered_pages)}")
+    if result.failed_pages:
+        print(f"Páginas fallidas, sin texto y por verificar: {_page_list(result.failed_pages)}")
+        print(
+            "  Su capa de texto no es fiable y no se pudo hacer OCR (¿falta Tesseract?). "
+            "Vuelva a ejecutar el mismo comando cuando esté instalado: solo se rehacen esas páginas."
+        )
     print(f"Archivo: {result.output_path}")
     return 0
+
+
+def _page_list(pages: tuple[int, ...]) -> str:
+    return ", ".join(str(n) for n in pages)

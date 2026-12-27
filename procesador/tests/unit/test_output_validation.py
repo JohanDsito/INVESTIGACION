@@ -14,6 +14,7 @@ def valid_doc() -> dict:
         "height": 600.0,
         "text_layer": {"status": "text", "visible_chars": 20, "word_ratio": 1.0},
         "text_source": "pdf_text_layer",
+        "extraction_error": None,
         "lines": [
             {"text": "44 RESPUESTAS", "top": 0.05, "bottom": 0.07, "left": 0.1, "right": 0.9},
             {"text": "Hola mundo.", "top": 0.1, "bottom": 0.12, "left": 0.1, "right": 0.9},
@@ -33,7 +34,7 @@ def valid_doc() -> dict:
     }  # fmt: skip
     return {
         "schema_version": SCHEMA_VERSION,
-        "processor_version": "0.1.0",
+        "processor_version": "0.2.0",
         "document": {
             "doc_id": "DOC-001",
             "source_file": "libro.pdf",
@@ -86,6 +87,10 @@ def test_ocr_block_is_validated():
         (lambda d: d["chunks"][0]["page_spans"][0].update(char_end=999), "char_end"),
         (lambda d: d["chunks"].append(copy.deepcopy(d["chunks"][0])), "chunk_id"),
         (lambda d: d["document"]["printed_page_summary"].update(high=7), "printed_page_summary"),
+        (lambda d: d["pages"][0].pop("extraction_error"), "extraction_error"),
+        (lambda d: d["pages"][0].update(extraction_error="Página 1: no coincide"), "extraction_error"),
+        (lambda d: d["pages"][0]["text_layer"].update(status="unreadable"), "extraction_error"),
+        (lambda d: d["pages"][0].update(text_source="none"), "text_source"),
     ],
 )
 def test_invalid_documents_are_reported(mutate, fragment):
@@ -94,3 +99,35 @@ def test_invalid_documents_are_reported(mutate, fragment):
     errors = validate_document(doc)
     assert errors, fragment
     assert any(fragment in e for e in errors), errors
+
+
+def failed_page(doc: dict) -> dict:
+    """La página de valid_doc() convertida en fallida: capa ilegible, sin OCR y sin texto."""
+    page = doc["pages"][0]
+    page.update(text_source="none", extraction_error="Página 1: el texto de PDFium no coincide", lines=[])
+    page["text_layer"] = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
+    page["printed"] = {"page": None, "value": None, "style": None, "confidence": "none", "needs_review": True,
+                       "raw": None, "source_line": None}  # fmt: skip
+    page["clean"] = {"text": "", "removed": [], "ends_with_hyphen": False}
+    doc["chunks"] = []
+    doc["document"]["printed_page_summary"] = {"high": 0, "inferred": 0, "manual": 0, "none": 1, "needs_review": 1}
+    return doc
+
+
+def test_failed_page_is_valid():
+    assert validate_document(failed_page(valid_doc())) == []
+
+
+def test_failed_page_cannot_have_lines():
+    doc = failed_page(valid_doc())
+    doc["pages"][0]["lines"] = [{"text": "x", "top": 0.1, "bottom": 0.2, "left": 0.1, "right": 0.2}]
+    assert any("lines" in e for e in validate_document(doc))
+
+
+def test_page_redone_with_ocr_keeps_the_reason():
+    doc = valid_doc()
+    page = doc["pages"][0]
+    page.update(text_source="ocr", extraction_error="Página 1: el texto de PDFium no coincide")
+    page["text_layer"] = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
+    page["ocr"] = {"lang": "spa", "dpi": 300, "image_width": 10, "image_height": 20, "words": []}
+    assert validate_document(doc) == []

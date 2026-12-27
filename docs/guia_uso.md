@@ -1,0 +1,131 @@
+# Guía de uso
+
+Esta guía explica cómo usar el sistema para buscar en tus documentos, comprobar citas y guardar
+evidencias para tu matriz. No hace falta saber nada técnico.
+
+## 1. Entrar
+
+1. Abre la dirección del sistema en Chrome o Edge.
+2. Escribe tu usuario y tu contraseña y pulsa **Entrar**.
+
+**La primera vez del día puede tardar hasta un minuto en abrir.** El servidor gratuito se duerme
+cuando nadie lo usa y tarda en despertar. Si ya estás dentro y una acción tarda, verás el aviso
+«Despertando el servidor…»: espera, no hace falta recargar.
+
+La sesión se cierra sola si pasas 12 horas sin usarla. Si cierras la pestaña, tendrás que volver a
+entrar. Para salir, pulsa **Cerrar sesión**. Si fallan 5 intentos de entrar en 15 minutos, el sistema
+bloquea ese usuario durante 15 minutos: espera y vuelve a intentarlo, o pide ayuda.
+
+## 2. Mi biblioteca
+
+Lista tus documentos. Al elegir uno ves su ficha (autor, año, número de páginas) y cuántas páginas
+tienen el número impreso **por verificar** (ver el punto 4). **Abrir PDF** abre el documento en otra
+pestaña. El enlace dura 5 minutos: si caduca, vuelve a pulsar el botón.
+
+## 3. Buscar en mi biblioteca
+
+Escribe lo que buscas y pulsa **Buscar**.
+
+| Escribes | Encuentra |
+|---|---|
+| `capital cultural` | Fragmentos con las dos palabras, en cualquier orden. |
+| `«capital cultural»` o `"capital cultural"` | La frase exacta, con esas palabras seguidas. |
+| `campo -habitus` | Fragmentos con «campo» y sin «habitus». |
+
+- **No importan las tildes ni las mayúsculas:** «educacion» encuentra «educación».
+- **También encuentra las formas de la misma familia:** «educativa» encuentra también «educación».
+  Si necesitas la palabra exacta, revisa el resaltado.
+- **Sinónimos:** si tienes una lista de sinónimos (por ejemplo, calidad / eficiencia interna), el
+  sistema los busca también y te dice cuáles añadió. Puedes desactivarlos.
+- **Búsqueda aproximada:** encuentra textos con errores de lectura del escáner («nunliiative» por
+  «Qualitative»). Los resultados aproximados van después de los exactos y lo dicen. Funciona mejor
+  con varias palabras de la cita que con una sola.
+- **Buscar solo en algunos documentos:** elige los documentos debajo del buscador.
+- **Mostrar más:** añade 20 resultados más debajo, hasta 200.
+- **Revistas y documentos a varias columnas:** los títulos y los recuadros (la ficha de un autor,
+  un destacado) a veces quedan mezclados con el texto de al lado, y en algunos títulos se pierden los
+  espacios entre palabras. Por eso una **frase exacta** entre comillas puede no encontrarse en un
+  título o en un recuadro. Si no aparece, búscala sin comillas o con la **búsqueda aproximada**.
+
+**Si una palabra aparece demasiadas veces** (por ejemplo, «educación» en una biblioteca sobre
+educación), el sistema no puede ordenar los resultados por relevancia y te lo dice. Te muestra una
+muestra que **alterna los documentos** (el primero de cada uno, luego el segundo…) y te dice
+**cuántas coincidencias hay en cada documento**, con un botón **Buscar solo aquí**. Para afinar:
+
+- si escribiste varias palabras, búscalas como **frase exacta** entre comillas: «calidad de la educación»;
+- si escribiste una sola, añade otra palabra o escribe una frase;
+- o pulsa **Buscar solo aquí** en el documento que te interesa: dentro de un documento los resultados
+  sí se ordenan por relevancia.
+
+## 4. La página que se cita
+
+Tu tesis cita la **página impresa** del libro, que no siempre es la del archivo PDF. Por eso cada
+resultado muestra las dos: «p. 44 · PDF 40» quiere decir página impresa 44, que es la página 40 del
+archivo.
+
+| Marca | Qué significa | Qué hacer |
+|---|---|---|
+| Recuadro continuo: «p. 44» | El número se leyó limpio en el texto del PDF, en el encabezado o el pie, y coincide con las vecinas. | Puedes citarla. Si el PDF no muestra el número en esa página, cuenta desde la página numerada más cercana. |
+| Recuadro discontinuo: «p. 45 (inferida)» | El número se dedujo de las páginas vecinas, o se corrigió una lectura dudosa. | Compruébala en el PDF antes de citarla. |
+| «por verificar» o «sin página impresa» | No se pudo saber el número impreso. | Míralo en el PDF. |
+
+**Abrir PDF en esa página** abre el archivo justo en esa página, para que la compruebes.
+
+## 5. Verificar cita
+
+Pega una cita tal como la tienes en tu texto y pulsa **Verificar**. El sistema dice si está en tus
+documentos y en qué página.
+
+| Resultado | Qué significa |
+|---|---|
+| **Coincide** (95 % o más) | La cita está en el documento, casi letra por letra. |
+| **Coincide en parte: revisar** (75–95 %) | Hay un pasaje muy parecido, pero no igual. Puede ser un error de lectura del escáner o una diferencia en tu cita. Míralo en el PDF. |
+| **No encontrada: no verificada** (menos de 75 %) | No está en tus documentos. Lo que aparece como «Lo más parecido» es solo una pista para buscar a mano. |
+
+El verificador no usa sinónimos: compara la cita tal como la escribiste.
+
+## 6. Guardar una evidencia
+
+Desde un resultado de la búsqueda, o desde una cita verificada, pulsa **Guardar como evidencia**.
+
+1. **Marca el trozo que citas.** En la búsqueda, el fragmento puede ser más largo que tu cita:
+   marca con el ratón (o con Mayús y las flechas) solo la parte que citas y pulsa **Usar lo
+   marcado**. El sistema calcula la página de ese trozo. Si quieres todo el fragmento, pulsa **Usar
+   todo el fragmento**.
+   Desde el verificador se guardan tu cita tal como la escribiste y el pasaje que encontró el
+   sistema, con su parecido.
+2. **Llena los datos.** Son las columnas de la hoja «09 Registro Evidencias», con las listas de tu
+   matriz: estatuto, código teórico, hipótesis, fuerza, riesgo, verificación… Al elegir un código
+   teórico, a la derecha aparecen sus textos del Libro de Códigos (evidencia mínima, codificar
+   cuando…, no codificar cuando…) para que los tengas a la vista. **El sistema no decide el código:
+   la decisión es tuya.**
+3. Pulsa **Guardar evidencia**. El sistema le da su EVID_ID y llena solo la fecha (la de hoy, en
+   Colombia), la página y el localizador.
+
+Si la página es dudosa, el formulario te avisa antes de guardar.
+
+## 7. Mis evidencias
+
+Lista tus evidencias guardadas, con su página y sus datos principales. Al elegir una ves todos sus
+campos, su historial (quién la guardó, editó, descartó o restauró, y cuándo) y **Abrir PDF en esa
+página**.
+
+- **Editar:** puedes cambiar todos los datos salvo la cita, el documento y la página. Si la cita o
+  la página están mal, descarta la evidencia y guarda otra.
+- **Descartar:** las evidencias no se borran; se descartan y hay que escribir el motivo. Queda en
+  el historial, para tu bitácora.
+- **Mostrar también las descartadas:** las muestra en la lista. Una descartada se puede
+  **Restaurar** (con una nota, si quieres) y después editar.
+
+Si una evidencia ya estaba copiada en tu matriz y la editas o la descartas, el sistema te avisa de
+que actualices esa fila en tu Excel.
+
+## 8. Lo que todavía no hace
+
+- **Copiar las evidencias a tu Excel.** Llega en el próximo paso. Tu matriz no se toca nunca: el
+  sistema te dará las filas para que las pegues.
+- **Buscar documentos nuevos en internet** (Fase 2).
+- **Sugerir códigos teóricos** o comprobar los umbrales de evidencia (Fase 3).
+- **Subir documentos desde la página.** Los documentos se procesan en tu computador con un programa
+  aparte (que lee las páginas, y las escaneadas con OCR) y se suben desde allí. Su instalador está
+  pendiente; mientras tanto, la subida la hace el desarrollador.

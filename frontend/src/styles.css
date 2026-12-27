@@ -587,6 +587,33 @@ th {
   gap: 0.75rem;
 }
 
+.summary[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Sin ordenar: recuento por documento, con «Buscar solo aquí». */
+.doc-counts h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+.doc-counts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.doc-counts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+.doc-counts li:first-child {
+  border-top: none;
+}
+
 .summary {
   margin: 0;
   font-weight: 600;

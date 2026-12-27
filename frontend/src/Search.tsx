@@ -1,10 +1,10 @@
 // Buscar en mi biblioteca: consulta, opciones, resultados con su página y "mostrar más".
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { appendHits, documentName, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
 import type { OpenWindow } from "./openPdf";
 import { DocFilter, errorText, Highlighted, PageBadge, PdfButton } from "./parts";
-import type { DocumentSummary, EvidenceSource, Hit, SearchResponse } from "./types";
+import type { DocCount, DocumentSummary, EvidenceSource, Hit, SearchResponse } from "./types";
 
 interface Props {
   api: Api;
@@ -50,6 +50,25 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
   // Mientras carga, los botones se marcan con aria-disabled y no con disabled: así conservan el
   // foco del teclado (un botón desactivado lo pierde y el foco salta al principio de la página).
   const loadingNow = useRef<Mode | null>(null);
+
+  // «Buscar solo aquí» desaparece con la búsqueda nueva: el foco pasa al resumen (o al campo de
+  // búsqueda si falló) para que no caiga al principio de la página.
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusAfter = useRef(false);
+  useEffect(() => {
+    if (!focusAfter.current || loading !== null) return;
+    focusAfter.current = false;
+    (summaryRef.current ?? inputRef.current)?.focus();
+  }, [result, error, loading]);
+
+  function onlyIn(docId: string) {
+    if (!last || loadingNow.current !== null) return;
+    setDocs([docId]);
+    setFullDoc(docId);
+    focusAfter.current = true;
+    void run({ ...last, docs: [docId], limit: PAGE_SIZE }, "new");
+  }
 
   async function run(options: SearchOptions, mode: Mode) {
     const id = ++request.current;
@@ -106,6 +125,7 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
           </label>
           <input
             id="q"
+            ref={inputRef}
             type="search"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -148,7 +168,7 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
         {loading === "new" && <p className="muted loading">Buscando…</p>}
         {result && (
           <>
-            <p className="summary" role="status">
+            <p className="summary" role="status" ref={summaryRef} tabIndex={-1}>
               {summaryText(result)}
             </p>
             {result.warnings.map((w) => (
@@ -156,6 +176,14 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
                 {w}
               </p>
             ))}
+            {(result.doc_counts ?? []).length > 0 && (
+              <DocCounts
+                counts={result.doc_counts ?? []}
+                upperBound={result.total_is_upper_bound}
+                busy={loading !== null}
+                onOnly={onlyIn}
+              />
+            )}
             {result.notes.map((n) => (
               <p key={n} className="note">
                 {n}
@@ -227,6 +255,39 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
           </>
         )}
       </section>
+    </div>
+  );
+}
+
+/** Sin ordenar: cuántas coincidencias hay en cada documento, con un botón para buscar solo en él. */
+function DocCounts({ counts, upperBound, busy, onOnly }: {
+  counts: DocCount[];
+  upperBound: boolean;
+  busy: boolean;
+  onOnly: (docId: string) => void;
+}) {
+  return (
+    <div className="panel doc-counts">
+      <h2 id="doc-counts-title">Coincidencias por documento</h2>
+      <ul aria-labelledby="doc-counts-title">
+        {counts.map((c) => (
+          <li key={c.doc_id}>
+            <span>
+              {documentName(c)} <span className="doc-id">{c.doc_id}</span>: {upperBound ? "hasta " : ""}
+              {plural(c.count, "fragmento", "fragmentos")}
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              aria-label={`Buscar solo aquí: ${documentName(c)} (${c.doc_id})`}
+              aria-disabled={busy || undefined}
+              onClick={() => onOnly(c.doc_id)}
+            >
+              Buscar solo aquí
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

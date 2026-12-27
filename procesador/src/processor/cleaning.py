@@ -14,13 +14,12 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from processor.extract import PageText
-from processor.printed_page import Confidence, PrintedPage
+from processor.printed_page import Confidence, PrintedPage, header_signature
 
 SOFT_HYPHEN = "￾"  # marca que PDFium pone en las palabras cortadas al final de línea
 EDGE_LINES = 2
@@ -53,13 +52,6 @@ class CleanPage:
     @property
     def text(self) -> str:
         return "\n".join(line.text for line in self.lines)
-
-
-def header_signature(text: str) -> str:
-    """Firma de un encabezado: sin números, tildes ni puntuación; conserva mayúsculas."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    letters = "".join(ch if ch.isalpha() or ch.isspace() else " " for ch in decomposed if not unicodedata.combining(ch))
-    return _SPACES.sub(" ", letters).strip()
 
 
 def _top_order(page: PageText) -> list[int]:

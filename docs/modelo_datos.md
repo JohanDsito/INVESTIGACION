@@ -37,6 +37,7 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0013_evidence_who.sql` | Quién descartó o restauró (`evidence_events`); `printed_needs_review` en `evidences`; cita, documento y páginas fijos; acciones de evidencias en el registro. Paso 4. |
 | `0014_evidence_statuses.sql` | `evidence_statuses`: nombres de los estatutos de evidencia y sus subtipos (hoja 00). Solo agrega una tabla. Paso 4. |
 | `0015_verifier_trace.sql` | `evidences.verifier_passage` y `verifier_similarity`: traza del verificador cuando la cita se guarda desde él; las dos juntas o ninguna, y no se cambian. Paso 4. |
+| `0016_unreadable_pages.sql` | `pages.text_source` admite `none` (página fallida) y `text_layer_status` admite `unreadable`; una página `none` es siempre `unreadable` y sin texto. No toca filas. Paso 4, tarea 7 (esquema 1.1 del JSON). |
 
 ## 3. Tablas
 
@@ -92,6 +93,11 @@ Desde 0015 (Paso 4): **traza del verificador.** Una evidencia guardada desde el 
 cita tal como la escribió el investigador (`quote`) y, además, el pasaje real que encontró el verificador
 (`verifier_passage`) y su parecido de 0 a 100 (`verifier_similarity`). Van las dos o ninguna (las guardadas desde
 un fragmento no tienen traza) y, como la cita, no se cambian. La vista `evidences_active` se rehace para incluirlas.
+
+Desde 0016 (Paso 4, tarea 7): **páginas con la capa de texto ilegible.** Si las dos lecturas de PDFium de una página
+no coinciden, el procesador ya no rechaza el documento: la página se rehace con OCR (`text_source = 'ocr'`) o, si no
+se puede, queda **fallida** (`text_source = 'none'`, sin texto, página impresa nula y por verificar). En los dos casos
+`text_layer_status = 'unreadable'`. El motivo (`extraction_error`) queda solo en el JSON completo del almacenamiento.
 
 ### `evidence_events` — registro de decisiones
 Cada descarte y cada restauración (acción, motivo o nota, fecha) y, desde 0013, quién (`user_id` → `admin.users`,

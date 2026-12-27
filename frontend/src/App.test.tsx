@@ -207,6 +207,57 @@ describe("secciones", () => {
     expect((screen.getByLabelText("Buscar en los documentos") as HTMLInputElement).value).toBe("campo");
   });
 
+  it("sin sesión no queda texto de documentos en la página: ni al cerrarla ni si vence (criterio 5)", async () => {
+    const hit = {
+      ref: "DOC-901-00001", doc_id: "DOC-901", title: "Respuestas", source_file: "respuestas.pdf", chunk_index: 1,
+      source: "exact", source_label: "coincidencia exacta", score: 1, similarity: null, page_label: "p. 44",
+      match_pages: [], pages: [], text: "Texto del documento que no debe quedar.", highlights: [],
+    };
+    const searchBody = { query: "campo", doc_ids: null, warnings: [], notes: [], synonyms: true, approximate: true, ranked: true,
+      order: "relevance", order_label: "por relevancia", total: 1, total_is_upper_bound: false,
+      approximate_status: "not_needed", approximate_total: null, hits: [hit] };
+    let expired = false;
+    const { fetch } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 1, documents: [DOC] }),
+      "POST /auth/logout": () => new Response(null, { status: 204 }),
+    });
+    const routes = vi.fn(async (path: string, init: RequestInit) =>
+      path.startsWith("/search?")
+        ? expired ? json(401, { error: "La sesión venció. Vuelve a entrar." }) : json(200, searchBody)
+        : (fetch as unknown as (p: string, i: RequestInit) => Promise<Response>)(path, init),
+    ) as unknown as typeof window.fetch;
+
+    async function searchOnce() {
+      await userEvent.click((await screen.findAllByRole("button", { name: "Buscar" }))[0]);
+      const box = screen.getByLabelText("Buscar en los documentos");
+      await userEvent.clear(box);
+      await userEvent.type(box, "campo");
+      await userEvent.click(screen.getAllByRole("button", { name: "Buscar" }).find((b) => b.getAttribute("type") === "submit")!);
+    }
+
+    // 1) cerrar sesión
+    const first = render(<App fetchImpl={routes} storage={storageWith("t1")} />);
+    await searchOnce();
+    await screen.findByText("Texto del documento que no debe quedar.");
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    await screen.findByRole("heading", { name: /iniciar sesión/i });
+    expect(document.body.textContent).not.toContain("Texto del documento");
+    expect(document.body.textContent).not.toContain("Respuestas");
+    first.unmount();
+
+    // 2) la sesión vence en plena consulta: vuelve al inicio y la página tampoco guarda el texto anterior
+    render(<App fetchImpl={routes} storage={storageWith("t1")} />);
+    await searchOnce();
+    await screen.findByText("Texto del documento que no debe quedar.");
+    expired = true;
+    await searchOnce();
+    await screen.findByRole("heading", { name: /iniciar sesión/i });
+    expect(document.body.textContent).not.toContain("Texto del documento");
+    expect(document.body.textContent).not.toContain("Respuestas");
+    expect(window.sessionStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
   it("«Guardar como evidencia» abre su pantalla, vuelve a los resultados y lleva a Mis evidencias", async () => {
     const hit = {
       ref: "DOC-901-00001", doc_id: "DOC-901", title: "Respuestas", source_file: "respuestas.pdf", chunk_index: 1,

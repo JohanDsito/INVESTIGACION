@@ -85,6 +85,7 @@ export function searchResponse(overrides: Partial<SearchResponse> = {}): SearchR
     total_is_upper_bound: false,
     approximate_status: "not_needed",
     approximate_total: null,
+    doc_counts: [],
     hits: [hit()],
     ...overrides,
   };

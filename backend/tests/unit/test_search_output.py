@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from api.db.search_output import excerpt, number, search_lines, verification_lines
-from api.search.engine import APPROXIMATE, EXACT, Hit
+from api.search.engine import APPROXIMATE, EXACT, DocCount, Hit
 from api.search.pages import PageRef
 from api.search.verify import MATCH, NOT_FOUND, PARTIAL, QuoteMatch, Verification
 
@@ -21,12 +21,13 @@ def _hit(text, highlights=(), *, source=EXACT, pages=(SURE,), score=1.234, simil
 
 
 def _result(hits, total=None, approximate_total=None, warnings=(), notes=(), *, ranked=True,
-            upper_bound=False, approximate_status="done"):
+            upper_bound=False, approximate_status="done", doc_counts=()):
     query = SimpleNamespace(warnings=tuple(warnings), notes=tuple(notes))
     return SimpleNamespace(
         query=query, hits=tuple(hits), total=len(hits) if total is None else total,
         approximate_total=approximate_total, warnings=tuple(warnings), notes=tuple(notes),
         ranked=ranked, total_is_upper_bound=upper_bound, approximate_status=approximate_status,
+        doc_counts=tuple(doc_counts),
     )  # fmt: skip
 
 
@@ -102,11 +103,15 @@ def test_approximate_not_calculated_or_disabled_is_said():
 
 
 def test_unranked_results_say_so():
+    counts = [DocCount("DOC-100", "Un libro", "libro.pdf", 18000), DocCount("DOC-1000", None, "otro.pdf", 711)]
     result = _result([_hit("la calidad", [(3, 10)], score=None)], total=18711, ranked=False, upper_bound=True,
-                     warnings=['"calidad" aparece en hasta 18.711 fragmentos: …'])  # fmt: skip
+                     warnings=['"calidad" aparece en hasta 18.711 fragmentos: …'], doc_counts=counts)  # fmt: skip
     text = "\n".join(search_lines(result, limit=1, approximate=True, synonyms=True))
     assert "Coincidencias por palabras: hasta 18711 fragmento(s)" in text
-    assert "Orden: sin ordenar por relevancia (por documento y página)." in text
+    assert "Orden: sin ordenar por relevancia (alternando documentos)." in text
+    assert "Por documento (usa --doc para buscar solo en uno):" in text
+    assert "  DOC-100 · Un libro (libro.pdf): hasta 18.000" in text
+    assert "  DOC-1000 · otro.pdf: hasta 711" in text
     assert "coincidencia exacta · sin ordenar por relevancia" in text
     assert "relevancia 0" not in text
     ranked = "\n".join(search_lines(_result([_hit("a")]), limit=20, approximate=True, synonyms=True))

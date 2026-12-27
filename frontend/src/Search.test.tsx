@@ -100,7 +100,7 @@ describe("Buscar en mi biblioteca", () => {
           searchResponse({
             ranked: false,
             order: "library",
-            order_label: "sin ordenar por relevancia (por documento y página)",
+            order_label: "sin ordenar por relevancia (alternando documentos)",
             total: 8869,
             warnings: ["«campo» aparece en 8.869 fragmentos: demasiados para ordenarlos por relevancia."],
             notes: ["«calidad»: también se buscó «eficiencia interna»"],
@@ -113,7 +113,62 @@ describe("Buscar en mi biblioteca", () => {
     expect(screen.getByText(/demasiados para ordenarlos/)).toBeTruthy();
     expect(screen.getByText("«calidad»: también se buscó «eficiencia interna»")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("8.869 coincidencias exactas");
-    expect(screen.getByRole("status").textContent).toContain("sin ordenar por relevancia (por documento y página)");
+    expect(screen.getByRole("status").textContent).toContain("sin ordenar por relevancia (alternando documentos)");
+  });
+
+  it("sin ordenar, dice cuántas hay en cada documento y deja buscar solo en uno (Paso 4, tarea 7)", async () => {
+    const unranked = searchResponse({
+      ranked: false,
+      order: "library",
+      order_label: "sin ordenar por relevancia (alternando documentos)",
+      total: 1379,
+      doc_counts: [
+        { doc_id: "DOC-901", title: "Respuestas. Por una antropología reflexiva", source_file: "respuestas.pdf", count: 1000 },
+        { doc_id: "DOC-902", title: null, source_file: "oficio.pdf", count: 379 },
+      ],
+    });
+    const { api, calls } = fakeApi({
+      "GET /search": (url) => json(200, url.searchParams.getAll("doc").length ? searchResponse() : unranked),
+    });
+    render(<Search api={api} documents={DOCS} />);
+    await userEvent.click(screen.getByLabelText(/sinónimos/));
+    await searchFor("educación");
+    const list = await screen.findByRole("list", { name: "Coincidencias por documento" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent?.replace(/Buscar solo aquí$/, ""))).toEqual([
+      "Respuestas. Por una antropología reflexiva DOC-901: 1.000 fragmentos",
+      "oficio.pdf DOC-902: 379 fragmentos",
+    ]);
+    const only = within(items[1]).getByRole("button", { name: "Buscar solo aquí: oficio.pdf (DOC-902)" });
+    await userEvent.click(only);
+    await screen.findByText("por relevancia", { exact: false });
+    const sent = calls[1].url.searchParams;
+    expect(sent.get("q")).toBe("educación");
+    expect(sent.getAll("doc")).toEqual(["DOC-902"]);
+    expect(sent.get("synonyms")).toBe("false"); // conserva las demás opciones
+    expect(screen.queryByRole("list", { name: "Coincidencias por documento" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("status")); // el foco no se pierde
+    await userEvent.click(screen.getByText(/Buscar solo en algunos documentos/));
+    expect((screen.getByLabelText(/oficio\.pdf|El oficio de sociólogo/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("con frases, el recuento por documento también es un máximo", async () => {
+    const { api } = fakeApi({
+      "GET /search": () =>
+        json(
+          200,
+          searchResponse({
+            ranked: false,
+            total: 1200,
+            total_is_upper_bound: true,
+            doc_counts: [{ doc_id: "DOC-901", title: null, source_file: "respuestas.pdf", count: 1200 }],
+          }),
+        ),
+    });
+    render(<Search api={api} documents={DOCS} />);
+    await searchFor("«campo científico»");
+    const list = await screen.findByRole("list", { name: "Coincidencias por documento" });
+    expect(list.textContent).toContain("hasta 1.200 fragmentos");
   });
 
   it("con frases el total es un máximo", async () => {

@@ -9,6 +9,10 @@ FIXTURES_DIR = REPO_ROOT / "fixtures"
 
 RESPUESTAS_PDF = FIXTURES_DIR / "1. C. Bourdieu_respuestas_por_una_antropologia.pdf"
 OFICIO_PDF = FIXTURES_DIR / "El_oficio_de_sociologo_Bourdieu_Passeron.pdf"
+# Paso 4, tarea 7: documentos sobre el tema de la tesis (ninguno es un escaneo real).
+MEN_PDF = FIXTURES_DIR / "articles-404915_recurso_1.pdf"  # informe de gestión, sin números de página
+RESTREPO_PDF = FIXTURES_DIR / "INVESTIGACION_EN_EDUCACION.pdf"  # comillas con códigos de Windows-1252
+REVISTA_PDF = FIXTURES_DIR / "Revista_Educacion_y_Cultura_No.146.pdf"  # revista a varias columnas
 
 
 def _require(path: Path) -> Path:
@@ -25,6 +29,21 @@ def respuestas_pdf() -> Path:
 @pytest.fixture(scope="session")
 def oficio_pdf() -> Path:
     return _require(OFICIO_PDF)
+
+
+@pytest.fixture(scope="session")
+def men_pdf() -> Path:
+    return _require(MEN_PDF)
+
+
+@pytest.fixture(scope="session")
+def restrepo_pdf() -> Path:
+    return _require(RESTREPO_PDF)
+
+
+@pytest.fixture(scope="session")
+def revista_pdf() -> Path:
+    return _require(REVISTA_PDF)
 
 
 # Páginas de Respuestas que se convierten en imagen para simular un escaneo.

@@ -116,6 +116,7 @@ def test_search_says_whether_it_is_ranked(api):
     client, _ = api
     body = client.get("/search", params={"q": "reforma"}).json()
     assert body["ranked"] is True and body["order"] == "relevance" and body["order_label"] == "por relevancia"
+    assert body["doc_counts"] == []
     assert body["total_is_upper_bound"] is False
     assert body["approximate_status"] == "done"  # un solo resultado: quedan puestos
     assert body["hits"][0]["score"] is not None
@@ -129,8 +130,11 @@ def test_too_many_matches_are_shown_unranked(migrated_db, make_document):
     with client:
         body = client.get("/search", params={"q": "calidad"}).json()
         assert body["ranked"] is False and body["order"] == "library"
-        assert body["order_label"] == "sin ordenar por relevancia (por documento y página)"
+        assert body["order_label"] == "sin ordenar por relevancia (alternando documentos)"
         assert body["total"] == 2
+        assert body["doc_counts"] == [
+            {"doc_id": "DOC-100", "title": None, "source_file": "sintetico.pdf", "count": 2}
+        ]
         assert [h["score"] for h in body["hits"]] == [None, None]
         assert any(w.startswith('"calidad" aparece en 2 fragmentos') for w in body["warnings"])
     client, _ = _client(migrated_db, rank_limit=0)

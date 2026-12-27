@@ -95,19 +95,29 @@ Conviene saber:
 
 Ordenar por relevancia obliga a revisar cada fragmento que coincide. Si una búsqueda coincide
 con **más de 1.000 fragmentos** (contando los sinónimos), el sistema no los ordena: muestra
-algunos **sin ordenar por relevancia**, en el orden de la biblioteca (por documento y página),
-y lo avisa así:
+algunos **sin ordenar por relevancia**, **alternando documentos** (el primero de cada documento,
+luego el segundo…), dice **cuántos hay en cada documento** y lo avisa así:
 
 > "calidad" aparece en 4.250 fragmentos: demasiados para ordenarlos por relevancia, así que
-> se muestran sin ordenar por relevancia (por documento y página). Añade otra palabra
-> (p. ej.: calidad Banco Mundial) o elige un documento.
+> se muestran sin ordenar por relevancia, alternando documentos. Para afinar, añade otra
+> palabra o escribe una frase exacta entre comillas, o elige un documento (abajo, cuántos
+> hay en cada uno).
+
+Con varias palabras, el aviso propone esas mismas palabras como frase exacta («Para afinar,
+búscalas como frase exacta, entre comillas: «calidad de la educación», …»); con una frase,
+alargarla. En la interfaz, cada documento del recuento tiene un botón **Buscar solo aquí**; en
+la línea de comandos, `buscar` lista el recuento y se usa `--doc`.
 
 En tu biblioteca pasará con las palabras centrales de la tesis: "calidad", "educación",
 "educativa". Para obtener los mejores resultados primero:
 
-- **Añade otra palabra:** "calidad Banco Mundial", "calidad evaluación docente".
+- **Busca la frase exacta:** «calidad de la educación», «evaluación docente».
 - **O elige un documento:** dentro de un documento casi ninguna palabra pasa de 1.000
   fragmentos.
+
+**Por qué alternando documentos** (Paso 4, tarea 7): en el orden de la biblioteca, los 20
+primeros resultados de «educación» con cinco documentos del tema salían todos del primer
+documento (*Respuestas*, el que menos trata de educación).
 
 Si la búsqueda tiene una frase (o un sinónimo de varias palabras), el número del aviso es un
 máximo ("hasta 4.250"): cuenta también fragmentos con esas palabras no seguidas.

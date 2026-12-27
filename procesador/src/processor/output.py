@@ -19,10 +19,10 @@ from processor.extract import Line, PageText
 from processor.ocr_check import OcrCheck
 from processor.printed_page import ManualRule, PrintedPage
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"  # 1.1: extraction_error, text_source "none", text_layer "unreadable"
 
-TEXT_LAYER_STATUS = {"text", "no_text", "low_quality"}
-TEXT_SOURCES = {"pdf_text_layer", "ocr"}
+TEXT_LAYER_STATUS = {"text", "no_text", "low_quality", "unreadable"}
+TEXT_SOURCES = {"pdf_text_layer", "ocr", "none"}
 CONFIDENCES = {"high", "inferred", "manual", "none"}
 STYLES = {"arabic", "roman", None}
 REMOVAL_REASONS = {"page_number_line", "bare_number", "running_header"}
@@ -204,8 +204,8 @@ def validate_document(data: Any) -> list[str]:
     for i, page in enumerate(data["pages"]):
         path = f"$.pages[{i}]"
         if not c.obj(page, path, {"pdf_page": int, "width": NUM, "height": NUM, "text_layer": dict,
-                                  "text_source": str, "lines": list, "ocr": (dict, type(None)),
-                                  "printed": dict, "clean": dict}):  # fmt: skip
+                                  "text_source": str, "extraction_error": OPT_STR, "lines": list,
+                                  "ocr": (dict, type(None)), "printed": dict, "clean": dict}):  # fmt: skip
             continue
         if page["pdf_page"] != i + 1:
             c.err(f"{path}.pdf_page", f"se esperaba {i + 1} (páginas consecutivas desde 1)")
@@ -215,8 +215,16 @@ def validate_document(data: Any) -> list[str]:
         c.one_of(page["text_source"], TEXT_SOURCES, f"{path}.text_source")
         if page["text_source"] == "ocr" and page["ocr"] is None:
             c.err(f"{path}.ocr", "text_source es 'ocr' pero falta el bloque ocr")
-        if page["text_source"] == "pdf_text_layer" and page["ocr"] is not None:
+        if page["text_source"] != "ocr" and page["ocr"] is not None:
             c.err(f"{path}.ocr", "hay bloque ocr pero text_source no es 'ocr'")
+        unreadable = page["text_layer"].get("status") == "unreadable" if isinstance(page["text_layer"], dict) else False
+        if unreadable != (page["extraction_error"] is not None):
+            c.err(f"{path}.extraction_error", "debe tener el motivo si y solo si la capa de texto es 'unreadable'")
+        if page["text_source"] == "none":
+            if not unreadable:
+                c.err(f"{path}.text_source", "'none' solo para una página con la capa de texto 'unreadable'")
+            if page["lines"]:
+                c.err(f"{path}.lines", "una página fallida ('none') no tiene líneas")
         for j, line in enumerate(page["lines"]):
             lp = f"{path}.lines[{j}]"
             if c.obj(line, lp, {"text": str, "top": NUM, "bottom": NUM, "left": NUM, "right": NUM}):

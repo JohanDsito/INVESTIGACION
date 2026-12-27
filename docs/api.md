@@ -137,15 +137,16 @@ se guarda; decisión de espacio del Paso 2).
      palabras («caballero andante») obliga a comprobar la frase en cada candidato.
    - Sin frases el recuento es exacto. Con frases es un máximo, y el aviso dice «hasta N».
 2. Si pasa del umbral, se toma una muestra (2–130 ms) y se muestra **sin ordenar por
-   relevancia**, por documento y página.
-   - `ranked: false`, `order: "library"`, `order_label: "sin ordenar por relevancia (por
-     documento y página)"` y `score: null` en cada resultado.
-   - Un aviso sugiere añadir una palabra o elegir un documento: «"calidad" aparece en N
-     fragmentos: demasiados para ordenarlos por relevancia, así que se muestran sin ordenar
-     por relevancia (por documento y página). Añade otra palabra (p. ej.: calidad Banco
-     Mundial) o elige un documento.»
-   - El ejemplo va **sin comillas**: con comillas (rectas, curvas o latinas) la consulta sería
-     una frase exacta.
+   relevancia**, alternando documentos (desde el Paso 4, tarea 7; antes, por documento y página).
+   - `ranked: false`, `order: "library"`, `order_label: "sin ordenar por relevancia (alternando
+     documentos)"` y `score: null` en cada resultado.
+   - `doc_counts`: coincidencias de cada documento, de más a menos (`doc_id`, `title`,
+     `source_file`, `count`; máximos si `total_is_upper_bound`). Sale del mismo recuento del
+     paso 1, agrupado por documento. Vacío cuando los resultados están ordenados.
+   - Un aviso sugiere cómo afinar: con varias palabras, esas mismas como frase exacta entre
+     comillas latinas («calidad de la educación»); con una sola, añadir otra o escribir una
+     frase; con una frase, alargarla; siempre, elegir un documento. El ejemplo fijo de antes
+     («… Banco Mundial») se quitó: no tenía que ver con la consulta.
    - Probado con «calidad», «educación» y «educativa»; esta última cuenta también los
      fragmentos con «educación», porque coinciden por familia.
 

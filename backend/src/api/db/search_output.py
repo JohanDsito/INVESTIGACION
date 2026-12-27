@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from api.search.engine import APPROX_CUT, APPROXIMATE, UNRANKED, Hit, SearchResult
+from api.search.engine import APPROX_CUT, APPROXIMATE, UNRANKED, UNRANKED_ORDER, Hit, SearchResult
 from api.search.verify import (
     MATCH_THRESHOLD,
     NOT_FOUND,
@@ -24,6 +24,10 @@ from api.search.verify import (
 
 EXCERPT_CHARS = 360  # largo del extracto de un fragmento
 MARK = "**"
+
+
+def _thousands(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
 
 
 def number(value: float, decimals: int = 1) -> str:
@@ -123,7 +127,14 @@ def search_lines(result: SearchResult, *, limit: int, approximate: bool, synonym
     if not result.hits:
         lines.append("Sin resultados.")
         return lines
-    lines.append("Orden: por relevancia." if result.ranked else f"Orden: {UNRANKED} (por documento y página).")
+    lines.append("Orden: por relevancia." if result.ranked else f"Orden: {UNRANKED} ({UNRANKED_ORDER}).")
+    if result.doc_counts:
+        lines.append("Por documento (usa --doc para buscar solo en uno):")
+        upto = "hasta " if result.total_is_upper_bound else ""
+        lines += [
+            f"  {c.doc_id} · {_document(c.title, c.source_file)}: {upto}{_thousands(c.count)}"
+            for c in result.doc_counts
+        ]
     lines.append(
         f"Se muestran {len(result.hits)}: {exact} exacta(s)"
         + (f" y {shown_approx} aproximada(s), siempre después de las exactas." if shown_approx else ".")

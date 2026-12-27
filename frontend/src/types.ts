@@ -44,7 +44,17 @@ export interface SearchResponse {
   total_is_upper_bound: boolean;
   approximate_status: "off" | "not_needed" | "done" | "cut";
   approximate_total: number | null;
+  // Solo sin ordenar: cuántas coincidencias hay en cada documento, de más a menos (máximos si
+  // total_is_upper_bound). Opcional: una API anterior al Paso 4, tarea 7, no lo envía.
+  doc_counts?: DocCount[];
   hits: Hit[];
+}
+
+export interface DocCount {
+  doc_id: string;
+  title: string | null;
+  source_file: string;
+  count: number;
 }
 
 export interface PrintedSummary {

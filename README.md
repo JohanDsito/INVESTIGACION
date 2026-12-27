@@ -2,11 +2,13 @@
 
 Contexto completo del proyecto: [CLAUDE.md](CLAUDE.md).
 
+**Para el investigador:** cómo usar el sistema, en [docs/guia_uso.md](docs/guia_uso.md).
+
 | Carpeta | Contenido | Estado |
 |---|---|---|
 | `procesador/` | Procesador local (Python): texto por página, OCR, página impresa, fragmentos | Fase 1 · Paso 1, terminado |
 | `db/` | Migraciones SQL: modelo de datos (Paso 2) y búsqueda (Paso 3) | Fase 1 · Pasos 2 y 3, terminados |
-| `backend/` | Paquete `api`: herramientas de base de datos (Paso 2), búsqueda y verificador de citas (Paso 3). La API FastAPI llega en el Paso API | Fase 1 · Paso 3, terminado en local |
+| `backend/` | Paquete `api`: herramientas de base de datos (Paso 2), búsqueda y verificador de citas (Paso 3), API FastAPI con inicio de sesión y almacenamiento (Paso API) y evidencias (Paso 4) | Fase 1 · Paso 4 |
 | `frontend/` | Interfaz web en español | Fase 1 · Paso 4 |
 | `docs/` | Decisiones, esquemas, licencias e informes | — |
 | `fixtures/` | Documentos de prueba del cliente. **No se versiona** (derechos de autor) | — |

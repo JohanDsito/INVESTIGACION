@@ -344,3 +344,142 @@ def test_load_manual_rules_rejects_bad_ranges(tmp_path):
     path.write_text(json.dumps({"rules": [{"pdf_from": 10, "pdf_to": 5, "first_printed": "3"}]}), encoding="utf-8")
     with pytest.raises(ValueError):
         load_manual_rules(path)
+
+
+# ---------------------------------------------------------------- falsos números (informe del MEN)
+# Paso 4, tarea 7: en un informe sin números de página, los puntos de una lista ("3.", "4.") y los
+# números de fila de una tabla, en la primera o la última línea del cuerpo, salían como páginas
+# seguras. Un número solo cuenta si (1) está en la franja de encabezado o de pie, (2) la línea es
+# corta o su texto se repite en varias páginas, y (3) al menos 3 páginas seguidas lo confirman.
+
+
+def lines_page(n: int, lines: list[tuple[str, float]]) -> PageText:
+    """Página con líneas (texto, top) dadas; el resto del cuerpo, sin números."""
+    built = [Line(text, top=top, bottom=top + 0.012, left=0.1, right=0.9) for text, top in lines]
+    text = "\n".join(line.text for line in built)
+    return PageText(pdf_page=n, text=text, lines=tuple(built), char_count=len(text), width=400, height=600)
+
+
+def body_with(n: int, first: str | None = None, last: str | None = None) -> PageText:
+    """Página llena de texto (de 0,09 a 0,90); `first` o `last` reemplazan la primera o la última línea."""
+    tops = [0.09 + i * 0.0405 for i in range(21)]
+    lines = [(BODY, top) for top in tops]
+    if first is not None:
+        lines[0] = (first, tops[0])
+    if last is not None:
+        lines[-1] = (last, tops[-1])
+    return lines_page(n, lines)
+
+
+def test_numbered_list_items_at_the_top_of_full_pages_are_not_page_numbers():
+    """Caso PDF 29–30 del MEN: una lista numerada que empieza arriba en páginas seguidas."""
+    pages = [body_with(n) for n in range(1, 21)]
+    for n, item in ((9, "3. Implementación, ajuste y expansión del programa de alimentación escolar"),
+                    (10, "4. Formulación y puesta en marcha de la estrategia de permanencia"),
+                    (11, "5. Fortalecimiento de la gestión territorial de las secretarías")):  # fmt: skip
+        pages[n - 1] = body_with(n, first=item)
+    result = result_map(pages)
+    assert all(r.printed_page is None and r.confidence is Confidence.NONE for r in result.values())
+
+
+def test_table_row_numbers_at_the_foot_are_not_page_numbers():
+    """Caso PDF 95–97 del MEN: números de fila de una tabla en la última línea."""
+    pages = [body_with(n) for n in range(1, 21)]
+    for n, row in ((9, "13 BUENAVENTURA 18 12.869"), (10, "14 CALDAS 22 9.311"), (11, "15 TUMACO 7 4.102")):
+        pages[n - 1] = body_with(n, last=row)
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+@pytest.mark.parametrize("footer", ["{n}", "| {n}", "{n}."])
+def test_short_footer_lines_count_as_page_numbers(footer):
+    pages = [page(n, footer=footer.format(n=n + 2)) for n in range(1, 11)]
+    result = result_map(pages)
+    assert all(result[n].printed_page == str(n + 2) for n in range(1, 11))
+    assert all(r.confidence is Confidence.HIGH for r in result.values())
+
+
+def test_number_next_to_a_repeated_text_counts():
+    """Pie de la revista: "28 | EDICIÓN 146". El texto se repite; el 146 no forma secuencia."""
+    pages = [page(n, footer=f"{n - 2} | EDICIÓN 146") for n in range(1, 11)]
+    result = result_map(pages)
+    assert [result[n].printed_page for n in range(3, 11)] == [str(n - 2) for n in range(3, 11)]
+    assert all(result[n].confidence is Confidence.HIGH for n in range(3, 11))
+
+
+def test_number_next_to_a_text_that_never_repeats_does_not_count():
+    titles = ["Balance del año", "Metas cumplidas", "Recursos girados", "Cobertura rural",
+              "Docentes nuevos", "Infraestructura", "Alimentación", "Transporte"]  # fmt: skip
+    pages = [page(n, header=f"{titles[n - 1]} {n + 4}") for n in range(1, 9)]
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+def test_chapter_title_on_two_pages_counts():
+    """Capítulo corto de Respuestas: su título solo aparece en el encabezado de dos páginas."""
+    headers = {n: f"{n + 18} RESPUESTAS" for n in range(1, 13, 2)}
+    headers |= {2: "UNA DUDA RADICAL 20", 4: "UNA DUDA RADICAL 22"}
+    headers |= {n: f"OTRO CAPÍTULO {n + 18}" for n in range(6, 13, 2)}
+    pages = [page(n, header=headers[n]) for n in range(1, 13)]
+    result = result_map(pages)
+    assert result[2].printed_page == "20" and result[2].confidence is Confidence.HIGH
+    assert result[4].printed_page == "22" and result[4].confidence is Confidence.HIGH
+
+
+def test_repeated_text_tolerates_ocr_errors():
+    """El encabezado de El oficio sale a veces como "EL OFICIO DE JCIOLOGO": sigue siendo el mismo."""
+    headers = ["EL OFICIO DE SOCIOLOGO", "EL OFICIO DE JCIOLOGO", "EL OFICIO DE SOCIOLOGO"]
+    pages = [page(n, header=f"{n + 10} {headers[(n - 1) % 3]}") for n in range(1, 10)]
+    result = result_map(pages)
+    assert all(result[n].printed_page == str(n + 10) for n in range(1, 10))
+
+
+def test_two_pages_in_a_row_are_not_enough():
+    pages = [page(n) for n in range(1, 11)]
+    pages[4], pages[5] = page(5, footer="12"), page(6, footer="13")
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+def test_three_pages_in_a_row_confirm_the_number():
+    pages = [page(n) for n in range(1, 11)]
+    for n in (5, 6, 7):
+        pages[n - 1] = page(n, footer=str(n + 7))
+    result = result_map(pages)
+    assert [result[n].printed_page for n in (5, 6, 7)] == ["12", "13", "14"]
+    assert all(result[n].confidence is Confidence.HIGH for n in (5, 6, 7))
+
+
+def test_one_unnumbered_page_inside_the_three_is_tolerated():
+    """Una página sin número (inicio de capítulo, lámina) no corta la confirmación."""
+    pages = [page(n) for n in range(1, 11)]
+    for n in (5, 6, 8):
+        pages[n - 1] = page(n, footer=str(n + 7))
+    result = result_map(pages)
+    assert [result[n].printed_page for n in (5, 6, 8)] == ["12", "13", "15"]
+    assert result[7].printed_page == "14" and result[7].confidence is Confidence.INFERRED
+
+
+def test_numbers_in_the_body_never_count_even_in_sequence():
+    """Página que empieza a mitad de altura (p. ej., inicio de capítulo): la línea superior no es
+    encabezado si está en el cuerpo."""
+    pages = []
+    for n in range(1, 11):
+        lines = [(str(n + 3), 0.45)] + [(BODY, 0.5 + i * 0.05) for i in range(6)]
+        pages.append(lines_page(n, lines))
+    result = result_map(pages)
+    assert all(r.printed_page is None for r in result.values())
+
+
+def test_inferred_page_still_points_to_its_number_line_for_the_cleaning():
+    """Caso PDF 77 de Respuestas: el encabezado ("F ESP ESTAS 86", título dañado por el OCR) no se
+    repite, así que su número no cuenta; la página queda inferida por las vecinas. Pero la línea
+    tiene justo ese número: se marca como línea del número para que la limpieza la quite."""
+    pages = book({n: 9 for n in range(1, 21)}, 20)
+    pages[9] = page(10, header="F ESP ESTAS 19")
+    result = result_map(pages)
+    assert result[10].printed_page == "19"
+    assert result[10].confidence is Confidence.INFERRED
+    assert result[10].source_line == 0  # la limpieza la quita del texto de los fragmentos
+    assert result[10].raw is None  # no se muestra como lectura: el número se dedujo de las vecinas
+    assert result[10].needs_review is False

@@ -141,6 +141,35 @@ def test_json_must_belong_to_the_pdf_and_be_valid(env):
     assert _uploads_in_log(env) == []
 
 
+def _use_document(env, data):
+    env["data"], env["gz"] = data, gzip.compress(json.dumps(data).encode())
+
+
+def test_schema_1_1_with_a_failed_page_is_accepted(env, make_document, unreadable_page):
+    """JSON 1.1 del procesador 0.2.0: una página fallida (sin texto, por verificar) se carga."""
+    _use_document(env, unreadable_page(make_document(sha256=SHA, doc_id=None), "none"))
+    _put_files(env, _start(env).json())
+    r = _complete(env)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "loaded"
+    assert _rows(env, "SELECT pdf_page, text_source, text_layer_status, printed_page, printed_needs_review, clean_text "
+                      "FROM pages WHERE pdf_page = 3") == [(3, "none", "unreadable", None, True, "")]  # fmt: skip
+
+
+def test_an_unknown_schema_version_is_rejected_with_a_clear_message(env):
+    data = json.loads(json.dumps(env["data"]))
+    data["schema_version"] = "9.9"
+    _use_document(env, data)
+    _put_files(env, _start(env).json())
+    r = _complete(env)
+    assert r.status_code == 400
+    error = r.json()["error"]
+    assert error.startswith("El JSON no es válido")
+    assert "versión '9.9' no soportada (soportadas: 1.0, 1.1)" in error
+    assert _rows(env, "SELECT count(*) FROM documents") == [(0,)]
+    assert _uploads_in_log(env) == []
+
+
 def test_upload_needs_a_session_and_storage(env, migrated_db):
     client = env["client"]
     assert client.post("/uploads", json={}).status_code == 401

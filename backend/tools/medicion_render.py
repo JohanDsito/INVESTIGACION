@@ -117,7 +117,7 @@ def build_corpus(text: str, title: str) -> dict:
         records.append({
             "pdf_page": n, "width": 420.0, "height": 595.0,
             "text_layer": {"status": "text", "visible_chars": sum(len(t) for t, _ in lines), "word_ratio": 0.95},
-            "text_source": "pdf_text_layer", "lines": raw_lines, "ocr": None,
+            "text_source": "pdf_text_layer", "extraction_error": None, "lines": raw_lines, "ocr": None,
             "printed": printed_to_dict(mark),
             "clean": {"text": clean.text, "removed": [{"line": 0, "reason": "page_number_line"}],
                       "ends_with_hyphen": False},

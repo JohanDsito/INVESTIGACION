@@ -1,9 +1,10 @@
 """Límites de la búsqueda (Paso API, tarea 4; decisiones del 23 dic. 2026, CLAUDE.md §15).
 
 B. Palabras muy comunes: si la consulta coincide (contando los sinónimos) con más fragmentos que
-   el umbral ``rank_limit``, no se ordenan por relevancia: se muestran en el orden de la
-   biblioteca, marcados "sin ordenar por relevancia", con un aviso que sugiere añadir una palabra
-   o elegir un documento.
+   el umbral ``rank_limit``, no se ordenan por relevancia: se muestran marcados "sin ordenar por
+   relevancia", alternando documentos (Paso 4, tarea 7: antes iban por documento y página, y los
+   20 primeros salían todos del primer documento), con el recuento por documento y un aviso que
+   sugiere la frase exacta entre comillas o elegir un documento.
 D. La búsqueda aproximada se corta a los ``approximate_timeout_ms`` (2 s) y lo avisa.
 E. Se puede lanzar a propósito sin el corte (``approximate_full``), solo eligiendo documentos.
 
@@ -88,12 +89,18 @@ def test_calidad_over_the_limit_is_shown_unranked_with_a_useful_message(db):
     result = search(db, "calidad", synonyms=False, rank_limit=3)
     assert result.ranked is False
     assert result.total == 5 and result.total_is_upper_bound is False
-    assert _refs(result) == [("DOC-100", 1), ("DOC-100", 2), ("DOC-100", 3), ("DOC-101", 1), ("DOC-101", 2)]
+    # Alternando documentos: el primero de cada uno, luego el segundo…
+    assert _refs(result) == [("DOC-100", 1), ("DOC-101", 1), ("DOC-100", 2), ("DOC-101", 2), ("DOC-100", 3)]
     assert all(h.score is None for h in result.hits)
     (notice,) = [w for w in result.warnings if "sin ordenar por relevancia" in w]
     assert notice.startswith('"calidad" aparece en 5 fragmentos')
-    assert "calidad Banco Mundial" in notice
+    assert "alternando documentos" in notice
+    assert "frase exacta entre comillas" in notice
+    assert "Banco Mundial" not in notice  # el ejemplo fijo de antes no ayudaba
     assert "elige un documento" in notice
+    # Recuento por documento, de más a menos, para elegir uno.
+    assert [(c.doc_id, c.count) for c in result.doc_counts] == [("DOC-100", 3), ("DOC-101", 2)]
+    assert result.doc_counts[0].source_file == "sintetico.pdf"
     # Las palabras se siguen resaltando.
     assert all(h.text[a:b].lower() == "calidad" for h in result.hits for a, b in h.highlights)
 
@@ -106,8 +113,19 @@ def test_educacion_and_educativa_count_their_family(db, word, count):
     assert result.total == count
     (notice,) = [w for w in result.warnings if "sin ordenar por relevancia" in w]
     assert notice.startswith(f'"{word}" aparece en {count} fragmentos')
-    assert f"{word} Banco Mundial" in notice
     assert {h.chunk_index for h in result.hits} == {1, 2, 4, 5}
+    assert [(c.doc_id, c.count) for c in result.doc_counts] == [("DOC-100", count)]
+
+
+def test_several_words_are_suggested_as_the_exact_phrase(db):
+    result = search(db, "calidad   educación", synonyms=False, rank_limit=1)
+    assert result.ranked is False
+    (notice,) = [w for w in result.warnings if "sin ordenar por relevancia" in w]
+    assert "como frase exacta, entre comillas: «calidad educación»" in notice
+
+
+def test_ranked_results_have_no_document_counts(db):
+    assert search(db, "calidad", synonyms=False, rank_limit=None).doc_counts == ()
 
 
 def test_choosing_a_document_gets_the_ranking_back(db):
@@ -137,20 +155,29 @@ def test_no_limit_always_ranks(db):
 def test_unranked_respects_exclusions_and_the_result_limit(db):
     result = search(db, "calidad -rural", synonyms=False, rank_limit=2, limit=2)
     assert result.ranked is False
-    assert _refs(result) == [("DOC-100", 1), ("DOC-100", 2)]
+    # Alternando documentos; el fragmento 1 de DOC-101 («escuela rural») queda fuera.
+    assert _refs(result) == [("DOC-100", 1), ("DOC-101", 2)]
     assert all("rural" not in h.text for h in result.hits)
 
 
 def test_rank_notice_wording():
-    notice = rank_notice("calidad", 18711, synonyms_added=False, upper_bound=False)
+    notice = rank_notice("calidad", 18711, synonyms_added=False, upper_bound=False, has_phrase=False)
     assert notice == (
         '"calidad" aparece en 18.711 fragmentos: demasiados para ordenarlos por relevancia, así que '
-        "se muestran sin ordenar por relevancia (por documento y página). Añade otra palabra "
-        "(p. ej.: calidad Banco Mundial) o elige un documento."
+        "se muestran sin ordenar por relevancia, alternando documentos. Para afinar, añade otra "
+        "palabra o escribe una frase exacta entre comillas, o elige un documento (abajo, cuántos "
+        "hay en cada uno)."
     )
-    # Si la consulta ya tiene el ejemplo, no se repite.
-    notice = rank_notice("calidad Banco Mundial", 2500, synonyms_added=False, upper_bound=False)
-    assert "p. ej." not in notice and "Añade otra palabra o elige un documento." in notice
+    notice = rank_notice("calidad de la educación", 2500, synonyms_added=False, upper_bound=False,
+                         has_phrase=False)  # fmt: skip
+    assert notice.endswith(
+        "Para afinar, búscalas como frase exacta, entre comillas: «calidad de la educación», "
+        "o elige un documento (abajo, cuántos hay en cada uno)."
+    )
+    notice = rank_notice("«calidad de la educación»", 1200, synonyms_added=False, upper_bound=True,
+                         has_phrase=True)  # fmt: skip
+    assert "aparece en hasta 1.200 fragmentos" in notice
+    assert notice.endswith("Para afinar, alarga la frase o elige un documento (abajo, cuántos hay en cada uno).")
 
 
 # --- D y E: búsqueda aproximada con corte -------------------------------------------------------

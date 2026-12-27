@@ -21,5 +21,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     restoreMocks: true,
+    // styles.test.ts lee la hoja de estilos (?raw) para comprobar las reglas del movimiento.
+    css: { include: [/styles\.css/] },
   },
 });

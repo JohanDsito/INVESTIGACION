@@ -55,6 +55,12 @@ def _library_order(refs):
     return sorted(refs, key=lambda r: (len(r[0]), r[0], r[1]))
 
 
+def _alternating(refs):
+    """Orden de la vía sin ordenar (Paso 4, tarea 7): el primero de cada documento, luego el
+    segundo… Aquí todos los fragmentos son candidatos, así que el puesto es su posición."""
+    return sorted(refs, key=lambda r: (r[1], len(r[0]), r[0]))
+
+
 CASES = {
     "ordenada (empates)": dict(text="campo", rank_limit=None, approximate=False),
     "sin ordenar por relevancia": dict(text="campo", rank_limit=5, approximate=False),
@@ -78,7 +84,8 @@ def test_ties_follow_the_library_order(db, case):
     text = options.pop("text")
     result = search(db, text, synonyms=False, limit=40, **options)
     refs = _refs(result)
-    assert refs == _library_order(refs)
+    expected = _alternating if case == "sin ordenar por relevancia" else _library_order
+    assert refs == expected(refs)
     assert refs[0] == ("DOC-200", 1)  # DOC-200 antes que DOC-1000, aunque se cargó después
 
 
@@ -100,7 +107,7 @@ def test_two_hundred_results_extend_forty(db):
     assert _refs(many)[:40] == _refs(forty)
 
 
-# --- Sin ordenar, con frases: se comprueban por tandas, en el orden de la biblioteca -----------
+# --- Sin ordenar, con frases: se comprueban por tandas, en el orden alterno --------------------
 
 OTHER = "El científico mira el campo desde lejos."  # las dos palabras, pero no la frase
 
@@ -126,7 +133,7 @@ def mixed_db(migrated_db, make_document):
         yield conn
 
 
-def test_unranked_phrases_are_checked_in_batches_in_library_order(mixed_db, monkeypatch):
+def test_unranked_phrases_are_checked_in_batches_alternating_documents(mixed_db, monkeypatch):
     from api.search import engine
 
     monkeypatch.setattr(engine, "UNRANKED_BATCH", 7)  # varias tandas, de tamaño impar
@@ -135,7 +142,6 @@ def test_unranked_phrases_are_checked_in_batches_in_library_order(mixed_db, monk
     assert first.ranked is False
     refs = _refs(more)
     assert refs[:20] == _refs(first)
-    assert refs == _library_order(refs)
+    assert refs == _alternating(refs)
     assert all(index % 2 == 1 for _, index in refs)  # solo los que tienen la frase
-    expected = [("DOC-200", i) for i in range(1, N_CHUNKS + 1, 2)]
-    assert refs[:30] == expected and refs[30:] == [("DOC-1000", i) for i in range(1, 20, 2)]
+    assert refs == [ref for i in range(1, 40, 2) for ref in (("DOC-200", i), ("DOC-1000", i))]

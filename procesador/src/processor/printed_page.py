@@ -3,12 +3,27 @@
 Regla del proyecto: **mejor nulo que equivocado**. Si la detección duda, printed_page = None
 y la página se marca needs_review. Un número dudoso nunca sale con confianza alta.
 
+Qué significa cada confianza:
+- **Alta** = el número se leyó limpio **en la capa de texto** y la secuencia de páginas lo confirma.
+  No garantiza que el número se vea impreso en la imagen: hay PDF que guardan en la capa de texto un
+  número invisible (caso *Investigación en educación*, Restrepo, PDF 3 y 77, verificado el 27 dic.
+  2026). En esos casos el valor encaja con la secuencia, pero en la página no se ve.
+- **Inferida** = hubo que corregir caracteres, o el número se dedujo solo de las páginas vecinas.
+
 Algoritmo:
 1. Candidatos: números (arábigos o romanos) al inicio o al final de las 2 primeras y 2 últimas
    líneas de cada página. Tolera ruido de OCR: dígitos separados ("12 2"), O/I/l en lugar de 0/1,
-   números pegados a letras ("72RESPUESTAS").
-2. Apoyo: un candidato solo cuenta si otra página a distancia <= SUPPORT_WINDOW tiene un candidato
-   del mismo estilo con el mismo desfase (printed - pdf_page).
+   números pegados a letras ("72RESPUESTAS"). Un candidato solo cuenta si cumple las dos condiciones
+   siguientes (Paso 4, tarea 7: en un informe sin números de página, los puntos de una lista y los
+   números de fila de una tabla salían como páginas seguras):
+   - **franja:** la línea está en el encabezado (termina en el HEADER_BAND superior de la página) o en
+     el pie (empieza en el FOOTER_BAND inferior), nunca en el cuerpo;
+   - **línea de número:** la línea es corta (sin letras aparte del número y con, como mucho,
+     SHORT_LINE_EXTRA signos más: "12", "| 28", "91.") o su texto, sin cifras, se repite en al menos
+     MIN_TEXT_REPEATS páginas ("44 RESPUESTAS", "28 | EDICIÓN 146"), con tolerancia a errores de OCR.
+2. Apoyo: un candidato solo cuenta si forma parte de una racha de al menos MIN_RUN páginas con
+   candidatos del mismo estilo y el mismo desfase (printed - pdf_page), cada una a distancia
+   <= SUPPORT_WINDOW de la anterior (así una página sin número dentro de la racha no la corta).
 3. Monotonía: de los candidatos apoyados se conserva la secuencia estrictamente creciente más larga
    (como máximo uno por página). Así se descartan notas al pie y números mal leídos.
    Confianza alta solo si la lectura es limpia; si hubo que corregir caracteres ("13 O", "I 33",
@@ -23,7 +38,9 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from enum import Enum
 from pathlib import Path
 from typing import Literal
@@ -33,8 +50,19 @@ from processor.extract import PageText
 Style = Literal["arabic", "roman"]
 
 SUPPORT_WINDOW = 2
+MIN_RUN = 3  # páginas seguidas (con huecos de una página como mucho) que confirman un desfase
 MAX_INTERPOLATION_GAP = 10
 EDGE_LINES = 2
+# Franjas medidas en los cinco documentos de prueba (27 dic. 2026): los números reales terminan como
+# mucho en 0,141 (encabezado de El oficio) o empiezan como poco en 0,896 (pie de Respuestas).
+HEADER_BAND = 0.20  # la línea termina en el 20 % superior de la página
+FOOTER_BAND = 0.80  # la línea empieza en el 20 % inferior
+SHORT_LINE_EXTRA = 3  # signos que puede tener una línea corta aparte del número ("| 28", "- 12 -")
+# Páginas en las que debe repetirse el texto que acompaña al número. Con 3, los títulos de capítulos
+# cortos (dos páginas en Respuestas) perdían su número sin ganar seguridad: medido el 27 dic. 2026.
+MIN_TEXT_REPEATS = 2
+MIN_SIGNATURE_LEN = 4
+TEXT_SIMILARITY = 0.85
 MAX_ARABIC = 3000
 MAX_ROMAN = 100
 
@@ -44,6 +72,8 @@ _GLUED_START = re.compile(r"^(\d{1,4})[^\W\d]")
 _GLUED_END = re.compile(r"[^\W\d](\d{1,4})[.,]?$")
 _ROMAN_TOKEN = re.compile(r"^(?:[ivxlcdm]+|[IVXLCDM]+)[.,]?$")
 _OCR_DIGITS = str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1"})
+_NUMBER_RAW = re.compile(r"^[0-9OoIl.,\s]+$")
+_SPACES = re.compile(r"\s+")
 
 
 class Confidence(str, Enum):
@@ -64,6 +94,9 @@ class Candidate:
     uppercase: bool = False  # solo para romanos
     line_index: int | None = None
     is_topmost_line: bool = False
+    in_band: bool = True  # la línea está en la franja de encabezado o de pie
+    signature: str = ""  # texto de la línea sin cifras (ver header_signature)
+    short_line: bool = False  # la línea es solo el número, con pocos signos más
 
 
 @dataclass(frozen=True)
@@ -206,6 +239,33 @@ def edge_candidates(text: str) -> list[Candidate]:
     return list(unique.values())
 
 
+def header_signature(text: str) -> str:
+    """Firma de un encabezado: sin números, tildes ni puntuación; conserva mayúsculas."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    letters = "".join(ch if ch.isalpha() or ch.isspace() else " " for ch in decomposed if not unicodedata.combining(ch))
+    return _SPACES.sub(" ", letters).strip()
+
+
+def is_short_line(text: str, raw: str) -> bool:
+    """La línea es solo el número: sin letras aparte de él y con pocos signos más ("| 28", "91.").
+
+    Un número pegado a un título ("72RESPUESTAS") no es una línea corta: su texto cuenta como
+    texto acompañante.
+    """
+    is_number = _NUMBER_RAW.match(raw) or _ROMAN_TOKEN.match(raw.strip())
+    if not is_number:
+        return False
+    rest = text.replace(raw, " ", 1)
+    if any(ch.isalpha() for ch in rest):
+        return False
+    return len("".join(rest.split())) <= SHORT_LINE_EXTRA
+
+
+def in_band(line) -> bool:
+    """La línea está en la franja de encabezado o de pie (posiciones normalizadas, 0 = arriba)."""
+    return line.bottom <= HEADER_BAND or line.top >= FOOTER_BAND
+
+
 def _page_candidates(page: PageText) -> list[Candidate]:
     order = sorted(range(len(page.lines)), key=lambda i: page.lines[i].top)
     if not order:
@@ -213,14 +273,51 @@ def _page_candidates(page: PageText) -> list[Candidate]:
     edge = order[:EDGE_LINES] + [i for i in order[-EDGE_LINES:] if i not in order[:EDGE_LINES]]
     out: list[Candidate] = []
     for i in edge:
-        for c in edge_candidates(page.lines[i].text):
+        line = page.lines[i]
+        signature = header_signature(line.text)
+        for c in edge_candidates(line.text):
             out.append(
                 Candidate(
                     c.value, c.style, c.raw, c.clean, c.uppercase,
-                    line_index=i, is_topmost_line=(i == order[0]),
+                    line_index=i, is_topmost_line=(i == order[0]), in_band=in_band(line),
+                    signature=signature, short_line=is_short_line(line.text, c.raw),
                 )  # fmt: skip
             )
     return out
+
+
+def _repeated_signatures(candidates: dict[int, list[Candidate]], min_repeats: int) -> set[str]:
+    """Firmas de líneas con número que se repiten (iguales o parecidas) en min_repeats páginas o más."""
+    pages_by_sig: dict[str, set[int]] = {}
+    for n, cands in candidates.items():
+        for c in cands:
+            if c.in_band and len(c.signature) >= MIN_SIGNATURE_LEN:
+                pages_by_sig.setdefault(c.signature, set()).add(n)
+    sigs = sorted(pages_by_sig)
+    repeated: set[str] = set()
+    for sig in sigs:
+        pages = set(pages_by_sig[sig])
+        if len(pages) < min_repeats:
+            for other in sigs:
+                if other == sig or pages_by_sig[other] <= pages:
+                    continue
+                matcher = SequenceMatcher(None, sig, other)
+                if (
+                    matcher.real_quick_ratio() >= TEXT_SIMILARITY
+                    and matcher.quick_ratio() >= TEXT_SIMILARITY
+                    and matcher.ratio() >= TEXT_SIMILARITY
+                ):
+                    pages |= pages_by_sig[other]
+                    if len(pages) >= min_repeats:
+                        break
+        if len(pages) >= min_repeats:
+            repeated.add(sig)
+    return repeated
+
+
+def _page_number_like(c: Candidate, repeated: set[str]) -> bool:
+    """Condiciones del paso 1: franja y línea de número (corta o con texto repetido)."""
+    return c.in_band and (c.short_line or c.signature in repeated)
 
 
 def _prefer_clean(chosen: Candidate, options: list[Candidate]) -> Candidate:
@@ -285,24 +382,42 @@ def _apply_manual_rules(results: dict[int, PrintedPage], rules: list[ManualRule]
                 )
 
 
+def _runs(pages: set[int], window: int) -> dict[int, int]:
+    """Tamaño de la racha de cada página: páginas seguidas, con saltos de como mucho `window`."""
+    ordered = sorted(pages)
+    size: dict[int, int] = {}
+    start = 0
+    for i in range(1, len(ordered) + 1):
+        if i == len(ordered) or ordered[i] - ordered[i - 1] > window:
+            for q in ordered[start:i]:
+                size[q] = i - start
+            start = i
+    return size
+
+
 def detect_printed_pages(
     pages: list[PageText],
     manual_rules: list[ManualRule] | None = None,
     support_window: int = SUPPORT_WINDOW,
     max_gap: int = MAX_INTERPOLATION_GAP,
+    min_run: int = MIN_RUN,
 ) -> list[PrintedPage]:
-    candidates = {p.pdf_page: _page_candidates(p) for p in pages}
+    all_candidates = {p.pdf_page: _page_candidates(p) for p in pages}
 
-    # 2. Apoyo entre páginas vecinas.
+    # 1. Solo los candidatos con aspecto de número de página (franja y línea de número).
+    repeated = _repeated_signatures(all_candidates, MIN_TEXT_REPEATS)
+    candidates = {n: [c for c in cands if _page_number_like(c, repeated)] for n, cands in all_candidates.items()}
+
+    # 2. Apoyo: rachas de al menos min_run páginas con el mismo desfase.
     offsets: dict[tuple[str, int], set[int]] = {}
     for n, cands in candidates.items():
         for c in cands:
             offsets.setdefault((c.style, c.value - n), set()).add(n)
+    run_size = {key: _runs(pages_with_offset, support_window) for key, pages_with_offset in offsets.items()}
     supported: list[tuple[int, Candidate]] = []
     for n, cands in candidates.items():
         for c in cands:
-            pages_with_offset = offsets[(c.style, c.value - n)]
-            if any(q != n and abs(q - n) <= support_window for q in pages_with_offset):
+            if run_size[(c.style, c.value - n)][n] >= min_run:
                 supported.append((n, c))
 
     # 3. Monotonía.
@@ -336,10 +451,19 @@ def detect_printed_pages(
                         _reading_confidence(c), False, c.line_index, c.raw,
                     )  # fmt: skip
                 else:
-                    contradicts = any(c.is_topmost_line for c in candidates[n])
+                    # Un número en la línea superior que no encaja: se marca para revisar, aunque no
+                    # cumpla las condiciones del paso 1 (R2: mejor avisar de más que de menos).
+                    loose = [c for c in all_candidates[n] if c.in_band and c.style == a.style and c.value == value]
+                    contradicts = any(
+                        c.is_topmost_line and c.in_band and c not in loose for c in all_candidates[n]
+                    )
+                    # Una línea de la franja con justo el número deducido (p. ej. un encabezado que
+                    # no se repite) no cuenta como lectura, pero se señala para que la limpieza la
+                    # quite del texto de los fragmentos, como antes de las condiciones del paso 1.
+                    line = _prefer_clean(loose[0], loose).line_index if loose else None
                     inferred = PrintedPage(
                         n, _label(value, a.style, a.uppercase), value, a.style,
-                        Confidence.INFERRED, contradicts, None, None,
+                        Confidence.INFERRED, contradicts, line, None,
                     )  # fmt: skip
         results[n] = inferred or PrintedPage(n, None, None, None, Confidence.NONE, True, None)
 

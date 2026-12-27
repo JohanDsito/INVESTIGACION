@@ -69,3 +69,13 @@ def test_lines_have_no_line_breaks_and_text_is_their_join(respuestas):
     for line in page.lines:
         assert "\n" not in line.text and "\r" not in line.text
     assert page.text == "\n".join(line.text for line in page.lines)
+
+
+def test_restrepo_page_3_keeps_its_windows_1252_quotes(restrepo_pdf):
+    """Paso 4, tarea 7: la PDF 3 tiene dos comillas con códigos 0x93 y 0x94. PDFium las cuenta como
+    caracteres pero las deja fuera de su texto; antes eso rechazaba el libro entero."""
+    pages = extract_pages(restrepo_pdf)
+    assert len(pages) == 257
+    text = pages[2].text
+    assert "\u201c" in text and "\u201d" in text  # “ y ”
+    assert not any(0x80 <= ord(ch) <= 0x9F for p in pages for ch in p.text)

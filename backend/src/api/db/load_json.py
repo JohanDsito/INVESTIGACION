@@ -24,7 +24,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-SUPPORTED_SCHEMAS = {"1.0"}
+SUPPORTED_SCHEMAS = {"1.0", "1.1"}  # 1.1: páginas ilegibles (migración 0016)
 DOC_ID_PATTERN = re.compile(r"^DOC-[0-9]{3,}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 

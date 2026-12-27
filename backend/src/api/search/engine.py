@@ -33,7 +33,6 @@ de 5 s (10 s con sinónimos) en Supabase.
 
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -68,10 +67,12 @@ APPROXIMATE = "aproximada"
 # Medido en Supabase con 15.000 páginas (docs/api.md): la búsqueda completa cuesta en la base
 # ~0,8 ms por candidato ("caballero"), ~1,45 ms con sinónimos y hasta ~1,8 ms ("señora"); con
 # 1.000 candidatos queda en unos 2 s en el peor caso medido.
+# Paso 4, tarea 7: con cinco documentos del tema (1.055 páginas) el umbral se mantiene; se vuelve
+# a evaluar con documentos reales del cliente (CLAUDE.md §16).
 RANK_LIMIT = 1000
 APPROXIMATE_TIMEOUT_MS = 2000  # corte de la búsqueda aproximada
-REFINE_EXAMPLE = "Banco Mundial"  # palabra de ejemplo que se sugiere añadir
 UNRANKED = "sin ordenar por relevancia"
+UNRANKED_ORDER = "alternando documentos"  # cómo se muestran los resultados sin ordenar
 # Estado de la búsqueda aproximada.
 APPROX_OFF = "off"  # desactivada
 APPROX_NOT_NEEDED = "not_needed"  # las coincidencias por palabras llenaban los puestos
@@ -105,6 +106,16 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class DocCount:
+    """Coincidencias de un documento (con el índice; un máximo si la consulta tiene frases)."""
+
+    doc_id: str
+    title: str | None
+    source_file: str
+    count: int
+
+
+@dataclass(frozen=True)
 class SearchResult:
     query: CompiledQuery
     hits: tuple[Hit, ...]
@@ -119,6 +130,8 @@ class SearchResult:
     total_is_upper_bound: bool = False
     approximate_status: str = APPROX_OFF
     notices: tuple[str, ...] = ()  # avisos del motor: resultados sin ordenar, aproximada cortada
+    # Solo sin ordenar: coincidencias por documento, de más a menos, para elegir uno.
+    doc_counts: tuple[DocCount, ...] = ()
 
     @property
     def warnings(self) -> tuple[str, ...]:
@@ -180,18 +193,22 @@ def _ranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> tuple[list
     return [_Row(*row[:9], highlights=[]) for row in rows], total
 
 
-def _index_count(conn, query: CompiledQuery, doc_ids) -> int:
-    """Fragmentos que cumplen el ``tsquery`` (con sinónimos), solo con el índice: sin analizar
-    de nuevo el texto. Exacto si la consulta no tiene frases; si las tiene, un máximo."""
+def _index_counts(conn, query: CompiledQuery, doc_ids) -> list[DocCount]:
+    """Fragmentos que cumplen el ``tsquery`` (con sinónimos) en cada documento, de más a menos,
+    solo con el índice: sin analizar de nuevo el texto. Exactos si la consulta no tiene frases;
+    si las tiene, máximos."""
     where = [sql.SQL("es_tsvector(c.text) @@ {}::tsquery").format(sql.Literal(query.tsquery))]
     params: dict = {}
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
         params["docs"] = list(doc_ids)
     stmt = sql.SQL(
-        "SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id WHERE {}"
+        "SELECT d.doc_id, d.title, d.source_file, count(*) AS n "
+        "FROM chunks c JOIN documents d ON d.id = c.document_id WHERE {} "
+        "GROUP BY d.id, d.doc_id, d.title, d.source_file "
+        "ORDER BY n DESC, length(d.doc_id), d.doc_id"
     ).format(sql.SQL(" AND ").join(where))
-    return conn.execute(stmt, params).fetchone()[0]
+    return [DocCount(*row) for row in conn.execute(stmt, params).fetchall()]
 
 
 def _has_phrases(query: CompiledQuery) -> bool:
@@ -206,14 +223,18 @@ UNRANKED_BATCH = 500  # candidatos por tanda al comprobar frases y exclusiones (
 
 
 def _unranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> list[_Row]:
-    """Los primeros fragmentos que cumplen la consulta en el orden de la biblioteca (documento y
-    posición), sin ordenar por relevancia (sin ``es_rank_groups``).
+    """Los primeros fragmentos que cumplen la consulta, sin ordenar por relevancia (sin
+    ``es_rank_groups``), **alternando documentos**: el primer candidato de cada documento, luego
+    el segundo… (Paso 4, tarea 7: en el orden de la biblioteca, los 20 primeros de «educación»
+    salían todos del primer documento, el que menos trataba de educación).
 
     El orden es total y no depende de ``window``: los primeros 20 son los mismos al pedir 20 que
     al pedir 40 (la interfaz agrega los nuevos debajo; CLAUDE.md §16, tarea 4). En dos pasos:
 
     1. Con el índice, todos los candidatos del ``tsquery`` (que incluye a los que cumplen la
-       consulta), ya ordenados, sin analizar ningún texto.
+       consulta), ya ordenados, sin analizar ningún texto. El puesto de un candidato en su
+       documento sale de esos candidatos; las frases que se descartan después no mueven a los
+       demás.
     2. Las frases y las exclusiones de frases (que obligan a analizar el texto) se comprueban
        por tandas, en ese orden, hasta llenar ``window``. Ordenar después de comprobar las
        frases en todos los candidatos costaba ~5 veces más ("campo" con sinónimos, 10.403
@@ -224,17 +245,24 @@ def _unranked_rows(conn, query: CompiledQuery, doc_ids, window: int) -> list[_Ro
     if doc_ids:
         where.append(sql.SQL("d.doc_id = ANY(%(docs)s)"))
         params["docs"] = list(doc_ids)
-    order = sql.SQL("ORDER BY length(d.doc_id), d.doc_id, c.chunk_index")
     columns = sql.SQL("c.id, d.doc_id, d.source_file, d.title, c.chunk_index, c.text, c.overlap_prev")
     base = sql.SQL("FROM chunks c JOIN documents d ON d.id = c.document_id")
+    # Solo identificadores y posiciones: el texto de los candidatos no se lee hasta el paso 2.
+    ids_stmt = sql.SQL(
+        "SELECT id FROM ("
+        " SELECT c.id, d.doc_id,"
+        " row_number() OVER (PARTITION BY c.document_id ORDER BY c.chunk_index) AS turn"
+        " {} WHERE {}"
+        ") t ORDER BY turn, length(doc_id), doc_id"
+    ).format(base, sql.SQL(" AND ").join(where))
     if not _has_phrases(query):  # el tsquery es toda la condición
-        stmt = sql.SQL("SELECT {} {} WHERE {} {} LIMIT %(window)s").format(
-            columns, base, sql.SQL(" AND ").join(where), order
-        )
-        rows = conn.execute(stmt, {**params, "window": window}).fetchall()
+        limited = sql.SQL("{} LIMIT %(window)s").format(ids_stmt)
+        ids = [row[0] for row in conn.execute(limited, {**params, "window": window}).fetchall()]
+        stmt = sql.SQL("SELECT {} {} WHERE c.id = ANY(%(ids)s)").format(columns, base)
+        position = {chunk_id: n for n, chunk_id in enumerate(ids)}
+        rows = sorted(conn.execute(stmt, {"ids": ids}).fetchall(), key=lambda row: position[row[0]])
         return [_Row(*row, score=None, exact=0, highlights=[]) for row in rows]
 
-    ids_stmt = sql.SQL("SELECT c.id {} WHERE {} {}").format(base, sql.SQL(" AND ").join(where), order)
     ids = [row[0] for row in conn.execute(ids_stmt, params).fetchall()]
     check = sql.SQL("SELECT {} {} WHERE c.id = ANY(%(ids)s) AND {}").format(
         columns, base, match_condition(query, sql.Identifier("c", "text"))
@@ -255,24 +283,30 @@ def _thousands(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
-def rank_notice(text: str, count: int, *, synonyms_added: bool, upper_bound: bool) -> str:
-    """Aviso de resultados sin ordenar. El ejemplo va sin comillas: con comillas sería una frase."""
+DOC_COUNTS_HINT = "o elige un documento (abajo, cuántos hay en cada uno)."
+
+
+def rank_notice(text: str, count: int, *, synonyms_added: bool, upper_bound: bool, has_phrase: bool) -> str:
+    """Aviso de resultados sin ordenar, con la forma de afinar que sirve para esa consulta.
+
+    Paso 4, tarea 7: el ejemplo fijo de antes («… Banco Mundial») no ayudaba. Ahora, con varias
+    palabras, se sugieren esas mismas palabras como frase exacta, entre comillas latinas (que
+    llegan intactas también desde PowerShell); con una sola, añadir palabras o escribir una frase;
+    con una frase, alargarla. Siempre, elegir un documento.
+    """
     text = " ".join(text.split())
     subject = f'"{text}"' + (" (con sus sinónimos)" if synonyms_added else "")
     amount = ("hasta " if upper_bound else "") + _thousands(count)
-    example = ""
-    if _fold(REFINE_EXAMPLE) not in _fold(text):
-        example = f" (p. ej.: {text} {REFINE_EXAMPLE})"
+    if has_phrase:
+        tip = f"Para afinar, alarga la frase {DOC_COUNTS_HINT}"
+    elif len(text.split()) > 1:
+        tip = f"Para afinar, búscalas como frase exacta, entre comillas: «{text}», {DOC_COUNTS_HINT}"
+    else:
+        tip = f"Para afinar, añade otra palabra o escribe una frase exacta entre comillas, {DOC_COUNTS_HINT}"
     return (
         f"{subject} aparece en {amount} fragmentos: demasiados para ordenarlos por relevancia, "
-        f"así que se muestran {UNRANKED} (por documento y página). "
-        f"Añade otra palabra{example} o elige un documento."
+        f"así que se muestran {UNRANKED}, {UNRANKED_ORDER}. {tip}"
     )
-
-
-def _fold(text: str) -> str:
-    plain = unicodedata.normalize("NFKD", text.lower())
-    return " ".join("".join(c for c in plain if not unicodedata.combining(c)).split())
 
 
 def cut_notice(seconds: float, *, with_docs: bool) -> str:
@@ -471,12 +505,15 @@ def search(
     query = compile_query(conn, parse_query(text), synonyms=synonyms, synonym_weight=synonym_weight)
     notices: list[str] = []
     ranked, upper_bound = True, False
-    count = _index_count(conn, query, doc_ids) if rank_limit else 0
+    counts = _index_counts(conn, query, doc_ids) if rank_limit else []
+    count = sum(c.count for c in counts)
+    doc_counts: tuple[DocCount, ...] = ()
     if rank_limit and count > rank_limit:
         ranked, upper_bound, total = False, _has_phrases(query), count
+        doc_counts = tuple(counts)
         rows = _unranked_rows(conn, query, doc_ids, window=_window(limit))
-        notices.append(rank_notice(query.positive_text or text, count,
-                                   synonyms_added=bool(query.expansions), upper_bound=upper_bound))  # fmt: skip
+        notices.append(rank_notice(query.positive_text or text, count, synonyms_added=bool(query.expansions),
+                                   upper_bound=upper_bound, has_phrase=bool(query.parsed.phrases)))  # fmt: skip
     else:
         rows, total = _ranked_rows(conn, query, doc_ids, window=_window(limit))
     _highlight(conn, query, rows)
@@ -504,6 +541,7 @@ def search(
     return SearchResult(
         query=query, hits=hits, total=total, approximate_total=approximate_total, ranked=ranked,
         total_is_upper_bound=upper_bound, approximate_status=status, notices=tuple(notices),
+        doc_counts=doc_counts,
     )
 
 
