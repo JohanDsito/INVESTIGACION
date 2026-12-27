@@ -90,6 +90,15 @@ def _document(title: str | None, source_file: str) -> str:
     return f"{title} ({source_file})" if title else source_file
 
 
+def _ocr_review_lines(pages) -> list[str]:
+    """Aviso de las páginas cuyo OCR dejó líneas con tinta sin leer (migración 0017)."""
+    marked = [p.pdf_page for p in pages if p.ocr_review]
+    if not marked:
+        return []
+    where = ", ".join(str(n) for n in marked)
+    return [f"     OCR por verificar (PDF {where}): puede faltar texto; revisa la imagen de la página."]
+
+
 def _hit_lines(n: int, hit: Hit, *, full: bool) -> list[str]:
     if hit.source == APPROXIMATE:
         how = f"{APPROXIMATE} · parecido {number((hit.similarity or 0) * 100, 0)} %"
@@ -100,6 +109,7 @@ def _hit_lines(n: int, hit: Hit, *, full: bool) -> list[str]:
     return [
         f"{n:>3}. {hit.ref} · {hit.page_label} · {how}",
         f"     {_document(hit.title, hit.source_file)}",
+        *_ocr_review_lines(hit.match_pages or hit.pages),
         f"     {excerpt(hit.text, hit.highlights, full=full)}",
     ]
 
@@ -150,6 +160,7 @@ def _match_lines(n: int | None, m: QuoteMatch) -> list[str]:
     return [
         f"{head}{m.doc_id} · {m.page_label} · parecido {number(m.similarity)} % · {verdict_for(m.similarity)}",
         f"     {_document(m.title, m.source_file)}",
+        *_ocr_review_lines(m.pages),
         f"     Pasaje: «{' '.join(m.passage.split())}»",
     ]
 
@@ -173,6 +184,11 @@ def verification_lines(v: Verification) -> list[str]:
         if v.closest is not None:
             lines.append("Lo más parecido (solo una pista: la cita queda no verificada):")
             lines += _match_lines(None, v.closest)
+            if any(p.ocr_review for p in v.closest.pages):
+                lines.append(
+                    "     En esa página el OCR dejó líneas sin leer: «no encontrada» puede deberse al "
+                    "escaneo. Mira la imagen de la página antes de descartar la cita."
+                )
     if any(m.similarity < MATCH_THRESHOLD for m in v.matches):
         lines.append("")
         lines.append(

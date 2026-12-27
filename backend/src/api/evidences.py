@@ -383,13 +383,14 @@ def _locate(conn: psycopg.Connection, chunk_id: int, excerpt: str, start_hint: i
         raise EvidenceNotFound("Ese fragmento ya no existe (quizá se reprocesó el documento): busca de nuevo.")
     text, document_id, doc_id, source_file = row
     pages = [
-        (PageRef(pdf, printed, conf, review, raw), segment)
-        for pdf, segment, printed, conf, review, raw in conn.execute(
+        (PageRef(pdf, printed, conf, review, raw, ocr_review), segment)
+        for pdf, segment, printed, conf, review, raw, ocr_review in conn.execute(
             """
             SELECT p.pdf_page,
                    substr(p.clean_text, (s.span->>'char_start')::integer + 1,
                           (s.span->>'char_end')::integer - (s.span->>'char_start')::integer),
-                   p.printed_page, p.printed_confidence, p.printed_needs_review, p.printed_raw
+                   p.printed_page, p.printed_confidence, p.printed_needs_review, p.printed_raw,
+                   p.ocr_needs_review
             FROM chunks c
             CROSS JOIN LATERAL jsonb_array_elements(c.page_spans) WITH ORDINALITY AS s(span, ord)
             JOIN pages p ON p.document_id = c.document_id AND p.pdf_page = (s.span->>'pdf_page')::integer
@@ -470,11 +471,18 @@ def save_from_quote(
 
 
 def _page_warnings(pages: Sequence[PageRef]) -> list[str]:
+    warnings = []
     doubtful = [p for p in pages if not p.is_sure]
-    if not doubtful:
-        return []
-    labels = "; ".join(page_label(p) for p in doubtful)
-    return [f"Página dudosa ({labels}): compruébala en el PDF antes de citarla."]
+    if doubtful:
+        labels = "; ".join(page_label(p) for p in doubtful)
+        warnings.append(f"Página dudosa ({labels}): compruébala en el PDF antes de citarla.")
+    scanned = [str(p.pdf_page) for p in pages if p.ocr_review]
+    if scanned:
+        warnings.append(
+            f"OCR por verificar (PDF {', '.join(scanned)}): el OCR dejó líneas sin leer en esa página. "
+            "Compara el extracto con la imagen del PDF antes de citarlo."
+        )
+    return warnings
 
 
 def _insert(

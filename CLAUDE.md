@@ -865,11 +865,25 @@ Si algo aquí contradice una sección anterior, manda esta sección.
        - Marcó las 2 páginas de la muestra (en las líneas perdidas exactas) y 2 de 50 páginas de los libros: PDF 96 y 102 de *Biblioteca*, las dos con una línea realmente saltada.
        - 0 marcas en 10 páginas más de los libros. Unos 60–240 ms por página.
        - No medido cuántas pérdidas se le escapan.
-       - **Pendiente de aprobación** como señal para «por verificar».
+       - **Aprobada y hecha (27 dic. 2026), en local; 0017 no está aplicada en Supabase:**
+         - procesador: `ocr.mean_conf`, `ocr.unread_lines` y `ocr.needs_review` (JSON 1.2, caché de páginas 3); `procesar` lista las páginas con OCR por verificar; `subir` envía el bloque `ocr` sin las cajas de palabras;
+         - migración `0017_ocr_review.sql`: `pages.ocr_needs_review`, solo verdadero en páginas `ocr`. Solo agrega una columna y una regla;
+         - búsqueda, verificador y API: `ocr_review` en cada página, aparte de la confianza (no cambia `is_sure` ni la etiqueta); `buscar` y `verificar` lo muestran; ubicar o guardar una evidencia en esa página da un aviso;
+         - interfaz: aviso con texto y borde punteado en los resultados, en cada aparición del verificador y en «Lo más parecido» («una cita "no encontrada" puede deberse al escaneo»);
+         - `docs/guia_uso.md` lo explica. La marca no se guarda en las evidencias.
+         - Con los escaneos de prueba reproduce las mismas marcas que la medición (las dos páginas de la muestra; PDF 96 y 102 de *Biblioteca*).
+   - **Forzar OCR** (decisión del 27 dic. 2026; procesador 0.4.0, JSON 1.3, sin migración). **Hecho y probado en local:**
+     - `procesar … --forzar-ocr 95-119,290` (páginas **del PDF**). Antes de empezar comprueba los rangos (orden, que existan en el PDF; mensajes en español) y Tesseract.
+     - La página forzada se lee y se comprueba igual, pero su texto sale del OCR: `text_source = ocr`, `ocr.forced = true`, `ocr.layer_similarity` (parecido con la capa original, 0–100 %, palabra por palabra) y `ocr.layer_chars` (largo de la capa). **El texto de la capa no se guarda** (con prueba).
+     - `config.force_ocr` guarda los rangos (ordenados y unidos). No entra en la clave de la carpeta de trabajo: cambiar los rangos rehace solo las páginas que entran o salen (con prueba).
+     - Si el OCR de una página forzada falla, el proceso se detiene: no se vuelve en silencio a la capa.
+     - `procesar` informa «Páginas con OCR forzado: 95–119, 290 (parecido con la capa original: mediana …, mínimo … en PDF N)».
+     - La API acepta el esquema 1.3; los rangos quedan en `documents.processing_config`.
    - **Espacio según la densidad del texto (estimación por proporción, no medida):** el costo por página varía mucho: *History*, unos 26 kB por página, frente a unos 13 kB de los libros de Bourdieu. Con libros densos, 15.000 páginas podrían acercarse a **unos 400 MB, el 80 % del límite** de 0,5 GB.
    - **Pendiente:**
      - la lista de Edge, que hace el desarrollador;
-     - la comprobación de Render en solo lectura.
+     - la comprobación de Render en solo lectura;
+     - aplicar 0017 en Supabase (con confirmación) **antes de publicar este código en Render**: la búsqueda, el verificador y la carga leen y escriben `pages.ocr_needs_review`, y sin esa columna fallan.
 
 **Criterios de aceptación del Paso 4**
 1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.

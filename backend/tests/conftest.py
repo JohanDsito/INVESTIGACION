@@ -342,6 +342,27 @@ def unreadable_page():
     return with_unreadable_page
 
 
+def build_ocr_document(make_document, review_page: int | None = 2, schema: str = "1.2", trimmed: bool = False) -> dict:
+    """Documento sintético cuyas páginas pasaron por OCR; `review_page` quedó con líneas sin leer."""
+    data = make_document()
+    data["schema_version"] = schema
+    data["processor_version"] = "0.3.0"
+    for page in data["pages"]:
+        review = page["pdf_page"] == review_page
+        page.update(text_source="ocr", extraction_error=None)
+        page["ocr"] = {"lang": "spa", "dpi": 200, "image_width": 10, "image_height": 20,
+                       "mean_conf": 90.0, "unread_lines": [[0.2, 0.25]] if review else [],
+                       "needs_review": review}  # fmt: skip
+        if not trimmed:
+            page["ocr"]["words"] = []
+    return data
+
+
+@pytest.fixture
+def ocr_document():
+    return build_ocr_document
+
+
 @pytest.fixture
 def migrated_db(empty_db):
     """URL de una base vacía con todas las migraciones del repositorio aplicadas."""

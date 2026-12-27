@@ -5,6 +5,7 @@ import {
   confidenceText,
   MAX_RESULTS,
   nextLimit,
+  ocrReviewPages,
   pagesAreSure,
   pdfPageFor,
   searchPath,
@@ -144,5 +145,15 @@ describe("mostrar más", () => {
     const shown = [hit({ ref: "A" }), hit({ ref: "B" })];
     const merged = appendHits(shown, [hit({ ref: "B" }), hit({ ref: "C" }), hit({ ref: "A" })]);
     expect(merged.map((h) => h.ref)).toEqual(["A", "B", "C"]);
+  });
+});
+
+describe("OCR por verificar", () => {
+  it("da las páginas del PDF cuyo OCR dejó líneas sin leer", () => {
+    expect(ocrReviewPages([page(), page({ pdf_page: 41, ocr_review: true }), page({ pdf_page: 42, ocr_review: true })])).toEqual([41, 42]);
+  });
+
+  it("sin la marca (o sin el campo, como en las evidencias guardadas) no da ninguna", () => {
+    expect(ocrReviewPages([page(), page({ ocr_review: false })])).toEqual([]);
   });
 });

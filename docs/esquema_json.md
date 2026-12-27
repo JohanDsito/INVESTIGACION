@@ -1,4 +1,4 @@
-# Esquema del JSON del procesador (versión 1.1)
+# Esquema del JSON del procesador (versión 1.3)
 
 El procesador genera **un archivo JSON por documento**: `<carpeta de salida>/<nombre del PDF>.json`.
 Este documento describe sus campos para mapearlos luego al modelo de datos (Paso 2).
@@ -12,13 +12,19 @@ Este documento describe sus campos para mapearlos luego al modelo de datos (Paso
 - **Versión 1.1** (27 dic. 2026, procesador 0.2.0): cada página lleva `extraction_error`; `text_source` admite
   `none` y `text_layer.status` admite `unreadable` (páginas cuya capa de texto no pasó la comprobación de
   seguridad). La API acepta 1.0 y 1.1; la base necesita la migración 0016 para las páginas fallidas.
+- **Versión 1.2** (27 dic. 2026, procesador 0.3.0): el bloque `ocr` lleva `mean_conf`, `unread_lines` y
+  `needs_review` (líneas con tinta que el OCR no leyó). La API acepta 1.0, 1.1 y 1.2; la base necesita la
+  migración 0017 para guardar la marca.
+- **Versión 1.3** (27 dic. 2026, procesador 0.4.0): OCR forzado. `config.force_ocr` y, en el bloque `ocr`,
+  `forced`, `layer_similarity` y `layer_chars`. La API acepta 1.0–1.3; no hace falta migración (los rangos
+  quedan en `documents.processing_config`).
 
 ## Estructura general
 
 ```json
 {
-  "schema_version": "1.1",
-  "processor_version": "0.2.0",
+  "schema_version": "1.3",
+  "processor_version": "0.4.0",
   "document": { ... },
   "config": { ... },
   "manual_rules": [ ... ],
@@ -40,7 +46,10 @@ Este documento describe sus campos para mapearlos luego al modelo de datos (Paso
 ## `config`
 
 Parámetros con que se generó el archivo: `ocr_lang` (ej. `spa+eng+fra`), `ocr_dpi`, `min_chars` y
-`min_word_ratio` (umbrales para decidir si una página necesita OCR), `chunk_target_chars`, `chunk_overlap_chars`.
+`min_word_ratio` (umbrales para decidir si una página necesita OCR), `chunk_target_chars`, `chunk_overlap_chars`
+y, desde la versión 1.3, `force_ocr`: lista de rangos `[desde, hasta]` de páginas **del PDF** cuyo texto se forzó a
+salir del OCR (`--forzar-ocr`), ordenados y unidos (`[]` si no se forzó ninguna). Cada página de esos rangos tiene
+`text_source = ocr` con `ocr.forced = true` (o es una página fallida, `none`).
 
 ## `manual_rules`
 
@@ -66,7 +75,7 @@ Formato del archivo de ajuste (`--ajuste ajuste.json`):
 | `text_source` | `pdf_text_layer` / `ocr` / `none` | De dónde sale el texto de `lines`. `none` = **página fallida**: capa de texto ilegible y sin OCR (p. ej., falta Tesseract); no tiene líneas, su página impresa es nula y queda por verificar. Al repetir el proceso se reintenta. |
 | `extraction_error` | texto o `null` | Por qué la capa de texto no es fiable (solo con `text_layer.status = unreadable`). Sin texto del documento: posiciones y cantidades. |
 | `lines[]` | lista | Texto **original** de la página, línea por línea: `text`, `top`, `bottom`, `left`, `right`. El texto crudo de la página es `"\n".join(line.text)`. Los índices de esta lista son los que usan `printed.source_line`, `clean.removed[].line` y `chunks[].page_spans[].line_start/line_end`. |
-| `ocr` | objeto o `null` | Solo si `text_source = ocr`: `lang`, `dpi` (la resolución usada de verdad: desde el procesador 0.3.0, si la página es una sola imagen con menos resolución que `ocr_dpi`, la de la imagen), `image_width`, `image_height` (píxeles de la imagen renderizada) y `words[]` con `text`, `conf` (0–100), `left`, `top`, `width`, `height` (píxeles), `block`, `paragraph`, `line`. Sirve para resaltar más adelante sobre la imagen de la página. |
+| `ocr` | objeto o `null` | Solo si `text_source = ocr`: `lang`, `dpi` (la resolución usada de verdad: desde el procesador 0.3.0, si la página es una sola imagen con menos resolución que `ocr_dpi`, la de la imagen), `image_width`, `image_height` (píxeles de la imagen renderizada) y `words[]` con `text`, `conf` (0–100), `left`, `top`, `width`, `height` (píxeles), `block`, `paragraph`, `line`. Sirve para resaltar más adelante sobre la imagen de la página. Desde la versión 1.2, además: `mean_conf` (confianza media de Tesseract en las palabras, 0–100, o `null` sin palabras; **no detecta las líneas perdidas**: una línea saltada no da palabras), `unread_lines` (lista de `[top, bottom]` normalizados: franjas con tinta en el 15 % o más del ancho que quedan después de tapar las cajas de las palabras leídas) y `needs_review` (`true` si `unread_lines` no está vacía; debe coincidir). Desde la versión 1.3: `forced` (la página está en `config.force_ocr`), `layer_similarity` (parecido entre la capa de texto original y el OCR, 0–100, un decimal, palabra por palabra sin mayúsculas, tildes ni signos; informativo: no dice cuál acierta) y `layer_chars` (caracteres de la capa original). **El texto de la capa no se guarda.** Los dos son `null` si la página no se forzó o si su capa era ilegible. |
 | `printed.page` | texto o `null` | **Página impresa para citar** (`"44"`, `"xii"`). `null` = no se pudo determinar. |
 | `printed.value` | entero o `null` | Valor numérico (romanos convertidos). |
 | `printed.style` | `arabic` / `roman` / `null` | Tipo de numeración. |
@@ -103,9 +112,10 @@ Se carga con `python -m api.db cargar-json ARCHIVO [--doc-id DOC-NNN] [--reempla
 | `pages[].pdf_page`, `text_source`, `text_layer.status` | `pages.pdf_page`, `text_source`, `text_layer_status` | Clave (`document_id`, `pdf_page`). Una página `none` debe ser `unreadable` y sin texto (migración 0016). |
 | `pages[].printed.page`, `value`, `style`, `confidence`, `needs_review`, `raw` | `pages.printed_page`, `printed_value`, `printed_style`, `printed_confidence`, `printed_needs_review`, `printed_raw` | La base comprueba que número, valor y estilo vayan juntos y que coincidan con la confianza. |
 | `pages[].clean.text` | `pages.clean_text` | |
+| `pages[].ocr.needs_review` | `pages.ocr_needs_review` | Migración 0017. Solo puede ser verdadero en una página `ocr`. En un JSON 1.2, toda página `ocr` debe traerlo. La búsqueda, el verificador y la API lo devuelven como `ocr_review` en cada página. |
 | `chunks[].index`, `text`, `overlap_prev`, páginas, confianzas, `page_spans` | `chunks.*` (`index` → `chunk_index`) | Las páginas inicial y final deben existir en `pages`. Índices: `es_tsvector(text)` y trigramas sobre `f_unaccent(lower(text))`. |
 | `chunks[].chunk_id` | — | No se guarda: se arma con `doc_id` + `chunk_index`. |
-| `pages[].lines`, `pages[].ocr`, `extraction_error`, `width`, `height`, `text_layer.visible_chars`, `word_ratio`, `printed.source_line`, `clean.removed`, `clean.ends_with_hyphen` | — | No van a la base: quedan en el JSON completo, que irá a R2 (Paso 3). |
+| `pages[].lines`, el resto de `pages[].ocr`, `extraction_error`, `width`, `height`, `text_layer.visible_chars`, `word_ratio`, `printed.source_line`, `clean.removed`, `clean.ends_with_hyphen` | — | No van a la base: quedan en el JSON completo, que irá a R2 (Paso 3). |
 
 ## Carpeta de trabajo (no forma parte del JSON)
 

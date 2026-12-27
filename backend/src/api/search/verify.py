@@ -459,7 +459,7 @@ def _candidate_windows(conn, piece: str, norm: str, doc_ids) -> list[_Window]:
     rows = conn.execute(
         """
         SELECT w.i, d.doc_id, d.source_file, d.title, p.pdf_page, p.printed_page, p.printed_confidence,
-               p.printed_needs_review, p.printed_raw, coalesce(p.clean_text, '')
+               p.printed_needs_review, p.printed_raw, p.ocr_needs_review, coalesce(p.clean_text, '')
         FROM unnest(%s::bigint[], %s::int[], %s::int[]) WITH ORDINALITY AS w(doc, first, last, i)
         JOIN documents d ON d.id = w.doc
         JOIN pages p ON p.document_id = w.doc AND p.pdf_page BETWEEN w.first AND w.last
@@ -468,11 +468,11 @@ def _candidate_windows(conn, piece: str, norm: str, doc_ids) -> list[_Window]:
         ([m[0] for m in merged], [m[1] for m in merged], [m[2] for m in merged]),
     ).fetchall()
     windows: dict[int, _Window] = {}
-    for i, doc_id, source_file, title, pdf_page, printed, conf, review, raw, text in rows:
+    for i, doc_id, source_file, title, pdf_page, printed, conf, review, raw, ocr_review, text in rows:
         w = windows.setdefault(i, _Window(doc_id, source_file, title, [], "", "", []))
         start = len(w.text) + (1 if w.text else 0)
         w.text = f"{w.text}\n{text}" if w.text else text
-        w.pages.append((PageRef(pdf_page, printed, conf, review, raw), start, start + len(text)))
+        w.pages.append((PageRef(pdf_page, printed, conf, review, raw, ocr_review), start, start + len(text)))
     for w in windows.values():
         w.norm, w.positions = normalize(w.text)
     return list(windows.values())

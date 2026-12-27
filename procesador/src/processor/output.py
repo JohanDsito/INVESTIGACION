@@ -19,7 +19,7 @@ from processor.extract import Line, PageText
 from processor.ocr_check import OcrCheck
 from processor.printed_page import ManualRule, PrintedPage
 
-SCHEMA_VERSION = "1.1"  # 1.1: extraction_error, text_source "none", text_layer "unreadable"
+SCHEMA_VERSION = "1.3"  # 1.1: extraction_error, text_source "none", text_layer "unreadable"; 1.2: OCR por verificar; 1.3: OCR forzado
 
 TEXT_LAYER_STATUS = {"text", "no_text", "low_quality", "unreadable"}
 TEXT_SOURCES = {"pdf_text_layer", "ocr", "none"}
@@ -193,8 +193,20 @@ def validate_document(data: Any) -> list[str]:
         if doc["page_count"] != len(data["pages"]):
             c.err("$.document.page_count", f"no coincide con el número de páginas ({len(data['pages'])})")
 
-    c.obj(data["config"], "$.config", {"ocr_lang": str, "ocr_dpi": int, "min_chars": int, "min_word_ratio": NUM,
-                                       "chunk_target_chars": int, "chunk_overlap_chars": int})  # fmt: skip
+    forced_pages: set[int] = set()
+    if c.obj(data["config"], "$.config", {"ocr_lang": str, "ocr_dpi": int, "min_chars": int, "min_word_ratio": NUM,
+                                          "chunk_target_chars": int, "chunk_overlap_chars": int,
+                                          "force_ocr": list}):  # fmt: skip
+        previous_end = 0
+        for j, rng in enumerate(data["config"]["force_ocr"]):
+            ok = isinstance(rng, list) and len(rng) == 2 and all(_is_type(v, int) for v in rng)
+            # Unidos y en orden, como los deja el procesador: cada rango empieza después del anterior + 1.
+            if not (ok and (previous_end + 2 if previous_end else 1) <= rng[0] <= rng[1] <= len(data["pages"])):
+                c.err(f"$.config.force_ocr[{j}]",
+                      "debe ser [desde, hasta] dentro del PDF, en orden y sin solaparse con el anterior")  # fmt: skip
+                continue
+            previous_end = rng[1]
+            forced_pages.update(range(rng[0], rng[1] + 1))
     for i, rule in enumerate(data["manual_rules"]):
         c.obj(rule, f"$.manual_rules[{i}]", {"pdf_from": int, "pdf_to": int, "first_printed": OPT_STR, "note": str})
 
@@ -233,11 +245,35 @@ def validate_document(data: Any) -> list[str]:
         if page["ocr"] is not None:
             ocr = page["ocr"]
             if c.obj(ocr, f"{path}.ocr", {"lang": str, "dpi": int, "image_width": int, "image_height": int,
-                                          "words": list}):  # fmt: skip
+                                          "words": list, "mean_conf": (int, float, type(None)),
+                                          "unread_lines": list, "needs_review": bool, "forced": bool,
+                                          "layer_similarity": (int, float, type(None)),
+                                          "layer_chars": (int, type(None))}):  # fmt: skip
                 for j, w in enumerate(ocr["words"]):
                     c.obj(w, f"{path}.ocr.words[{j}]",
                           {"text": str, "conf": NUM, "left": int, "top": int, "width": int, "height": int,
                            "block": int, "paragraph": int, "line": int})  # fmt: skip
+                for j, band in enumerate(ocr["unread_lines"]):
+                    if not (isinstance(band, list) and len(band) == 2 and all(_is_type(v, NUM) for v in band)
+                            and 0 <= band[0] <= band[1] <= 1):  # fmt: skip
+                        c.err(f"{path}.ocr.unread_lines[{j}]", "debe ser [arriba, abajo] entre 0 y 1")
+                if ocr["needs_review"] != bool(ocr["unread_lines"]):
+                    c.err(f"{path}.ocr.needs_review", "debe ser verdadero si y solo si hay líneas sin leer")
+                similarity, chars = ocr["layer_similarity"], ocr["layer_chars"]
+                if not ocr["forced"] and (similarity is not None or chars is not None):
+                    c.err(f"{path}.ocr.layer_similarity", "solo una página con OCR forzado tiene parecido y largo de la capa")
+                if (similarity is None) != (chars is None):
+                    c.err(f"{path}.ocr.layer_similarity", "layer_similarity y layer_chars van juntos (o ambos nulos)")
+                if similarity is not None and not 0 <= similarity <= 100:
+                    c.err(f"{path}.ocr.layer_similarity", "debe estar entre 0 y 100")
+                if chars is not None and chars < 0:
+                    c.err(f"{path}.ocr.layer_chars", "no puede ser negativo")
+                if ocr["forced"] and page["pdf_page"] not in forced_pages:
+                    c.err(f"{path}.ocr.forced", "página forzada que no está en config.force_ocr")
+        if page["pdf_page"] in forced_pages and page["text_source"] != "none" and not (
+            isinstance(page["ocr"], dict) and page["ocr"].get("forced") is True
+        ):
+            c.err(f"{path}.text_source", "la página está en config.force_ocr pero su texto no sale del OCR forzado")
         pr = page["printed"]
         if c.obj(pr, f"{path}.printed", {"page": OPT_STR, "value": OPT_INT, "style": OPT_STR, "confidence": str,
                                          "needs_review": bool, "raw": OPT_STR, "source_line": OPT_INT}):  # fmt: skip

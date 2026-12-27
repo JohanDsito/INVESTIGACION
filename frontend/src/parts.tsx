@@ -1,7 +1,7 @@
 // Piezas compartidas por la biblioteca y el buscador.
 import { useState } from "react";
 import { ApiError, type Api } from "./api";
-import { documentName, pageBadgeText, pagesAreSure, plural, splitHighlights } from "./logic";
+import { documentName, ocrReviewPages, pageBadgeText, pagesAreSure, plural, splitHighlights } from "./logic";
 import { openPdf, type OpenWindow } from "./openPdf";
 import type { DocumentSummary, PageInfo } from "./types";
 
@@ -11,6 +11,19 @@ export function PageBadge({ label, pages, pdfPage }: { label: string; pages: rea
   const sure = pagesAreSure(pages);
   return (
     <span className={sure ? "page-badge page-sure" : "page-badge page-unsure"}>{pageBadgeText(label, pages, pdfPage)}</span>
+  );
+}
+
+/** Aviso de las páginas cuyo OCR dejó líneas sin leer. Va con texto y borde punteado, aparte de
+ * la etiqueta de la página: el número puede ser seguro aunque falte texto. */
+export function OcrReviewNote({ pages }: { pages: readonly PageInfo[] }) {
+  const marked = ocrReviewPages(pages);
+  if (marked.length === 0) return null;
+  return (
+    <p className="ocr-review" role="note">
+      <strong>OCR por verificar (PDF {marked.join(", ")}):</strong> el OCR dejó líneas sin leer en esta página y puede
+      faltar texto; una cita «no encontrada» puede deberse al escaneo. Mira la imagen de la página.
+    </p>
   );
 }
 

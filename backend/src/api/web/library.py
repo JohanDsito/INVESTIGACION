@@ -43,6 +43,7 @@ def _page(p: PageRef) -> dict:
         "raw": p.raw,
         "is_sure": p.is_sure,
         "label": page_label(p),
+        "ocr_review": p.ocr_review,  # OCR con líneas sin leer: puede faltar texto (revisar la imagen)
     }
 
 

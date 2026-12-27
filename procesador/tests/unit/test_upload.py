@@ -40,11 +40,20 @@ def test_settings_from_argument_environment_or_env_file(tmp_path):
 
 
 def test_trim_drops_lines_and_ocr_boxes_without_touching_the_original():
-    data = {"document": {}, "pages": [{"pdf_page": 1, "lines": [{"text": "x"}], "ocr": {"words": []},
-                                       "clean": {"text": "x"}}], "chunks": []}  # fmt: skip
+    ocr = {"lang": "spa", "dpi": 200, "words": [{"text": "x"}], "mean_conf": 90.0,
+           "unread_lines": [[0.2, 0.25]], "needs_review": True}  # fmt: skip
+    data = {"document": {}, "pages": [{"pdf_page": 1, "lines": [{"text": "x"}], "ocr": ocr,
+                                       "clean": {"text": "x"}},
+                                      {"pdf_page": 2, "lines": [], "ocr": None, "clean": {"text": ""}}],
+            "chunks": []}  # fmt: skip
     trimmed = trim_document(data)
-    assert trimmed["pages"] == [{"pdf_page": 1, "clean": {"text": "x"}}]
-    assert "lines" in data["pages"][0] and "ocr" in data["pages"][0]
+    # El bloque ocr va sin las cajas de palabras: la marca «OCR por verificar» llega a la base (1.2).
+    assert trimmed["pages"] == [
+        {"pdf_page": 1, "clean": {"text": "x"},
+         "ocr": {"lang": "spa", "dpi": 200, "mean_conf": 90.0, "unread_lines": [[0.2, 0.25]], "needs_review": True}},
+        {"pdf_page": 2, "clean": {"text": ""}, "ocr": None},
+    ]  # fmt: skip
+    assert "lines" in data["pages"][0] and data["pages"][0]["ocr"]["words"] == [{"text": "x"}]
 
 
 @pytest.fixture

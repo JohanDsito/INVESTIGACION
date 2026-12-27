@@ -38,6 +38,7 @@ si una ya aplicada cambió. El control está en `admin.schema_migrations`.
 | `0014_evidence_statuses.sql` | `evidence_statuses`: nombres de los estatutos de evidencia y sus subtipos (hoja 00). Solo agrega una tabla. Paso 4. |
 | `0015_verifier_trace.sql` | `evidences.verifier_passage` y `verifier_similarity`: traza del verificador cuando la cita se guarda desde él; las dos juntas o ninguna, y no se cambian. Paso 4. |
 | `0016_unreadable_pages.sql` | `pages.text_source` admite `none` (página fallida) y `text_layer_status` admite `unreadable`; una página `none` es siempre `unreadable` y sin texto. No toca filas. Paso 4, tarea 7 (esquema 1.1 del JSON). |
+| `0017_ocr_review.sql` | `pages.ocr_needs_review` (falso por defecto): el OCR dejó líneas con tinta sin leer y puede faltar texto; solo puede ser verdadero en una página `ocr`. Solo agrega una columna y una regla. Paso 4, tarea 7 (esquema 1.2 del JSON). |
 
 ## 3. Tablas
 
@@ -98,6 +99,11 @@ Desde 0016 (Paso 4, tarea 7): **páginas con la capa de texto ilegible.** Si las
 no coinciden, el procesador ya no rechaza el documento: la página se rehace con OCR (`text_source = 'ocr'`) o, si no
 se puede, queda **fallida** (`text_source = 'none'`, sin texto, página impresa nula y por verificar). En los dos casos
 `text_layer_status = 'unreadable'`. El motivo (`extraction_error`) queda solo en el JSON completo del almacenamiento.
+
+Desde 0017 (Paso 4, tarea 7): **OCR por verificar.** `pages.ocr_needs_review` es verdadero cuando, en una página
+leída con OCR, quedó tinta sin leer en franjas del alto de una línea (el OCR se saltó una línea). La búsqueda, el
+verificador y la API lo devuelven en cada página como `ocr_review`, aparte de la confianza de la página impresa.
+La confianza media de Tesseract y las franjas (`mean_conf`, `unread_lines`) quedan solo en el JSON completo.
 
 ### `evidence_events` — registro de decisiones
 Cada descarte y cada restauración (acción, motivo o nota, fecha) y, desde 0013, quién (`user_id` → `admin.users`,

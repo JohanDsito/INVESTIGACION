@@ -186,3 +186,39 @@ def test_not_found_without_any_candidate():
     text = "\n".join(verification_lines(v))
     assert "Ninguna aparición llega al 75 %." in text
     assert "pista" not in text
+
+
+# --- OCR por verificar (migración 0017) -------------------------------------------------------
+
+OCR_REVIEW = PageRef(43, "46", "high", ocr_review=True)
+
+
+def test_search_hit_on_a_page_with_ocr_to_review_says_so():
+    hit = _hit("texto", pages=(SURE, OCR_REVIEW))
+    text = "\n".join(search_lines(_result([hit]), limit=20, approximate=True, synonyms=True))
+    # La página sigue siendo segura: la marca es del texto, no del número.
+    assert "pp. 44–46" not in text and "p. 46" in text
+    assert "OCR por verificar (PDF 43): puede faltar texto; revisa la imagen de la página." in text
+
+
+def test_search_hit_without_ocr_review_has_no_mark():
+    text = "\n".join(search_lines(_result([_hit("texto")]), limit=20, approximate=True, synonyms=True))
+    assert "OCR por verificar" not in text
+
+
+def test_match_on_a_page_with_ocr_to_review_says_so():
+    v = Verification("una cita", 100.0, MATCH, (_match(100.0, (OCR_REVIEW,)),), None, 1)
+    text = "\n".join(verification_lines(v))
+    assert "OCR por verificar (PDF 43)" in text
+
+
+def test_not_found_with_ocr_to_review_warns_that_the_scan_may_hide_the_quote():
+    v = Verification("una cita", 53.3, NOT_FOUND, (), _match(53.3, (OCR_REVIEW,)), 1)
+    text = "\n".join(verification_lines(v))
+    assert "OCR por verificar (PDF 43)" in text
+    assert "puede deberse al escaneo" in text
+
+
+def test_not_found_without_ocr_review_has_no_scan_warning():
+    v = Verification("una cita", 53.3, NOT_FOUND, (), _match(53.3), 1)
+    assert "escaneo" not in "\n".join(verification_lines(v))

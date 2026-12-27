@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentSummary, INFERRED_PAGE, quoteMatch, verifyResponse } from "./fixtures";
+import { documentSummary, INFERRED_PAGE, page, quoteMatch, verifyResponse } from "./fixtures";
 import { percent, verdictText } from "./logic";
 import type { OpenWindow } from "./openPdf";
 import { fakeApi, json } from "./testing";
@@ -216,5 +216,28 @@ describe("Guardar como evidencia desde una aparición", () => {
     await verifyQuote(QUOTE);
     await screen.findByRole("region", { name: /Lo más parecido/ });
     expect(screen.queryByRole("button", { name: "Guardar como evidencia" })).toBeNull();
+  });
+
+  it("marca con texto una aparición en una página con OCR por verificar", async () => {
+    const m = quoteMatch({ pages: [page({ ocr_review: true })] });
+    const { api } = fakeApi({ "POST /verify": () => json(200, verifyResponse({ matches: [m] })) });
+    render(<Verify api={api} documents={DOCS} />);
+    await verifyQuote(QUOTE);
+    const [card] = await screen.findAllByRole("article");
+    expect(within(card).getByRole("note").textContent).toContain("OCR por verificar (PDF 40)");
+  });
+
+  it("sin apariciones, si la pista cae en una página con OCR por verificar, avisa que puede deberse al escaneo", async () => {
+    const closest = quoteMatch({ similarity: 61.2, verdict_code: "not_found", verdict: "no encontrada: no verificada", pages: [page({ ocr_review: true })] });
+    const { api } = fakeApi({
+      "POST /verify": () =>
+        json(200, verifyResponse({ similarity: 61.2, verdict_code: "not_found", verdict: "no encontrada: no verificada", matches: [], closest })),
+    });
+    render(<Verify api={api} documents={DOCS} />);
+    await verifyQuote(QUOTE);
+    const region = await screen.findByRole("region", { name: /Lo más parecido/ });
+    const note = within(region).getByRole("note");
+    expect(note.textContent).toContain("OCR por verificar (PDF 40)");
+    expect(note.textContent).toContain("«no encontrada» puede deberse al escaneo");
   });
 });

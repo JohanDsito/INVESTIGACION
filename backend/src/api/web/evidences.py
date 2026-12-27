@@ -28,7 +28,8 @@ FieldValue = Annotated[str | None, Field(max_length=5 * ev.MAX_FIELD_CHARS)]
 
 
 def _evidence(e: ev.Evidence) -> dict:
-    pages = [_page(p) for p in e.pages]
+    # La evidencia no guarda la marca «OCR por verificar»: no se envía, para no darla por comprobada.
+    pages = [{k: v for k, v in _page(p).items() if k != "ocr_review"} for p in e.pages]
     out = {
         "evid_id": e.evid_id,
         "doc_id": e.doc_id,

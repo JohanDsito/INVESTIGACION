@@ -78,3 +78,17 @@ def test_cli_does_not_warn_without_long_runs(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "process_pdf", lambda *a, **k: ProcessResult(tmp_path / "x.json", 10, 10, 0, 0, summary, 30))
     assert cli.main(["procesar", str(tmp_path / "x.pdf"), "--salida", str(tmp_path)]) == 0
     assert "sin número impreso seguidas" not in capsys.readouterr().out
+
+
+def test_cli_lists_pages_with_ocr_to_review(monkeypatch, tmp_path, capsys):
+    """Señal de tinta sin palabras (27 dic. 2026): el OCR se saltó líneas en esas páginas."""
+    from processor import cli
+    from processor.pipeline import ProcessResult
+
+    summary = {"high": 0, "inferred": 0, "manual": 0, "none": 2, "needs_review": 2}
+    result = ProcessResult(tmp_path / "x.json", 2, 2, 0, 2, summary, 1, ocr_review_pages=(1, 2))
+    monkeypatch.setattr(cli, "process_pdf", lambda *a, **k: result)
+    assert cli.main(["procesar", str(tmp_path / "x.pdf"), "--salida", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Páginas con OCR por verificar (líneas con tinta que el OCR no leyó): 1, 2" in out
+    assert "revise la imagen" in out

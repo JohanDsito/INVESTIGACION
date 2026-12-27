@@ -403,6 +403,13 @@ existe, 422 si el cuerpo no tiene la forma esperada.
 - **Página de cada resultado:** la etiqueta de la API (`page_label`) y la página del PDF. Solo una página con
   `is_sure` se ve segura (borde continuo); las demás llevan borde discontinuo y lo dicen con texto («inferida»,
   «por verificar», «sin página impresa»; si la etiqueta no lo dijera, se añade «no segura»).
+- **OCR por verificar** (migración 0017, esquema 1.2 del JSON): cada página de `/search` y `/verify` lleva
+  `ocr_review` (verdadero si el OCR dejó líneas con tinta sin leer). Es del texto, no del número: no cambia
+  `is_sure` ni la etiqueta. La interfaz lo muestra aparte de la página, con texto y borde punteado: «OCR por
+  verificar (PDF N): … puede faltar texto; una cita «no encontrada» puede deberse al escaneo». En el
+  verificador va también en «Lo más parecido». Al ubicar o guardar una evidencia en esa página, la API añade
+  un aviso. `buscar` y `verificar` (línea de comandos) muestran la misma marca. Las evidencias ya guardadas no
+  guardan la marca.
 - **Abrir PDF en esa página:** `#page=N` con la página **del PDF** de la coincidencia (o la primera del
   fragmento), nunca la impresa. La pestaña se abre en el mismo clic con `window.open("", "_blank")` (sin
   `noopener`, para conservar la referencia), se le pone `opener = null` en seguida y, cuando llega el enlace

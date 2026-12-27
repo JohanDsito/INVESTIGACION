@@ -427,12 +427,13 @@ def _pages(conn, rows: list[_Row]) -> dict[int, list[tuple[PageRef, str]]]:
     out: dict[int, list[tuple[PageRef, str]]] = {r.chunk_id: [] for r in rows}
     if not rows:
         return out
-    for chunk_id, pdf_page, segment, printed, conf, review, raw in conn.execute(
+    for chunk_id, pdf_page, segment, printed, conf, review, raw, ocr_review in conn.execute(
         """
         SELECT c.id, p.pdf_page,
                substr(p.clean_text, (s.span->>'char_start')::integer + 1,
                       (s.span->>'char_end')::integer - (s.span->>'char_start')::integer),
-               p.printed_page, p.printed_confidence, p.printed_needs_review, p.printed_raw
+               p.printed_page, p.printed_confidence, p.printed_needs_review, p.printed_raw,
+               p.ocr_needs_review
         FROM chunks c
         CROSS JOIN LATERAL jsonb_array_elements(c.page_spans) WITH ORDINALITY AS s(span, ord)
         JOIN pages p ON p.document_id = c.document_id AND p.pdf_page = (s.span->>'pdf_page')::integer
@@ -441,7 +442,7 @@ def _pages(conn, rows: list[_Row]) -> dict[int, list[tuple[PageRef, str]]]:
         """,
         ([r.chunk_id for r in rows],),
     ):
-        out[chunk_id].append((PageRef(pdf_page, printed, conf, review, raw), segment))
+        out[chunk_id].append((PageRef(pdf_page, printed, conf, review, raw, ocr_review), segment))
     return out
 
 

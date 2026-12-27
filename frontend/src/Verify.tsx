@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { documentName, percent, plural, thousands, verdictText } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { DocFilter, errorText, PageBadge, PdfButton } from "./parts";
+import { DocFilter, errorText, OcrReviewNote, PageBadge, PdfButton } from "./parts";
 import type { DocumentSummary, EvidenceSource, QuoteMatch, VerdictCode, VerifyResponse } from "./types";
 
 export const MAX_QUOTE = 20_000; // el máximo que acepta la API (MAX_QUOTE)
@@ -38,6 +38,7 @@ function MatchCard({ match, api, openWindow, hasPdf, onSave }: {
           <Verdict code={match.verdict_code} similarity={match.similarity} />
         </div>
       </header>
+      <OcrReviewNote pages={match.pages} />
       <blockquote className="passage">{match.passage}</blockquote>
       <div className="actions">
         <PdfButton api={api} docId={match.doc_id} pdfPage={pdfPage} label="Abrir PDF en esa página" openWindow={openWindow} disabled={hasPdf === false} />

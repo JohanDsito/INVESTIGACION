@@ -16,6 +16,7 @@ from pathlib import Path
 
 from processor.chunking import ChunkConfig
 from processor.ocr import DEFAULT_DPI, DEFAULT_LANG, OcrUnavailableError
+from processor.page_ranges import PageRangeError, parse_page_ranges
 from processor.pipeline import InvalidPdfError, ProcessConfig, ProgressEvent, process_pdf
 from processor.upload import TOKEN_ENV, UploadError, settings, upload
 
@@ -32,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--dpi", type=int, default=DEFAULT_DPI, help=f"Resolución del OCR (por defecto {DEFAULT_DPI}).")
     p.add_argument("--tamano", type=int, default=1000, help="Tamaño objetivo del fragmento en caracteres.")
     p.add_argument("--solapamiento", type=int, default=200, help="Solapamiento entre fragmentos en caracteres.")
+    p.add_argument(
+        "--forzar-ocr", default=None, metavar="PÁGINAS",
+        help="Páginas del PDF (no impresas) cuyo texto se rehace con OCR aunque tengan capa de texto, "
+             "p. ej. 95-119,290. Guarda el parecido con la capa original. Necesita Tesseract.",
+    )  # fmt: skip
     s = sub.add_parser(
         "subir",
         help="Sube un documento procesado (PDF y JSON) a la biblioteca.",
@@ -109,10 +115,15 @@ def main(argv: list[str] | None = None) -> int:
         return _fail("El tamaño del fragmento debe ser positivo.")
     if not 0 <= args.solapamiento < args.tamano:
         return _fail("El solapamiento debe ser mayor o igual que 0 y menor que el tamaño del fragmento.")
+    try:
+        force = parse_page_ranges(args.forzar_ocr) if args.forzar_ocr is not None else ()
+    except PageRangeError as exc:
+        return _fail(f"--forzar-ocr: {exc}")
     config = ProcessConfig(
         ocr_lang=args.idiomas,
         ocr_dpi=args.dpi,
         chunk=ChunkConfig(target_chars=args.tamano, overlap_chars=args.solapamiento),
+        force_ocr=force,
     )
 
     try:
@@ -126,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(f"No se pudo abrir el PDF ({exc}).")
     except OcrUnavailableError as exc:
         return _fail(str(exc))
+    except PageRangeError as exc:
+        return _fail(f"--forzar-ocr: {exc}")
     except ValueError as exc:  # p. ej. archivo de ajuste manual inválido
         return _fail(str(exc))
     except KeyboardInterrupt:
@@ -154,6 +167,11 @@ def main(argv: list[str] | None = None) -> int:
             "  Su capa de texto no es fiable y no se pudo hacer OCR (¿falta Tesseract?). "
             "Vuelva a ejecutar el mismo comando cuando esté instalado: solo se rehacen esas páginas."
         )
+    if result.ocr_review_pages:
+        print(f"Páginas con OCR por verificar (líneas con tinta que el OCR no leyó): {_page_list(result.ocr_review_pages)}")
+        print("  Puede faltar texto en esas páginas: revise la imagen antes de dar una cita por no encontrada.")
+    if result.forced_pages:
+        print(f"Páginas con OCR forzado: {_compact(result.forced_pages)} ({_similarity_text(result.forced_similarity)}).")
     if result.long_null_runs:
         runs = ", ".join(f"PDF {a}–{b} ({b - a + 1} páginas)" for a, b in result.long_null_runs)
         print(f"Páginas sin número impreso seguidas: {runs}.")
@@ -167,3 +185,35 @@ def main(argv: list[str] | None = None) -> int:
 
 def _page_list(pages: tuple[int, ...]) -> str:
     return ", ".join(str(n) for n in pages)
+
+
+def _compact(pages: tuple[int, ...]) -> str:
+    """«95–119, 290»: las páginas seguidas, como rango."""
+    parts: list[str] = []
+    start = prev = None
+    for n in pages:
+        if start is not None and n == prev + 1:
+            prev = n
+            continue
+        if start is not None:
+            parts.append(str(start) if start == prev else f"{start}–{prev}")
+        start = prev = n
+    if start is not None:
+        parts.append(str(start) if start == prev else f"{start}–{prev}")
+    return ", ".join(parts)
+
+
+def _percent(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",") + " %"
+
+
+def _similarity_text(pairs: tuple[tuple[int, float | None], ...]) -> str:
+    values = sorted((v, n) for n, v in pairs if v is not None)
+    if not values:
+        return "sin capa original legible con la que comparar"
+    if len(values) == 1:
+        return f"parecido con la capa original: {_percent(values[0][0])}"
+    middle = values[len(values) // 2][0] if len(values) % 2 else (values[len(values) // 2 - 1][0] + values[len(values) // 2][0]) / 2
+    low, page = values[0]
+    return f"parecido con la capa original: mediana {_percent(middle)}, mínimo {_percent(low)} en PDF {page}"
+

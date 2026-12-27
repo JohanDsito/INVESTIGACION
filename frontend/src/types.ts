@@ -11,6 +11,9 @@ export interface PageInfo {
   /** Solo verdadero si la página impresa es segura: nunca se muestra como segura si es falso. */
   is_sure: boolean;
   label: string;
+  /** El OCR dejó líneas con tinta sin leer (migración 0017): puede faltar texto en la página.
+   * Es del texto, no del número: no cambia is_sure. Las evidencias guardadas no lo traen. */
+  ocr_review?: boolean;
 }
 
 export interface Hit {

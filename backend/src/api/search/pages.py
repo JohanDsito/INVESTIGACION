@@ -25,6 +25,9 @@ class PageRef:
     confidence: str  # high, inferred, manual, none
     needs_review: bool = False
     raw: str | None = None
+    # El OCR dejó líneas con tinta sin leer (migración 0017): puede faltar texto en la página. Es del
+    # texto, no del número: no cambia is_sure ni la etiqueta de la página.
+    ocr_review: bool = False
 
     @property
     def is_sure(self) -> bool:

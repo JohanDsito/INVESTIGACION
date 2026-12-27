@@ -62,6 +62,11 @@ export function pageBadgeText(label: string, pages: readonly PageInfo[], pdfPage
   return text;
 }
 
+/** Páginas del PDF cuyo OCR dejó líneas con tinta sin leer. */
+export function ocrReviewPages(pages: readonly PageInfo[]): number[] {
+  return pages.filter((p) => p.ocr_review === true).map((p) => p.pdf_page);
+}
+
 /** Página **del PDF** en la que abrir un resultado: la de la coincidencia, o la primera del
  * fragmento. Nunca la impresa (en Respuestas, la p. 44 impresa es la PDF 40). */
 export function pdfPageFor(hit: Pick<Hit, "match_pages" | "pages">): number | null {

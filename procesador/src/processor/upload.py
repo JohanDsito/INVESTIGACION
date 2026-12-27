@@ -5,7 +5,8 @@
 1. Comprueba, antes de conectar, que el PDF sea el del JSON (mismo ``sha256``).
 2. Pide a la API los enlaces de subida (si el PDF ya está cargado, termina sin subir nada).
 3. Sube el PDF y el JSON completo comprimido **directo** al almacenamiento, con esos enlaces.
-4. Envía a la API las páginas y los fragmentos, sin ``lines`` ni cajas de palabras del OCR.
+4. Envía a la API las páginas y los fragmentos, sin ``lines`` ni cajas de palabras del OCR
+   (el resto del bloque ``ocr`` sí va: la base guarda si el OCR quedó por verificar).
 
 Solo usa la biblioteca estándar (``urllib``): el procesador no tiene dependencias de red ni se
 conecta nunca a la base de datos. Repetir el comando no duplica nada.
@@ -34,7 +35,8 @@ from typing import Any
 
 API_ENV = "PROCESSOR_API_URL"
 TOKEN_ENV = "PROCESSOR_TOKEN"
-DROPPED_PAGE_FIELDS = ("lines", "ocr")  # no van a la base: quedan en el JSON completo
+DROPPED_PAGE_FIELDS = ("lines",)  # no van a la base: quedan en el JSON completo
+DROPPED_OCR_FIELDS = ("words",)  # las cajas de palabras tampoco; el resto del bloque ocr sí (JSON 1.2)
 API_TIMEOUT = 180  # segundos; el servidor gratis tarda ~1 min en despertar
 FILE_TIMEOUT = 600
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -109,11 +111,18 @@ def file_sha256(path: Path) -> str:
 
 
 def trim_document(data: dict[str, Any]) -> dict[str, Any]:
-    """Lo que va a la base: el JSON sin ``lines`` ni ``ocr`` de cada página."""
+    """Lo que va a la base: el JSON sin ``lines`` ni las cajas de palabras del OCR de cada página.
+
+    El resto del bloque ``ocr`` sí va (pequeño): la base guarda si el OCR quedó por verificar.
+    """
     trimmed = dict(data)
-    trimmed["pages"] = [
-        {k: v for k, v in page.items() if k not in DROPPED_PAGE_FIELDS} for page in data["pages"]
-    ]
+    pages = []
+    for page in data["pages"]:
+        out = {k: v for k, v in page.items() if k not in DROPPED_PAGE_FIELDS}
+        if isinstance(out.get("ocr"), dict):
+            out["ocr"] = {k: v for k, v in out["ocr"].items() if k not in DROPPED_OCR_FIELDS}
+        pages.append(out)
+    trimmed["pages"] = pages
     return trimmed
 
 

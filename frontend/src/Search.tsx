@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { appendHits, documentName, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { DocFilter, errorText, Highlighted, PageBadge, PdfButton } from "./parts";
+import { DocFilter, errorText, Highlighted, OcrReviewNote, PageBadge, PdfButton } from "./parts";
 import type { DocCount, DocumentSummary, EvidenceSource, Hit, SearchResponse } from "./types";
 
 interface Props {
@@ -312,6 +312,7 @@ function HitCard({ hit, api, openWindow, hasPdf, onSave }: {
           <span className={hit.source === "approximate" ? "source source-approx" : "source"}>{sourceText(hit)}</span>
         </div>
       </header>
+      <OcrReviewNote pages={pages} />
       <p className="hit-text">
         <Highlighted text={hit.text} spans={hit.highlights} />
       </p>

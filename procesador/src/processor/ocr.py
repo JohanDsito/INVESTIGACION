@@ -8,13 +8,17 @@ sobre la imagen de la página.
 from __future__ import annotations
 
 import os
+import re
 import shutil
+import unicodedata
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import pytesseract
+from PIL import Image, ImageDraw, ImageFilter
 
 from processor.extract import Line, PageText
 
@@ -48,6 +52,8 @@ class OcrResult:
     image_height: int
     dpi: int
     lang: str
+    unread_lines: tuple[tuple[float, float], ...] = ()  # tinta sin palabras leídas (ver unread_ink_lines)
+    mean_conf: float | None = None  # confianza media de las palabras (informativa: no delata líneas perdidas)
 
 
 def find_tesseract() -> str | None:
@@ -57,6 +63,31 @@ def find_tesseract() -> str | None:
     if _WINDOWS_DEFAULT_EXE.exists():
         return str(_WINDOWS_DEFAULT_EXE)
     return None
+
+
+def check_ocr_available(lang: str = DEFAULT_LANG, tessdata_dir: Path | None = None) -> None:
+    """Comprueba Tesseract y sus idiomas antes de empezar; si falta algo, OcrUnavailableError."""
+    _configure(lang, tessdata_dir if tessdata_dir is not None else default_tessdata_dir())
+
+
+_WORD = re.compile(r"\w+")
+
+
+def _words(text: str) -> list[str]:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+    return _WORD.findall(plain)
+
+
+def layer_similarity(layer_text: str, ocr_text: str) -> float:
+    """Parecido (0–100, un decimal) entre la capa de texto original y el OCR de la misma página.
+
+    Se compara palabra por palabra, sin mayúsculas, tildes, signos ni saltos de línea: lo que cuenta
+    son las palabras distintas, pegadas o perdidas. Informativo: no dice cuál de los dos acierta.
+    """
+    a, b = _words(layer_text), _words(ocr_text)
+    if not a and not b:
+        return 100.0
+    return round(SequenceMatcher(None, a, b, autojunk=False).ratio() * 100, 1)
 
 
 def default_tessdata_dir() -> Path | None:
@@ -132,6 +163,46 @@ def words_to_page(
     return page, tuple(words)
 
 
+# Líneas con tinta sin leer (señal aprobada el 27 dic. 2026). Medido en 62 páginas: marcó las 4 que
+# habían perdido líneas (2 de un escaneo con ruido y PDF 96 y 102 de la Biblioteca hispano americana)
+# y ninguna más. No medido cuántas pérdidas se le escapan.
+UNREAD_MIN_WIDTH = 0.15  # parte del ancho de la página con tinta para contar como línea
+INK_THRESHOLD = 128  # gris por debajo del cual un píxel es tinta (tras quitar motas con un filtro)
+
+
+def unread_ink_lines(image: Image.Image, words: tuple[OcrWord, ...] | list[OcrWord]) -> tuple[tuple[float, float], ...]:
+    """Franjas (arriba, abajo; 0 = borde superior) con tinta que no queda bajo ninguna palabra leída.
+
+    Tesseract puede saltarse líneas enteras de un escaneo con ruido sin dar palabras, así que la
+    confianza no lo delata. Se tapan las cajas de las palabras y se buscan franjas del alto de media
+    letra con tinta en al menos UNREAD_MIN_WIDTH del ancho.
+    """
+    ink = image.convert("L").filter(ImageFilter.MedianFilter(3)).point(lambda v: 255 if v < INK_THRESHOLD else 0)
+    draw = ImageDraw.Draw(ink)
+    heights = []
+    for w in words:
+        heights.append(w.height)
+        pad = max(2, w.height // 4)
+        draw.rectangle([w.left - pad, w.top - pad, w.left + w.width + pad, w.top + w.height + pad], fill=0)
+    width, height = ink.size
+    letter = sorted(heights)[len(heights) // 2] if heights else max(8, height // 100)
+    band = max(4, letter // 2)
+    columns = max(1, width // 4)
+    found: list[list[int]] = []
+    for y in range(0, height, band):
+        strip = ink.crop((0, y, width, min(height, y + band)))
+        if strip.getbbox() is None:
+            continue
+        inked = sum(strip.resize((columns, 1), Image.BOX).histogram()[9:])
+        if inked / columns < UNREAD_MIN_WIDTH:
+            continue
+        if found and y - found[-1][1] <= 2 * band:
+            found[-1][1] = y + band
+        else:
+            found.append([y, y + band])
+    return tuple((top / height, min(bottom, height) / height) for top, bottom in found)
+
+
 FULL_PAGE_IMAGE = 0.90  # parte de la página que debe cubrir la imagen para tratarla como un escaneo
 
 
@@ -187,6 +258,8 @@ def ocr_pdf_page(
         width=width_pt,
         height=height_pt,
     )
+    mean_conf = round(sum(w.conf for w in words) / len(words), 1) if words else None
     return OcrResult(
-        page=ocr_page, words=words, image_width=image.width, image_height=image.height, dpi=dpi, lang=lang
-    )
+        page=ocr_page, words=words, image_width=image.width, image_height=image.height, dpi=dpi, lang=lang,
+        unread_lines=unread_ink_lines(image, words), mean_conf=mean_conf,
+    )  # fmt: skip

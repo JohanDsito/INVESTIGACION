@@ -333,4 +333,18 @@ describe("Guardar como evidencia desde un resultado", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Guardar como evidencia" }));
     expect(onSave).toHaveBeenCalledWith({ kind: "chunk", hit: searchResponse().hits[0] });
   });
+
+  it("marca con texto un resultado en una página con OCR por verificar, sin volver dudosa la página", async () => {
+    const scanned = hit({ ref: "S", match_pages: [page({ ocr_review: true })] });
+    const { api } = fakeApi({ "GET /search": () => json(200, searchResponse({ hits: [scanned, hit({ ref: "N" })], total: 2 })) });
+    render(<Search api={api} documents={DOCS} />);
+    await searchFor("campo");
+    const [first, second] = await screen.findAllByRole("article");
+    const note = within(first).getByRole("note");
+    expect(note.textContent).toContain("OCR por verificar (PDF 40)");
+    expect(note.textContent).toContain("puede faltar texto");
+    expect(note.className).toContain("ocr-review");
+    expect(first.querySelector(".page-badge")!.className).toContain("page-sure");
+    expect(within(second).queryByRole("note")).toBeNull();
+  });
 });

@@ -10,6 +10,9 @@ Etapa por página (la cara: OCR), con caché para poder reanudar:
     configuración de la etapa por página usa otra carpeta de trabajo.
 Etapas del documento completo (rápidas, se rehacen siempre):
     página impresa → limpieza → fragmentos → JSON validado.
+OCR forzado (``force_ocr``, páginas del PDF): la página se lee y se comprueba igual, pero su texto sale
+del OCR; se guardan el parecido con la capa original y el largo de esa capa, sin su texto. No forma
+parte de la clave de la carpeta de trabajo: cambiar los rangos rehace solo las páginas que cambian.
 """
 
 from __future__ import annotations
@@ -25,8 +28,16 @@ import pypdfium2 as pdfium
 from processor import __version__
 from processor.chunking import ChunkConfig, chunk_pages
 from processor.cleaning import clean_pages
-from processor.extract import PageExtractionError, extract_page
-from processor.ocr import DEFAULT_DPI, DEFAULT_LANG, OcrResult, OcrUnavailableError, ocr_pdf_page
+from processor.extract import PageExtractionError, PageText, extract_page
+from processor.ocr import (
+    DEFAULT_DPI,
+    DEFAULT_LANG,
+    OcrResult,
+    OcrUnavailableError,
+    check_ocr_available,
+    layer_similarity,
+    ocr_pdf_page,
+)
 from processor.ocr_check import DEFAULT_MIN_CHARS, DEFAULT_MIN_WORD_RATIO, check_page
 from processor.output import (
     SCHEMA_VERSION,
@@ -41,9 +52,10 @@ from processor.output import (
     validate_document,
     write_json_atomic,
 )
+from processor.page_ranges import Ranges, check_ranges, merge_ranges, ranges_to_pages
 from processor.printed_page import Confidence, PrintedPage, detect_printed_pages, load_manual_rules, long_null_runs
 
-PAGE_CACHE_VERSION = 2  # 2: extraction_error y la recuperación de páginas ilegibles (27 dic. 2026)
+PAGE_CACHE_VERSION = 4  # 2: extraction_error y páginas ilegibles; 3: OCR por verificar; 4: OCR forzado (27 dic. 2026)
 UNREADABLE_LAYER = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
 WORK_DIR_NAME = ".trabajo"
 
@@ -59,6 +71,7 @@ class ProcessConfig:
     min_chars: int = DEFAULT_MIN_CHARS
     min_word_ratio: float = DEFAULT_MIN_WORD_RATIO
     chunk: ChunkConfig = field(default_factory=ChunkConfig)
+    force_ocr: Ranges = ()  # páginas del PDF cuyo texto sale del OCR aunque tengan capa de texto
 
     def page_stage_key(self) -> str:
         """Huella de lo que afecta a la etapa por página (si cambia, no se reutiliza la caché)."""
@@ -91,6 +104,9 @@ class ProcessResult:
     recovered_pages: tuple[int, ...] = ()  # capa de texto ilegible, rehechas con OCR
     failed_pages: tuple[int, ...] = ()  # capa de texto ilegible y sin OCR: sin texto, por verificar
     long_null_runs: tuple[tuple[int, int], ...] = ()  # tramos largos sin página impresa (aviso)
+    ocr_review_pages: tuple[int, ...] = ()  # OCR con líneas de tinta sin leer: por verificar
+    forced_pages: tuple[int, ...] = ()  # OCR forzado
+    forced_similarity: tuple[tuple[int, float | None], ...] = ()  # parecido con la capa original (0–100)
 
 
 def file_sha256(path: Path) -> str:
@@ -101,7 +117,9 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _ocr_record(result: OcrResult) -> dict:
+def _ocr_record(result: OcrResult, forced: bool = False, layer: PageText | None = None) -> dict:
+    """Bloque ``ocr``. Forzado con capa legible: parecido y largo de la capa, nunca su texto."""
+    similarity = layer_similarity(layer.text, result.page.text) if forced and layer is not None else None
     return {
         "lang": result.lang,
         "dpi": result.dpi,
@@ -112,21 +130,28 @@ def _ocr_record(result: OcrResult) -> dict:
              "height": w.height, "block": w.block, "paragraph": w.paragraph, "line": w.line}
             for w in result.words
         ],
+        "mean_conf": result.mean_conf,
+        "unread_lines": [[round(top, 4), round(bottom, 4)] for top, bottom in result.unread_lines],
+        "needs_review": bool(result.unread_lines),
+        "forced": forced,
+        "layer_similarity": similarity,
+        "layer_chars": layer.char_count if forced and layer is not None else None,
     }  # fmt: skip
 
 
-def _process_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig) -> dict:
+def _process_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig, forced: bool = False) -> dict:
     try:
         text = extract_page(page, n)
     except PageExtractionError as exc:
-        return _unreadable_page(pdf_path, page, n, config, str(exc))
+        return _unreadable_page(pdf_path, page, n, config, str(exc), forced)
     check = check_page(text, min_chars=config.min_chars, min_word_ratio=config.min_word_ratio)
     record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": check_to_dict(check), "extraction_error": None}
-    if check.needs_ocr:
+    if check.needs_ocr or forced:
+        # Forzada: un fallo del OCR detiene el proceso, no se cae en silencio a la capa de texto.
         result = ocr_pdf_page(pdf_path, n, lang=config.ocr_lang, dpi=config.ocr_dpi)
-        text = result.page
         record["text_source"] = "ocr"
-        record["ocr"] = _ocr_record(result)
+        record["ocr"] = _ocr_record(result, forced, text)
+        text = result.page
     else:
         record["text_source"] = "pdf_text_layer"
         record["ocr"] = None
@@ -137,7 +162,9 @@ def _process_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessC
     return record
 
 
-def _unreadable_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig, error: str) -> dict:
+def _unreadable_page(
+    pdf_path: Path, page: pdfium.PdfPage, n: int, config: ProcessConfig, error: str, forced: bool = False
+) -> dict:
     """La capa de texto no es fiable: OCR de la página; si no se puede, página fallida sin texto."""
     record = {"cache_version": PAGE_CACHE_VERSION, "text_layer": dict(UNREADABLE_LAYER), "extraction_error": error}
     try:
@@ -148,7 +175,7 @@ def _unreadable_page(pdf_path: Path, page: pdfium.PdfPage, n: int, config: Proce
         return record
     text = result.page
     record.update(
-        text_source="ocr", ocr=_ocr_record(result), pdf_page=n, width=text.width, height=text.height,
+        text_source="ocr", ocr=_ocr_record(result, forced), pdf_page=n, width=text.width, height=text.height,
         char_count=text.char_count, lines=[line_to_dict(line) for line in text.lines],
     )  # fmt: skip
     return record
@@ -160,8 +187,8 @@ _RECORD_KEYS = {
 }  # fmt: skip
 
 
-def _load_cached(path: Path, n: int) -> dict | None:
-    """Página guardada por un proceso anterior; None si no existe o está dañada."""
+def _load_cached(path: Path, n: int, forced: bool = False) -> dict | None:
+    """Página guardada por un proceso anterior; None si no existe, está dañada o se forzó (o no) distinto."""
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -171,6 +198,8 @@ def _load_cached(path: Path, n: int) -> dict | None:
     if record["cache_version"] != PAGE_CACHE_VERSION or record["pdf_page"] != n:
         return None
     if record["text_source"] == "none":  # página fallida: se reintenta (p. ej., ya hay Tesseract)
+        return None
+    if bool((record["ocr"] or {}).get("forced")) != forced:  # cambiaron los rangos de OCR forzado
         return None
     return record
 
@@ -188,14 +217,23 @@ def process_pdf(
     if not pdf_path.is_file():
         raise FileNotFoundError(pdf_path)
     rules = load_manual_rules(manual_rules_path) if manual_rules_path else []
+    force_ranges = merge_ranges(config.force_ocr)
+    forced_set = ranges_to_pages(force_ranges)
+    if forced_set:
+        check_ocr_available(config.ocr_lang)  # antes de empezar, no a mitad del documento
     sha = file_sha256(pdf_path)
-    work = out_dir / WORK_DIR_NAME / f"{sha[:16]}-{config.page_stage_key()}"
-    work.mkdir(parents=True, exist_ok=True)
 
     try:
         pdf = pdfium.PdfDocument(str(pdf_path))
     except pdfium.PdfiumError as exc:
         raise InvalidPdfError(f"{pdf_path.name}: {exc}") from exc
+    try:
+        check_ranges(force_ranges, len(pdf))
+    except ValueError:
+        pdf.close()
+        raise
+    work = out_dir / WORK_DIR_NAME / f"{sha[:16]}-{config.page_stage_key()}"
+    work.mkdir(parents=True, exist_ok=True)
 
     records: list[dict] = []
     processed = reused = ocr_pages = 0
@@ -203,12 +241,13 @@ def process_pdf(
         total = len(pdf)
         for n in range(1, total + 1):
             cache_file = work / f"pagina_{n:05d}.json"
-            record = _load_cached(cache_file, n)
+            forced = n in forced_set
+            record = _load_cached(cache_file, n, forced)
             was_cached = record is not None
             if record is None:
                 page = pdf[n - 1]
                 try:
-                    record = _process_page(pdf_path, page, n, config)
+                    record = _process_page(pdf_path, page, n, config, forced)
                 finally:
                     page.close()
                 if record["text_source"] != "none":
@@ -252,6 +291,7 @@ def process_pdf(
             "min_word_ratio": config.min_word_ratio,
             "chunk_target_chars": config.chunk.target_chars,
             "chunk_overlap_chars": config.chunk.overlap_chars,
+            "force_ocr": [[a, b] for a, b in force_ranges],
         },
         "manual_rules": [rule_to_dict(r) for r in rules],
         "pages": [
@@ -287,4 +327,9 @@ def process_pdf(
         recovered_pages=recovered,
         failed_pages=failed,
         long_null_runs=tuple(long_null_runs(printed)),
+        ocr_review_pages=tuple(r["pdf_page"] for r in records if r["ocr"] and r["ocr"]["needs_review"]),
+        forced_pages=tuple(r["pdf_page"] for r in records if r["ocr"] and r["ocr"]["forced"]),
+        forced_similarity=tuple(
+            (r["pdf_page"], r["ocr"]["layer_similarity"]) for r in records if r["ocr"] and r["ocr"]["forced"]
+        ),
     )

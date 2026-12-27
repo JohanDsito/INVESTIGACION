@@ -28,7 +28,13 @@ python -m venv .venv
 ```
 
 Opciones: `--ajuste ajuste.json` (ajuste manual de páginas), `--idiomas spa+eng+fra`, `--dpi 300`,
-`--tamano 1000` y `--solapamiento 200` (fragmentos, en caracteres).
+`--tamano 1000` y `--solapamiento 200` (fragmentos, en caracteres), y `--forzar-ocr 95-119,290`.
+
+- **`--forzar-ocr PÁGINAS`** (páginas **del PDF**, no impresas): el texto de esas páginas sale del OCR aunque
+  tengan capa de texto (p. ej., una capa de Google Books con palabras pegadas). La capa se sigue leyendo y
+  comprobando; el JSON guarda el parecido entre el OCR y la capa (0–100 %, palabra por palabra) y el largo de
+  la capa, **sin su texto**. Comprueba Tesseract y los rangos antes de empezar. Cambiar los rangos rehace solo
+  las páginas que entran o salen; quitar la opción las devuelve a su capa de texto.
 
 - Genera `salida/<nombre del PDF>.json`. Esquema: [docs/esquema_json.md](docs/esquema_json.md).
 - Si se interrumpe (Ctrl+C, apagón), repetir el mismo comando continúa donde quedó.

@@ -89,7 +89,8 @@ def test_search_returns_hits_with_pages_and_highlights(api):
     assert hit["source"] == "exact" and hit["source_label"] == "coincidencia exacta"
     assert hit["page_label"] == "p. 11"
     assert hit["match_pages"][0] == {"pdf_page": 1, "printed_page": "11", "confidence": "high",
-                                         "needs_review": False, "raw": "11", "is_sure": True, "label": "p. 11"}  # fmt: skip
+                                         "needs_review": False, "raw": "11", "is_sure": True, "label": "p. 11",
+                                         "ocr_review": False}  # fmt: skip
     spans = [hit["text"][a:b] for a, b in hit["highlights"]]
     assert spans == ["sistema", "escolar"]
 

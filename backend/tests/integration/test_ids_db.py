@@ -163,7 +163,12 @@ def test_migration_starts_the_counter_above_documents_already_loaded(
         shutil.copy(path, migrations_dir / path.name)
     with psycopg.connect(empty_db) as conn:
         apply_migrations(conn, migrations_dir)
-        load_document(conn, make_document(), doc_id="DOC-080")
+        # Solo la fila del documento: el cargador de hoy escribe columnas de migraciones posteriores.
+        conn.execute(
+            "INSERT INTO documents (doc_id, source_file, sha256, page_count, schema_version, processor_version, "
+            "processing_config, printed_page_summary) VALUES ('DOC-080', 'libro.pdf', repeat('a', 64), 1, "
+            "'1.0', '0.1.0', '{}', '{}')"
+        )
     with psycopg.connect(empty_db) as conn:
         apply_migrations(conn, REPO_MIGRATIONS)
     assert _counter(empty_db, "DOC") == 80

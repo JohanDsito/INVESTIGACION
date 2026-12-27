@@ -165,7 +165,7 @@ def test_an_unknown_schema_version_is_rejected_with_a_clear_message(env):
     assert r.status_code == 400
     error = r.json()["error"]
     assert error.startswith("El JSON no es válido")
-    assert "versión '9.9' no soportada (soportadas: 1.0, 1.1)" in error
+    assert "versión '9.9' no soportada (soportadas: 1.0, 1.1, 1.2, 1.3)" in error
     assert _rows(env, "SELECT count(*) FROM documents") == [(0,)]
     assert _uploads_in_log(env) == []
 

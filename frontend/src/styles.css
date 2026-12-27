@@ -339,6 +339,18 @@ label.check {
   border: 1px solid var(--accent-soft-border);
 }
 
+/* OCR con líneas sin leer: aviso aparte de la página (el número puede ser seguro), con texto y
+   borde punteado, nunca atenuado. */
+.ocr-review {
+  margin: 0.5rem 0 0;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px dotted var(--warn-line);
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: 0.875rem;
+}
+
 /* Página inferida, sin número o por verificar: borde discontinuo y el texto lo dice. */
 .page-unsure {
   background: var(--warn-bg);

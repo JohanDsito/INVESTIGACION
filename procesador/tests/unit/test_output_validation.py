@@ -44,7 +44,7 @@ def valid_doc() -> dict:
         },
         "config": {
             "ocr_lang": "spa+eng+fra", "ocr_dpi": 300, "min_chars": 10, "min_word_ratio": 0.6,
-            "chunk_target_chars": 1000, "chunk_overlap_chars": 200,
+            "chunk_target_chars": 1000, "chunk_overlap_chars": 200, "force_ocr": [],
         },  # fmt: skip
         "manual_rules": [],
         "pages": [page],
@@ -63,6 +63,8 @@ def test_ocr_block_is_validated():
         "lang": "spa", "dpi": 300, "image_width": 1000, "image_height": 2000,
         "words": [{"text": "Hola", "conf": 95.0, "left": 1, "top": 2, "width": 3, "height": 4,
                    "block": 1, "paragraph": 1, "line": 1}],
+        "mean_conf": 95.0, "unread_lines": [], "needs_review": False,
+        "forced": False, "layer_similarity": None, "layer_chars": None,
     }  # fmt: skip
     assert validate_document(doc) == []
     doc["pages"][0]["ocr"]["words"][0].pop("conf")
@@ -129,5 +131,92 @@ def test_page_redone_with_ocr_keeps_the_reason():
     page = doc["pages"][0]
     page.update(text_source="ocr", extraction_error="Página 1: el texto de PDFium no coincide")
     page["text_layer"] = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
-    page["ocr"] = {"lang": "spa", "dpi": 300, "image_width": 10, "image_height": 20, "words": []}
+    page["ocr"] = {"lang": "spa", "dpi": 300, "image_width": 10, "image_height": 20, "words": [],
+                   "mean_conf": None, "unread_lines": [], "needs_review": False,
+                   "forced": False, "layer_similarity": None, "layer_chars": None}  # fmt: skip
     assert validate_document(doc) == []
+
+
+def ocr_doc(unread_lines, needs_review):
+    doc = valid_doc()
+    doc["pages"][0]["text_source"] = "ocr"
+    doc["pages"][0]["ocr"] = {"lang": "spa", "dpi": 200, "image_width": 10, "image_height": 20, "words": [],
+                              "mean_conf": None, "unread_lines": unread_lines, "needs_review": needs_review,
+                              "forced": False, "layer_similarity": None, "layer_chars": None}  # fmt: skip
+    return doc
+
+
+def test_ocr_with_unread_lines_is_to_review():
+    """Schema 1.2: líneas con tinta que el OCR no leyó; la página queda «OCR por verificar»."""
+    assert validate_document(ocr_doc([[0.227, 0.236]], True)) == []
+
+
+@pytest.mark.parametrize(
+    "unread_lines, needs_review, fragment",
+    [
+        ([[0.2, 0.3]], False, "needs_review"),  # hay líneas sin leer pero no queda por verificar
+        ([], True, "needs_review"),
+        ([[0.3, 0.2]], True, "unread_lines"),  # arriba > abajo
+        ([[0.2, 1.3]], True, "unread_lines"),  # fuera de 0–1
+        ([[0.2]], True, "unread_lines"),
+    ],
+)
+def test_unread_lines_are_validated(unread_lines, needs_review, fragment):
+    errors = validate_document(ocr_doc(unread_lines, needs_review))
+    assert any(fragment in e for e in errors), errors
+
+
+def test_ocr_block_requires_the_new_fields():
+    doc = ocr_doc([], False)
+    doc["pages"][0]["ocr"].pop("unread_lines")
+    assert any("unread_lines" in e for e in validate_document(doc))
+
+
+# --- OCR forzado (esquema 1.3) ------------------------------------------------------------------
+
+
+def forced_doc(similarity=97.3, chars=1200, ranges=([1, 1],)):
+    doc = ocr_doc([], False)
+    doc["config"]["force_ocr"] = [list(r) for r in ranges]
+    doc["pages"][0]["ocr"].update(forced=True, layer_similarity=similarity, layer_chars=chars)
+    return doc
+
+
+def test_forced_page_is_valid():
+    """Esquema 1.3: la página se rehízo con OCR a pedido; guarda el parecido y el largo de la capa, sin su texto."""
+    assert validate_document(forced_doc()) == []
+
+
+def test_forced_page_whose_layer_was_unreadable_has_no_similarity():
+    doc = forced_doc(similarity=None, chars=None)
+    page = doc["pages"][0]
+    page["extraction_error"] = "Página 1: el texto de PDFium no coincide"
+    page["text_layer"] = {"status": "unreadable", "visible_chars": 0, "word_ratio": None}
+    assert validate_document(doc) == []
+
+
+@pytest.mark.parametrize(
+    ("mutate", "fragment"),
+    [
+        (lambda d: d["config"].pop("force_ocr"), "force_ocr"),
+        (lambda d: d["config"].update(force_ocr=[[2, 2]]), "force_ocr"),  # el PDF tiene 1 página
+        (lambda d: d["config"].update(force_ocr=[[1]]), "force_ocr"),
+        (lambda d: d["config"].update(force_ocr=[]), "forced"),  # forzada sin estar en los rangos
+        (lambda d: d["pages"][0]["ocr"].update(layer_similarity=120.0), "layer_similarity"),
+        (lambda d: d["pages"][0]["ocr"].update(layer_chars=-1), "layer_chars"),
+        (lambda d: d["pages"][0]["ocr"].pop("forced"), "forced"),
+        (lambda d: d["pages"][0]["ocr"].update(forced=False), "layer_similarity"),  # sin forzar, sin parecido
+    ],
+)
+def test_forced_ocr_is_validated(mutate, fragment):
+    doc = forced_doc()
+    mutate(doc)
+    errors = validate_document(doc)
+    assert any(fragment in e for e in errors), errors
+
+
+def test_a_page_in_the_ranges_must_be_forced():
+    doc = valid_doc()
+    doc["config"]["force_ocr"] = [[1, 1]]
+    errors = validate_document(doc)
+    assert any("force_ocr" in e for e in errors), errors

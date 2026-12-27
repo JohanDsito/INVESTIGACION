@@ -24,13 +24,14 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-SUPPORTED_SCHEMAS = {"1.0", "1.1"}  # 1.1: páginas ilegibles (migración 0016)
+SUPPORTED_SCHEMAS = {"1.0", "1.1", "1.2", "1.3"}  # 1.1: páginas ilegibles (0016); 1.2: OCR por verificar (0017); 1.3: OCR forzado (sin migración)
 DOC_ID_PATTERN = re.compile(r"^DOC-[0-9]{3,}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 _PAGE_COLUMNS = (
     "document_id", "pdf_page", "text_source", "text_layer_status", "printed_page", "printed_value",
     "printed_style", "printed_confidence", "printed_needs_review", "printed_raw", "clean_text",
+    "ocr_needs_review",
 )  # fmt: skip
 _CHUNK_COLUMNS = (
     "document_id", "chunk_index", "text", "overlap_prev", "pdf_page_start", "pdf_page_end",
@@ -110,6 +111,10 @@ def validate_document(data: Any) -> list[str]:
 
     for i, page in enumerate(data["pages"]):
         errors.extend(_page_errors(f"$.pages[{i}]", page, i + 1))
+        if data["schema_version"] not in {"1.0", "1.1"} and isinstance(page, dict) and page.get("text_source") == "ocr":
+            ocr = page.get("ocr")
+            if not isinstance(ocr, dict) or not isinstance(ocr.get("needs_review"), bool):
+                errors.append(f"$.pages[{i}].ocr.needs_review: falta (esquema 1.2 o posterior: página con OCR)")
     n_pages = len(data["pages"])
     for i, chunk in enumerate(data["chunks"]):
         errors.extend(_chunk_errors(f"$.chunks[{i}]", chunk, i + 1, n_pages))
@@ -171,8 +176,14 @@ def _page_row(document_id: int, page: dict) -> tuple:
     return (
         document_id, page["pdf_page"], page["text_source"], page["text_layer"]["status"],
         printed["page"], printed["value"], printed["style"], printed["confidence"],
-        printed["needs_review"], printed["raw"], page["clean"]["text"],
+        printed["needs_review"], printed["raw"], page["clean"]["text"], _ocr_needs_review(page),
     )  # fmt: skip
+
+
+def _ocr_needs_review(page: dict) -> bool:
+    """JSON 1.2: el OCR dejó líneas con tinta sin leer. Antes de 1.2 no se medía: falso."""
+    ocr = page.get("ocr")
+    return bool(isinstance(ocr, dict) and ocr.get("needs_review"))
 
 
 def _chunk_row(document_id: int, chunk: dict) -> tuple:

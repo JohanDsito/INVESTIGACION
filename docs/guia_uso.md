@@ -71,6 +71,22 @@ archivo.
 
 **Abrir PDF en esa página** abre el archivo justo en esa página, para que la compruebes.
 
+### Aviso «OCR por verificar»
+
+Cuando un documento es un escaneo, el sistema lee el texto de la imagen (OCR). A veces el OCR se
+salta una línea entera sin avisar, sobre todo si el escaneo tiene manchas o está borroso. El
+sistema busca tinta que quedó sin leer y, si la encuentra, marca la página con un recuadro
+punteado: **«OCR por verificar (PDF 96): el OCR dejó líneas sin leer en esta página y puede faltar
+texto»**.
+
+- El aviso es sobre el **texto**, no sobre el número de página: la página impresa puede ser segura
+  y la página tener el aviso a la vez.
+- En esas páginas, **una búsqueda o una cita «no encontrada» puede deberse al escaneo**, no a que el
+  pasaje no exista. Abre el PDF en esa página y mira la imagen antes de dar la cita por no encontrada.
+- Al guardar una evidencia de esa página, el formulario te pide comparar el extracto con la imagen.
+- El aviso no lo detecta todo: una línea perdida que el sistema no vio no se marca. Ante la duda
+  con un escaneo, mira la imagen.
+
 ## 5. Verificar cita
 
 Pega una cita tal como la tienes en tu texto y pulsa **Verificar**. El sistema dice si está en tus
@@ -83,6 +99,10 @@ documentos y en qué página.
 | **No encontrada: no verificada** (menos de 75 %) | No está en tus documentos. Lo que aparece como «Lo más parecido» es solo una pista para buscar a mano. |
 
 El verificador no usa sinónimos: compara la cita tal como la escribiste.
+
+Si una aparición, o «Lo más parecido», tiene el aviso **«OCR por verificar»**, al texto de esa
+página le pueden faltar líneas (ver el apartado 4): una cita «no encontrada» o «coincide en parte»
+puede deberse al escaneo. Mira la imagen de la página antes de descartarla.
 
 ## 6. Guardar una evidencia
 
