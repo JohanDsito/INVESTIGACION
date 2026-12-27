@@ -189,3 +189,35 @@ def test_the_query_never_reaches_the_logs(setup, caplog):
         _get(client, token, q="frase muy secreta del investigador")
     assert "frase muy secreta" not in caplog.text
     assert KEY not in caplog.text
+
+
+def test_world_bank_results_carry_their_document_group(setup):
+    client, sources, token, _ = setup
+    sources.wb = [{**wb_doc("11", "Un estudio"), "majdocty": "Publications & Research"},
+                  {**wb_doc("12", "Un plan de compras"), "docty": "Procurement Plan", "majdocty": "Project Documents"}]  # fmt: skip
+    body = _get(client, token).json()
+    groups = {r["source_id"]: (r["doc_group"], r["doc_group_label"]) for r in body["results"]}
+    assert groups["11"] == ("study", "Estudio o informe")
+    assert groups["12"] == ("project_admin", "Documento administrativo de proyecto")
+    assert groups["W1"] == (None, None)  # OpenAlex no tiene esta clasificación
+    assert body["worldbank_scope"] == "all"
+    [wb_call] = [c for c in sources.calls if c[0] == "worldbank"]
+    assert "majdocty_exact" not in wb_call[1] and "docty_exact" not in wb_call[1]
+
+
+@pytest.mark.parametrize(("scope", "calls"), [("studies", 1), ("studies_evaluations", 2)])
+def test_the_world_bank_scope_reaches_the_source(setup, scope, calls):
+    client, sources, token, _ = setup
+    body = _get(client, token, wb_scope=scope).json()
+    assert body["worldbank_scope"] == scope
+    wb_calls = [c for c in sources.calls if c[0] == "worldbank"]
+    assert len(wb_calls) == calls
+    assert all("majdocty_exact" in c[1] or "docty_exact" in c[1] for c in wb_calls)
+    assert [c for c in sources.calls if c[0] == "openalex"]  # OpenAlex, igual que siempre
+
+
+def test_an_unknown_world_bank_scope_is_rejected(setup):
+    client, sources, token, _ = setup
+    r = _get(client, token, wb_scope="admin")
+    assert r.status_code == 422 and "error" in r.json()
+    assert sources.calls == []

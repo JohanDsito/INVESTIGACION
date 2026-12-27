@@ -262,6 +262,9 @@ export type EvidenceSource = { kind: "chunk"; hit: Hit } | { kind: "quote"; quot
 
 export type SourceId = "openalex" | "worldbank";
 export type AccessCode = "free" | "legal_free_copy" | "no_known_free_copy" | "paid";
+// Banco Mundial: grupo de tipo de documento de cada resultado y qué tipos se piden (propuesta aprobada el 27 dic. 2026).
+export type DocGroup = "study" | "project_evaluation" | "project_admin" | "other";
+export type WorldBankScope = "all" | "studies" | "studies_evaluations";
 
 export interface SourceStatus {
   source: SourceId;
@@ -299,12 +302,15 @@ export interface SourceResult {
   free_url: string | null;
   in_library: string[];
   duplicate: DuplicateMark | null;
+  doc_group: DocGroup | null; // solo el Banco Mundial
+  doc_group_label: string | null;
 }
 
 export interface SourcesResponse {
   query: string;
   sources: SourceStatus[];
   results: SourceResult[];
+  worldbank_scope: WorldBankScope;
   possible_duplicates: number;
   notes: string[];
   attribution: string;

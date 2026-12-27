@@ -139,3 +139,107 @@ def test_an_empty_query_is_rejected_before_asking():
     with pytest.raises(ValueError):
         worldbank.search("  ", fetch=fetch, limit=5, timeout=10)
     assert fetch.calls == []
+
+
+# --- Tipo de documento (propuesta aprobada el 27 dic. 2026) ------------------------------------------
+
+
+class ByFilter:
+    """Responde distinto según el filtro de tipo de la dirección pedida."""
+
+    def __init__(self, studies=(), evaluations=(), everything=(), totals=(None, None, None), error_on="ninguna"):
+        self.answers = {"majdocty_exact": (studies, totals[0]), "docty_exact": (evaluations, totals[1]),
+                        None: (everything, totals[2])}  # fmt: skip
+        self.error_on, self.calls = error_on, []
+
+    def __call__(self, url, headers, timeout):
+        query = parse_qs(urlsplit(url).query)
+        self.calls.append(query)
+        key = next((k for k in ("majdocty_exact", "docty_exact") if k in query), None)
+        if key == self.error_on:
+            raise FetchError("timeout")
+        docs, total = self.answers[key]
+        return response(*docs, total=total)
+
+
+@pytest.mark.parametrize(
+    ("docty", "majdocty", "group", "label"),
+    [
+        ("Policy Research Working Paper", "Publications & Research", "study", "Estudio o informe"),
+        ("Publication", "Publications; Publications & Research", "study", "Estudio o informe"),
+        ("Other Education Study", "Economic & Sector Work", "study", "Estudio o informe"),
+        ("Country Partnership Framework", "Country Focus", "study", "Estudio o informe"),
+        ("IEG Evaluation", "Publications & Research", "study", "Estudio o informe"),
+        ("Implementation Completion and Results Report", "Project Documents", "project_evaluation",
+         "Evaluación o diseño de proyecto"),
+        ("Project Appraisal Document", "Project Documents", "project_evaluation", "Evaluación o diseño de proyecto"),
+        ("Aide Memoire", "Project Documents", "project_evaluation", "Evaluación o diseño de proyecto"),
+        ("Procurement Plan", "Project Documents", "project_admin", "Documento administrativo de proyecto"),
+        ("Environmental Assessment", "Project Documents", "project_admin", "Documento administrativo de proyecto"),
+        ("Indigenous Peoples Plan", "Project Documents", "project_admin", "Documento administrativo de proyecto"),
+        ("Board Report", "Board Documents", "other", "Otro"),
+        ("Minutes", None, "other", "Otro"),
+        (None, None, "other", "Otro"),
+    ],
+)
+def test_each_document_gets_its_group(docty, majdocty, group, label):
+    d = doc(docty=docty, majdocty=majdocty)
+    [r] = worldbank.search("x", fetch=FakeFetch(response(d)), limit=5, timeout=10).results
+    assert r.doc_group == group
+    assert worldbank.GROUP_LABELS[group] == label
+
+
+def test_the_group_field_is_asked_for():
+    fetch = FakeFetch(response())
+    worldbank.search("x", fetch=fetch, limit=5, timeout=10)
+    assert "majdocty" in parse_qs(urlsplit(fetch.calls[0][0]).query)["fl"][0].split(",")
+
+
+def test_everything_is_one_request_without_type_filters():
+    fetch = ByFilter(everything=[doc("1")], totals=(None, None, 882))
+    page = worldbank.search("x", fetch=fetch, limit=20, timeout=10, scope="all")
+    [query] = fetch.calls
+    assert "majdocty_exact" not in query and "docty_exact" not in query
+    assert page.total == 882
+
+
+def test_studies_only_filters_by_the_study_groups():
+    fetch = ByFilter(studies=[doc("1", majdocty="Publications & Research")], totals=(350, None, None))
+    page = worldbank.search("x", fetch=fetch, limit=20, timeout=10, scope="studies")
+    [query] = fetch.calls
+    assert query["majdocty_exact"] == ["Publications & Research^Publications^Economic & Sector Work^Country Focus"]
+    assert page.total == 350 and [r.source_id for r in page.results] == ["1"]
+
+
+def test_studies_and_evaluations_ask_twice_and_alternate():
+    """La API no combina dos campos en O (verificado: dan 0 juntos): dos consultas, una por campo."""
+    studies = [doc(str(i), majdocty="Publications & Research") for i in (1, 2, 3)]
+    evaluations = [doc(str(i), docty="Project Appraisal Document", majdocty="Project Documents") for i in (7, 8)]
+    fetch = ByFilter(studies=studies, evaluations=evaluations, totals=(350, 230, None))
+    page = worldbank.search("x", fetch=fetch, limit=4, timeout=10, scope="studies_evaluations")
+    assert len(fetch.calls) == 2
+    docty = next(q for q in fetch.calls if "docty_exact" in q)["docty_exact"][0].split("^")
+    assert "Implementation Completion and Results Report" in docty and "Procurement Plan" not in docty
+    assert all(q["rows"] == ["4"] for q in fetch.calls)
+    assert [(r.source_id, r.rank) for r in page.results] == [("1", 1), ("7", 2), ("2", 3), ("8", 4)]
+    assert page.total == 580
+
+
+def test_a_document_in_both_answers_appears_once():
+    same = doc("5", docty="Project Appraisal Document", majdocty="Publications & Research")
+    fetch = ByFilter(studies=[same, doc("6")], evaluations=[same], totals=(2, 1, None))
+    page = worldbank.search("x", fetch=fetch, limit=10, timeout=10, scope="studies_evaluations")
+    assert [r.source_id for r in page.results] == ["5", "6"]
+
+
+def test_if_one_of_the_two_requests_fails_the_source_fails():
+    """Sin mezclar resultados a medias: el investigador ve que el Banco Mundial falló."""
+    fetch = ByFilter(studies=[doc("1")], error_on="docty_exact")
+    with pytest.raises(SourceError) as exc:
+        worldbank.search("x", fetch=fetch, limit=10, timeout=10, scope="studies_evaluations")
+    assert "no respondió a tiempo" in str(exc.value)
+
+
+def test_an_unknown_scope_is_rejected():
+    with pytest.raises(ValueError):
+        worldbank.search("x", fetch=FakeFetch(response()), limit=5, timeout=10, scope="admin")

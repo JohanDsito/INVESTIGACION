@@ -156,8 +156,8 @@ Busca documentos nuevos en dos fuentes a la vez:
   salen casi siempre documentos distintos: en español, sobre todo estudios colombianos; en inglés,
   revistas internacionales y proyectos del Banco Mundial.
 - **En el Banco Mundial las tildes cuentan:** «educación» y «educacion» dan resultados distintos.
-- El Banco Mundial trae documentos de proyectos que solo mencionan Colombia (planes ambientales,
-  auditorías, planes de compras). Si te sobran, quita el Banco Mundial con el filtro **Fuente**.
+- El Banco Mundial trae muchos documentos administrativos de sus proyectos (planes de compras,
+  ambientales, auditorías). Para no verlos, mira **Tipo de documento del Banco Mundial**, más abajo.
 
 **Cada resultado** dice su número (n.º 1, n.º 2…), de qué fuente salió y su acceso, siempre con
 texto y no solo con color:
@@ -183,6 +183,28 @@ con cuál se parece y por qué:
 
 Tú decides qué hacer con ellos. **Ir al n.º …** te lleva al resultado parecido para compararlos. El
 botón **Ocultar posibles duplicados** los quita de la vista; vuelve a pulsarlo para verlos.
+
+**Tipo de documento del Banco Mundial.** Cada resultado del Banco Mundial dice qué es:
+
+- **Estudio o informe:** estudios, documentos de trabajo, publicaciones, análisis del sector.
+- **Evaluación o diseño de proyecto:** cómo se diseñó un proyecto, cómo avanzó y qué logró (por
+  ejemplo, la evaluación final del proyecto de calidad de la educación de Cundinamarca).
+- **Documento administrativo de proyecto:** planes de compras, ambientales, de pueblos indígenas,
+  auditorías, acuerdos de préstamo. Su etiqueta tiene además un borde punteado.
+- **Otro:** lo que el Banco Mundial no clasifica en esos grupos, como los documentos de su Junta.
+
+Hay dos formas de usarlo:
+
+1. **Antes de buscar**, en **Banco Mundial: qué traer**:
+   - **Todo** (así viene marcado): trae todos los tipos;
+   - **Solo estudios e informes**;
+   - **Estudios y evaluaciones de proyectos**.
+
+   Con las dos últimas, el Banco Mundial te da hasta 20 documentos de esos tipos en lugar de llenar la
+   lista con planes de compras. En «education quality Colombia», con **Todo**, 16 de sus 20 resultados
+   eran documentos administrativos. OpenAlex no cambia.
+2. **Después de buscar**, con el filtro **Tipo (Banco Mundial)**: pulsa un tipo para quitarlo de la
+   vista y vuelve a pulsarlo para verlo. Solo filtra lo que ya llegó, sin buscar de nuevo.
 
 Cada búsqueda tarda entre medio segundo y unos 3 segundos. Si una fuente no responde, verás el aviso y
 los resultados de la otra.

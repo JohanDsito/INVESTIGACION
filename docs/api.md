@@ -219,7 +219,7 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     vencen en 1 hora.
   - Antes de cargar, la API comprueba que los dos archivos existan y midan lo declarado.
   - El registro anota `document_uploaded` o `document_replaced`, con `via: processor` o `web`.
-- `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank`, solo con sesión web
+- `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank&wb_scope=all`, solo con sesión web
   (Fase 2, «Buscar fuentes»).
   - Consulta OpenAlex y el Banco Mundial a la vez, con un tope común de `SOURCES_TIMEOUT_S`
     segundos (10 por defecto). Si una fuente falla, la otra sale igual y `sources[].message`
@@ -231,6 +231,13 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     del n.º `n`; `possible_duplicates` los cuenta. Motivos: `same_doi`, `same_title_year`,
     `same_title`, `other_version`, `similar_title` (solo cambian artículos o preposiciones) y
     `title_prefix` (un título es el comienzo del otro). Detalle en `api.sources.duplicates`.
+  - **Tipo de documento del Banco Mundial:** cada resultado lleva `doc_group` (`study`,
+    `project_evaluation`, `project_admin`, `other`; `null` en OpenAlex) y `doc_group_label`, que salen de
+    `docty` y `majdocty` (`api.sources.worldbank`). `wb_scope` elige qué tipos se piden: `all` (por
+    defecto), `studies` (filtro `majdocty_exact`) o `studies_evaluations` (dos consultas a la vez, una
+    con `majdocty_exact` y otra con `docty_exact`, porque la API no admite exclusiones ni un O entre
+    campos; sus resultados se alternan). La respuesta repite `worldbank_scope`. Si una de las dos
+    consultas falla, falla el Banco Mundial entero, con su mensaje.
   - Medido en Render (27 dic. 2026, con la clave, 20 por fuente, desde el navegador): «calidad de la
     educación Colombia» 3,1 s la primera vez y 1,5 s después; «education quality Colombia» 0,5–0,7 s.
   - `OPENALEX_API_KEY` va en la cabecera `Authorization`, nunca en la dirección. Sin clave,

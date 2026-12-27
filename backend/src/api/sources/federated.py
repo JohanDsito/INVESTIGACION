@@ -34,16 +34,25 @@ class SourceStatus:
         return SOURCE_NAMES[self.source]
 
 
-def _ask(source: str, query: str, fetch: Fetch, api_key: str | None, limit: int, timeout: float) -> SourcePage:
+def _ask(
+    source: str, query: str, fetch: Fetch, api_key: str | None, limit: int, timeout: float, worldbank_scope: str
+) -> SourcePage:
     if source == "openalex":
         return openalex.search(query, fetch=fetch, api_key=api_key, limit=limit, timeout=timeout)
-    return worldbank.search(query, fetch=fetch, limit=limit, timeout=timeout)
+    return worldbank.search(query, fetch=fetch, limit=limit, timeout=timeout, scope=worldbank_scope)
 
 
 def search_sources(
-    query: str, *, sources: tuple[str, ...] = SOURCES, fetch: Fetch, openalex_key: str | None, limit: int, timeout: float
+    query: str,
+    *,
+    sources: tuple[str, ...] = SOURCES,
+    fetch: Fetch,
+    openalex_key: str | None,
+    limit: int,
+    timeout: float,
+    worldbank_scope: str = "all",
 ) -> tuple[list[SourcePage], list[SourceStatus]]:
-    futures = {s: _POOL.submit(_ask, s, query, fetch, openalex_key, limit, timeout) for s in sources}
+    futures = {s: _POOL.submit(_ask, s, query, fetch, openalex_key, limit, timeout, worldbank_scope) for s in sources}
     wait(futures.values(), timeout=timeout)
     pages, statuses = [], []
     for source, future in futures.items():

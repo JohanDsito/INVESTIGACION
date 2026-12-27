@@ -8,6 +8,9 @@
 - **Nada se une ni se esconde** (decisión del 27 dic. 2026): cada registro de cada fuente es un resultado
   numerado; los posibles duplicados llevan ``duplicate`` (número del parecido, motivo y etiqueta en
   español) y salen justo debajo de él (``api.sources.duplicates``). El investigador decide.
+- Banco Mundial: cada resultado lleva su grupo de tipo de documento (``doc_group``: estudio o informe,
+  evaluación o diseño de proyecto, administrativo de proyecto u otro) y ``wb_scope`` elige qué traer
+  («all» por defecto: todo se muestra; «studies»; «studies_evaluations»). Propuesta aprobada el 27 dic. 2026.
 - «Ya está en tu biblioteca»: mismo título normalizado que un documento cargado (sin mayúsculas, tildes ni
   signos). Es una pista: dos ediciones distintas pueden tener el mismo título.
 """
@@ -23,6 +26,7 @@ from api.sources.federated import SOURCES, search_sources
 from api.sources.http import fetch as default_fetch
 from api.sources.duplicates import Listed, duplicate_label, label_duplicates, normalize_title
 from api.sources.model import ACCESS_LABELS, SOURCE_NAMES
+from api.sources.worldbank import GROUP_LABELS
 
 from .auth import require_web
 from .database import get_conn
@@ -69,6 +73,8 @@ def _result(item: Listed, library: dict[str, list[str]]) -> dict:
         "access_label": ACCESS_LABELS[r.access],
         "url": r.url,
         "free_url": r.free_url,
+        "doc_group": r.doc_group,
+        "doc_group_label": GROUP_LABELS[r.doc_group] if r.doc_group else None,
         "in_library": library.get(normalize_title(r.title), []) if r.title else [],
         "duplicate": {"of": d.of, "reason": d.reason, "label": duplicate_label(d)} if d else None,
     }
@@ -81,8 +87,11 @@ def search_sources_route(
     conn: Annotated[psycopg.Connection, Depends(get_conn)],
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     source: Annotated[list[Literal["openalex", "worldbank"]] | None, Query()] = None,
+    wb_scope: Literal["all", "studies", "studies_evaluations"] = "all",
 ) -> dict:
-    """Busca ``q`` en las fuentes (todas, o las de ``source``); ``limit`` resultados por fuente."""
+    """Busca ``q`` en las fuentes (todas, o las de ``source``); ``limit`` resultados por fuente.
+
+    ``wb_scope``: qué tipos de documento se piden al Banco Mundial (no cambia OpenAlex)."""
     text = " ".join(q.split())
     if not text:
         raise HTTPException(400, "Escribe qué quieres buscar.")
@@ -91,7 +100,7 @@ def search_sources_route(
     fetch = getattr(request.app.state, "source_fetch", None) or default_fetch
     pages, statuses = search_sources(
         text, sources=chosen, fetch=fetch, openalex_key=settings.openalex_api_key,
-        limit=limit, timeout=settings.sources_timeout,
+        limit=limit, timeout=settings.sources_timeout, worldbank_scope=wb_scope,
     )  # fmt: skip
     library = _library_titles(conn)
     notes = []
@@ -106,6 +115,7 @@ def search_sources_route(
             for s in statuses
         ],  # fmt: skip
         "results": [_result(item, library) for item in listed],
+        "worldbank_scope": wb_scope,
         "possible_duplicates": sum(item.duplicate is not None for item in listed),
         "notes": notes,
         "attribution": ATTRIBUTION,

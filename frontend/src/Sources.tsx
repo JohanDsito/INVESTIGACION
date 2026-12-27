@@ -1,5 +1,6 @@
 // Buscar fuentes en internet (CLAUDE.md §17): OpenAlex y Banco Mundial, con su acceso. Nada se une ni se esconde:
-// los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón).
+// los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón). Cada resultado
+// del Banco Mundial dice su tipo, con un filtro en pantalla, y se puede elegir qué tipos traer (por defecto, todo).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { errorText } from "./parts";
@@ -7,7 +8,10 @@ import {
   ACCESS_LABELS,
   ACCESS_ORDER,
   accessCounts,
+  DOC_GROUP_LABELS,
+  DOC_GROUP_ORDER,
   filterResults,
+  groupCounts,
   duplicateOfText,
   languageName,
   metaText,
@@ -17,8 +21,9 @@ import {
   statusText,
   summaryText,
   typeName,
+  WB_SCOPES,
 } from "./sourcesLogic";
-import type { AccessCode, SourceId, SourceResult, SourcesResponse } from "./types";
+import type { AccessCode, DocGroup, SourceId, SourceResult, SourcesResponse, WorldBankScope } from "./types";
 
 interface Props {
   api: Api;
@@ -33,6 +38,8 @@ export function Sources({ api }: Props) {
   const [access, setAccess] = useState<Set<AccessCode>>(() => new Set(ACCESS_ORDER));
   const [shownSources, setShownSources] = useState<Set<SourceId>>(() => new Set(SOURCES.map((s) => s.id)));
   const [hideDuplicates, setHideDuplicates] = useState(false);
+  const [wbScope, setWbScope] = useState<WorldBankScope>("all");
+  const [groups, setGroups] = useState<Set<DocGroup>>(() => new Set(DOC_GROUP_ORDER));
   const request = useRef(0);
   const busy = useRef(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
@@ -62,12 +69,14 @@ export function Sources({ api }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.get<SourcesResponse>(sourcesPath(q, SOURCES.map((s) => s.id).filter((s) => chosen.has(s))));
+      const ids = SOURCES.map((s) => s.id).filter((s) => chosen.has(s));
+      const response = await api.get<SourcesResponse>(sourcesPath(q, ids, undefined, wbScope));
       if (id !== request.current) return;
       setResult(response);
       setAccess(new Set(ACCESS_ORDER));
       setShownSources(new Set(response.sources.map((s) => s.source)));
       setHideDuplicates(false);
+      setGroups(new Set(DOC_GROUP_ORDER));
       focusAfter.current = true;
     } catch (e) {
       if (id !== request.current) return;
@@ -89,7 +98,8 @@ export function Sources({ api }: Props) {
   }
 
   const counts = result ? accessCounts(result.results) : new Map<AccessCode, number>();
-  const visible = result ? filterResults(result.results, access, shownSources, hideDuplicates) : [];
+  const groupsFound = result ? groupCounts(result.results) : new Map<DocGroup, number>();
+  const visible = result ? filterResults(result.results, access, shownSources, hideDuplicates, groups) : [];
   const visibleNumbers = new Set(visible.map((r) => r.number));
   const answered = result ? result.sources.filter((s) => s.status === "ok") : [];
 
@@ -128,6 +138,27 @@ export function Sources({ api }: Props) {
             </label>
           ))}
         </fieldset>
+        {chosen.has("worldbank") && (
+          <fieldset className="options wb-scope" aria-describedby="wb-scope-help">
+            <legend>Banco Mundial: qué traer</legend>
+            {WB_SCOPES.map((option) => (
+              <label key={option.id} className="check">
+                <input
+                  type="radio"
+                  name="wb-scope"
+                  value={option.id}
+                  checked={wbScope === option.id}
+                  onChange={() => setWbScope(option.id)}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+            <p id="wb-scope-help" className="help">
+              «Todo» incluye los documentos administrativos de los proyectos (planes de compras, ambientales, auditorías…).
+              Con las otras opciones el Banco Mundial trae solo esos tipos; OpenAlex no cambia.
+            </p>
+          </fieldset>
+        )}
         {error && (
           <p className="alert" role="alert">
             {error}
@@ -145,7 +176,7 @@ export function Sources({ api }: Props) {
             <ul className="source-status">
               {result.sources.map((s) => (
                 <li key={s.source} className={s.status === "error" ? "notice" : "muted"}>
-                  {statusText(s)}
+                  {statusText(s, result.worldbank_scope)}
                 </li>
               ))}
             </ul>
@@ -185,6 +216,24 @@ export function Sources({ api }: Props) {
                           onClick={() => toggle(shownSources, s.source, setShownSources)}
                         >
                           {s.name}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                {groupsFound.size > 1 && (
+                  <fieldset>
+                    <legend>Tipo (Banco Mundial)</legend>
+                    <div className="toggles">
+                      {DOC_GROUP_ORDER.filter((g) => groupsFound.has(g)).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          className="toggle"
+                          aria-pressed={groups.has(g)}
+                          onClick={() => toggle(groups, g, setGroups)}
+                        >
+                          {DOC_GROUP_LABELS[g]} ({groupsFound.get(g)})
                         </button>
                       ))}
                     </div>
@@ -282,6 +331,7 @@ function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
       <div className="tags">
         <span className="number">n.º {r.number}</span>
         <span className={`access access-${r.access}`}>{r.access_label}</span>
+        {r.doc_group && <span className={`doc-group doc-group-${r.doc_group}`}>{r.doc_group_label}</span>}
         {r.in_library.length > 0 && <span className="source">Ya está en tu biblioteca · {r.in_library.join(", ")}</span>}
       </div>
       <h3>{r.title ?? "[sin título en la fuente]"}</h3>

@@ -1,6 +1,6 @@
 // Buscar fuentes en internet (CLAUDE.md §17): dirección de la consulta, filtros y textos de cada tarjeta.
 import { plural } from "./logic";
-import type { AccessCode, SourceId, SourceResult, SourceStatus } from "./types";
+import type { AccessCode, DocGroup, SourceId, SourceResult, SourceStatus, WorldBankScope } from "./types";
 
 export const SOURCES: { id: SourceId; label: string; help: string }[] = [
   { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
@@ -16,13 +16,28 @@ export const ACCESS_LABELS: Record<AccessCode, string> = {
   paid: "De pago",
 };
 
+// Banco Mundial: qué traer (en la consulta) y tipo de cada resultado (en pantalla). «Todo» por defecto: todo se muestra.
+export const WB_SCOPES: { id: WorldBankScope; label: string; status: string }[] = [
+  { id: "all", label: "Todo", status: "" },
+  { id: "studies", label: "Solo estudios e informes", status: "solo estudios e informes" },
+  { id: "studies_evaluations", label: "Estudios y evaluaciones de proyectos", status: "estudios y evaluaciones de proyectos" },
+];
+export const DOC_GROUP_ORDER: DocGroup[] = ["study", "project_evaluation", "project_admin", "other"];
+export const DOC_GROUP_LABELS: Record<DocGroup, string> = {
+  study: "Estudio o informe",
+  project_evaluation: "Evaluación o diseño de proyecto",
+  project_admin: "Documento administrativo de proyecto",
+  other: "Otro",
+};
+
 export const SOURCES_LIMIT = 20;
 export const MAX_AUTHORS_SHOWN = 3;
 
-export function sourcesPath(q: string, sources: SourceId[], limit = SOURCES_LIMIT): string {
+export function sourcesPath(q: string, sources: SourceId[], limit = SOURCES_LIMIT, wbScope: WorldBankScope = "all"): string {
   const params = new URLSearchParams({ q, limit: String(limit) });
   // Con todas las fuentes no hace falta nombrarlas: la API las consulta todas.
   if (sources.length < SOURCES.length) for (const s of sources) params.append("source", s);
+  if (wbScope !== "all" && sources.includes("worldbank")) params.set("wb_scope", wbScope);
   return `/sources/search?${params.toString()}`;
 }
 
@@ -32,14 +47,29 @@ export function accessCounts(results: SourceResult[]): Map<AccessCode, number> {
   return counts;
 }
 
-/** Los resultados con un acceso y una fuente elegidos; sin los posibles duplicados si se pidió ocultarlos. */
+/** Cuántos resultados del Banco Mundial hay de cada tipo (OpenAlex no tiene esta clasificación). */
+export function groupCounts(results: SourceResult[]): Map<DocGroup, number> {
+  const counts = new Map<DocGroup, number>();
+  for (const r of results) if (r.doc_group) counts.set(r.doc_group, (counts.get(r.doc_group) ?? 0) + 1);
+  return counts;
+}
+
+/** Los resultados con un acceso, una fuente y un tipo elegidos; sin los posibles duplicados si se pidió ocultarlos.
+ *  El tipo solo filtra los resultados que lo tienen (los del Banco Mundial). */
 export function filterResults(
   results: SourceResult[],
   access: Set<AccessCode>,
   sources: Set<SourceId>,
   hideDuplicates = false,
+  groups?: Set<DocGroup>,
 ): SourceResult[] {
-  return results.filter((r) => access.has(r.access) && sources.has(r.source) && !(hideDuplicates && r.duplicate));
+  return results.filter(
+    (r) =>
+      access.has(r.access) &&
+      sources.has(r.source) &&
+      !(hideDuplicates && r.duplicate) &&
+      !(groups && r.doc_group && !groups.has(r.doc_group)),
+  );
 }
 
 export function summaryText(results: SourceResult[], duplicates: number): string {
@@ -66,12 +96,14 @@ export function metaText(r: SourceResult): string {
   return [authorsText(r), r.year !== null ? String(r.year) : null, r.venue].filter(Boolean).join(" · ");
 }
 
-export function statusText(s: SourceStatus): string {
-  if (s.status === "error") return `${s.name}: ${s.message ?? "no respondió."}`;
-  if (s.total === null) return `${s.name}: ${plural(s.returned, "resultado", "resultados")}`;
-  if (s.total === 0) return `${s.name}: ningún resultado`;
+export function statusText(s: SourceStatus, wbScope: WorldBankScope = "all"): string {
+  const scope = s.source === "worldbank" ? WB_SCOPES.find((x) => x.id === wbScope)?.status : "";
+  const name = scope ? `${s.name} (${scope})` : s.name;
+  if (s.status === "error") return `${name}: ${s.message ?? "no respondió."}`;
+  if (s.total === null) return `${name}: ${plural(s.returned, "resultado", "resultados")}`;
+  if (s.total === 0) return `${name}: ningún resultado`;
   const shown = s.returned < s.total ? `; se muestran los ${s.returned} primeros` : "";
-  return `${s.name}: ${plural(s.total, "resultado", "resultados")}${shown}`;
+  return `${name}: ${plural(s.total, "resultado", "resultados")}${shown}`;
 }
 
 // Idiomas: OpenAlex da el código ISO («es»), el Banco Mundial el nombre en inglés («Spanish»).

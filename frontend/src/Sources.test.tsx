@@ -7,6 +7,7 @@ import {
   authorsText,
   duplicateOfText,
   filterResults,
+  groupCounts,
   languageName,
   resultLinks,
   sourcesPath,
@@ -40,6 +41,8 @@ function result(over: Partial<SourceResult> = {}): SourceResult {
     free_url: "https://repo.example/a.pdf",
     in_library: [],
     duplicate: null,
+    doc_group: null,
+    doc_group_label: null,
     ...over,
   };
 }
@@ -65,6 +68,8 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
         url: "http://documents.worldbank.org/curated/en/11",
         free_url: "http://documents.worldbank.org/11.pdf",
         in_library: ["DOC-900"],
+        doc_group: "study",
+        doc_group_label: "Estudio o informe",
       }),
       result({
         number: 3,
@@ -78,6 +83,7 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
         free_url: null,
       }),
     ],
+    worldbank_scope: "all",
     possible_duplicates: 0,
     notes: [],
     attribution: "Datos de OpenAlex (openalex.org), CC0, y del Banco Mundial (Documents & Reports).",
@@ -148,6 +154,25 @@ describe("lógica de Buscar fuentes", () => {
     expect(duplicateOfText(result(), rs)).toBeNull();
     expect(summaryText(rs, 1)).toBe("2 resultados · 1 marcado como posible duplicado");
     expect(summaryText(rs, 0)).toBe("2 resultados · ninguno marcado como posible duplicado");
+  });
+
+  it("el Banco Mundial: qué traer va en la dirección solo si no es «Todo» y se busca en el Banco Mundial", () => {
+    expect(sourcesPath("x", ["openalex", "worldbank"], 20, "studies")).toBe("/sources/search?q=x&limit=20&wb_scope=studies");
+    expect(sourcesPath("x", ["openalex", "worldbank"], 20, "all")).toBe("/sources/search?q=x&limit=20");
+    expect(sourcesPath("x", ["openalex"], 20, "studies")).toBe("/sources/search?q=x&limit=20&source=openalex");
+    expect(statusText(WB_OK, "studies")).toBe("Banco Mundial (solo estudios e informes): 76 resultados; se muestran los 20 primeros");
+    expect(statusText(OA_OK, "studies")).toBe("OpenAlex: 361.719 resultados; se muestran los 20 primeros");
+  });
+
+  it("cuenta y filtra los tipos del Banco Mundial sin tocar OpenAlex", () => {
+    const wb = (n: number, g: "study" | "project_admin") =>
+      result({ number: n, source: "worldbank", source_name: "Banco Mundial", source_id: String(n), access: "free", doc_group: g });
+    const rs = [result(), wb(2, "study"), wb(3, "project_admin"), wb(4, "project_admin")];
+    expect([...groupCounts(rs)]).toEqual([["study", 1], ["project_admin", 2]]);
+    const access = new Set(["free", "legal_free_copy"] as const);
+    const both = new Set(["openalex", "worldbank"] as const);
+    const noAdmin = filterResults(rs, new Set(access), new Set(both), false, new Set(["study", "project_evaluation", "other"] as const));
+    expect(noAdmin.map((r) => r.number)).toEqual([1, 2]);
   });
 
   it("no repite un enlace igual", () => {
@@ -285,6 +310,53 @@ describe("Buscar fuentes en internet", () => {
     await searchFor("calidad");
     await screen.findAllByRole("article");
     expect(screen.queryByRole("button", { name: /Ocultar posibles duplicados/ })).toBeNull();
+  });
+
+  it("cada resultado del Banco Mundial dice su tipo, y el filtro de tipo lo oculta y lo muestra", async () => {
+    const admin = {
+      ...response().results[1],
+      number: 4,
+      source_id: "12",
+      title: "Plan de compras",
+      in_library: [],
+      doc_group: "project_admin" as const,
+      doc_group_label: "Documento administrativo de proyecto",
+    };
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response({ results: [...response().results, admin] })) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const cards = await screen.findAllByRole("article");
+    expect(within(cards[1]).getByText("Estudio o informe")).toBeTruthy();
+    expect(within(cards[3]).getByText("Documento administrativo de proyecto")).toBeTruthy();
+    expect(within(cards[0]).queryByText("Estudio o informe")).toBeNull(); // OpenAlex no lo tiene
+    const hideAdmin = screen.getByRole("button", { name: "Documento administrativo de proyecto (1)" });
+    expect(hideAdmin.getAttribute("aria-pressed")).toBe("true"); // todo se muestra por defecto
+    await userEvent.click(hideAdmin);
+    expect(hideAdmin.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    expect(screen.queryByText("Plan de compras")).toBeNull();
+  });
+
+  it("con un solo tipo del Banco Mundial no hay filtro de tipo", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response()) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    expect(screen.queryByRole("button", { name: /Estudio o informe \(/ })).toBeNull();
+  });
+
+  it("se elige qué traer del Banco Mundial; «Todo» por defecto y solo con el Banco Mundial elegido", async () => {
+    const body = response({ worldbank_scope: "studies_evaluations" });
+    const { api, calls } = fakeApi({ "GET /sources/search": () => json(200, body) });
+    render(<Sources api={api} />);
+    expect((screen.getByRole("radio", { name: "Todo" }) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(screen.getByRole("radio", { name: "Estudios y evaluaciones de proyectos" }));
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    expect(calls[0].url.searchParams.get("wb_scope")).toBe("studies_evaluations");
+    expect(screen.getByText(/^Banco Mundial \(estudios y evaluaciones de proyectos\): 76 resultados/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Banco Mundial/ }));
+    expect(screen.queryByRole("radio", { name: "Todo" })).toBeNull();
   });
 
   it("un hallazgo sin título lo dice", async () => {

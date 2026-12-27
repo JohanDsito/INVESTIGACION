@@ -50,6 +50,7 @@ class SourceResult:
     access: Access
     url: str | None  # página del documento en la fuente o en la editorial (o el DOI)
     free_url: str | None  # copia gratuita, si la fuente la conoce
+    doc_group: str | None = None  # grupo de tipo de documento (solo el Banco Mundial: worldbank.GROUP_LABELS)
 
     @property
     def doi_url(self) -> str | None:
