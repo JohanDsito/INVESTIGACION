@@ -14,6 +14,10 @@
 - ``FRONTEND_DIR`` (opcional): carpeta de la interfaz compilada (``npm run build``), con su
   ``index.html``. Sin ella se busca ``frontend/dist`` en la carpeta de trabajo y en la de arriba;
   si no está, la API funciona igual y ``/`` responde 404.
+- ``OPENALEX_API_KEY`` (opcional): clave de OpenAlex para «Buscar fuentes» (CLAUDE.md §17). Sin ella
+  OpenAlex responde igual, pero con un presupuesto diario compartido por toda la IP (en Render, IP
+  compartida). Del entorno o del ``.env``; nunca se imprime ni se registra.
+- ``SOURCES_TIMEOUT_S`` (1–30, por defecto 10): segundos que se espera a cada fuente externa.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -30,6 +34,7 @@ from api.search.engine import APPROXIMATE_TIMEOUT_MS, RANK_LIMIT
 from api.storage import StorageConfigError, StorageSettings, storage_settings
 
 POOL_MAX_DEFAULT = 4
+SOURCES_TIMEOUT_DEFAULT = 10
 POOL_MAX_LIMIT = 10
 
 
@@ -44,6 +49,8 @@ class Settings:
     approximate_timeout_ms: int = APPROXIMATE_TIMEOUT_MS  # 0 = sin corte
     storage: StorageSettings | None = None  # None: sin almacenamiento de archivos (503)
     frontend_dir: Path | None = None  # interfaz compilada; None: no se sirve
+    openalex_api_key: str | None = field(default=None, repr=False)  # None: sin clave (presupuesto compartido)
+    sources_timeout: float = SOURCES_TIMEOUT_DEFAULT  # segundos por fuente externa
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -98,4 +105,6 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
         storage=storage,
         docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
         frontend_dir=_frontend(environ),
+        openalex_api_key=(environ.get("OPENALEX_API_KEY") or file_values.get("OPENALEX_API_KEY") or "").strip() or None,
+        sources_timeout=_int(environ, "SOURCES_TIMEOUT_S", SOURCES_TIMEOUT_DEFAULT, 1, 30),
     )

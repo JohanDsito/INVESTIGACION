@@ -1,0 +1,90 @@
+"""Formato común de los resultados de fuentes externas (CLAUDE.md §17).
+
+Etiquetas de acceso (decisión del 27 dic. 2026; R2: no afirmar más de lo que dice la fuente):
+«Gratis», «Versión gratuita legal», «Sin copia gratuita conocida» y «De pago», esta última solo
+si la fuente lo dice expresamente (ninguna de las dos fuentes actuales lo dice).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from enum import Enum
+from urllib.parse import urlsplit
+
+
+class Access(str, Enum):
+    FREE = "free"  # gratis en la editorial o en el organismo
+    LEGAL_FREE_COPY = "legal_free_copy"  # copia gratuita legal fuera de la editorial (repositorio)
+    NO_KNOWN_FREE_COPY = "no_known_free_copy"  # la fuente no conoce una copia gratuita
+    PAID = "paid"  # solo si la fuente lo dice expresamente
+
+
+ACCESS_LABELS = {
+    Access.FREE: "Gratis",
+    Access.LEGAL_FREE_COPY: "Versión gratuita legal",
+    Access.NO_KNOWN_FREE_COPY: "Sin copia gratuita conocida",
+    Access.PAID: "De pago",
+}
+
+SOURCE_NAMES = {"openalex": "OpenAlex", "worldbank": "Banco Mundial"}
+
+
+class SourceError(Exception):
+    """Una fuente no respondió o respondió mal; el mensaje, en español, se muestra al investigador."""
+
+
+@dataclass(frozen=True)
+class SourceResult:
+    source: str  # clave de SOURCE_NAMES
+    source_id: str  # identificador en la fuente (W123 en OpenAlex)
+    rank: int  # puesto en el orden de la fuente (1 = el primero)
+    title: str | None
+    authors: tuple[str, ...]
+    more_authors: int  # autores que no se listan
+    year: int | None
+    venue: str | None  # revista, repositorio u organismo
+    doc_type: str | None
+    language: str | None
+    doi: str | None  # normalizado: «10.1234/abc», en minúsculas
+    access: Access
+    url: str | None  # página del documento en la fuente o en la editorial (o el DOI)
+    free_url: str | None  # copia gratuita, si la fuente la conoce
+
+    @property
+    def doi_url(self) -> str | None:
+        return f"https://doi.org/{self.doi}" if self.doi else None
+
+
+@dataclass(frozen=True)
+class SourcePage:
+    source: str
+    total: int | None  # resultados que la fuente dice tener (None si no lo dice)
+    results: tuple[SourceResult, ...]
+
+
+_DOI = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)?\s*(10\.\d{4,9}/\S+)$", re.IGNORECASE)
+
+
+def normalize_doi(raw: str | None) -> str | None:
+    """«https://doi.org/10.1234/ABC» → «10.1234/abc»; None si no es un DOI."""
+    if not raw:
+        return None
+    match = _DOI.match(raw.strip())
+    return match.group(1).lower() if match else None
+
+
+def web_url(raw: object) -> str | None:
+    """Solo enlaces http(s) con servidor: nada de javascript:, ftp: ni rutas sueltas."""
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip()
+    parts = urlsplit(value)
+    return value if parts.scheme in ("http", "https") and parts.netloc else None
+
+
+def clean_text(raw: object) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    value = " ".join(raw.split())
+    return value or None

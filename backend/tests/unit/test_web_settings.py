@@ -95,3 +95,26 @@ def test_incomplete_storage_fails_naming_what_is_missing(tmp_path):
         load_settings({"DATABASE_URL": URL, "STORAGE_SECRET_ACCESS_KEY": "secreto-del-almacen"}, env_file=tmp_path / "n")
     assert "STORAGE_ENDPOINT" in str(info.value)
     assert "secreto-del-almacen" not in str(info.value)
+
+
+# --- Buscar fuentes (CLAUDE.md §17) ---------------------------------------------------------------
+
+
+def test_openalex_key_comes_from_the_environment_or_the_env_file(tmp_path):
+    assert load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "n").openalex_api_key is None
+    s = load_settings({"DATABASE_URL": URL, "OPENALEX_API_KEY": " clave-openalex-secreta "}, env_file=tmp_path / "n")
+    assert s.openalex_api_key == "clave-openalex-secreta"
+    assert "clave-openalex-secreta" not in repr(s)
+    env = tmp_path / ".env"
+    env.write_text(f"DATABASE_URL={URL}\nOPENALEX_API_KEY=otra-clave\n", encoding="utf-8")
+    assert load_settings({}, env_file=env).openalex_api_key == "otra-clave"
+
+
+@pytest.mark.parametrize("value, ok", [("1", True), ("30", True), ("0", False), ("31", False), ("diez", False)])
+def test_sources_timeout_is_checked(tmp_path, value, ok):
+    environ = {"DATABASE_URL": URL, "SOURCES_TIMEOUT_S": value}
+    if ok:
+        assert load_settings(environ, env_file=tmp_path / "n").sources_timeout == int(value)
+    else:
+        with pytest.raises(ConfigError, match="SOURCES_TIMEOUT_S"):
+            load_settings(environ, env_file=tmp_path / "n")

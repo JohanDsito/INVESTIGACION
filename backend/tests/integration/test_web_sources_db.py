@@ -1,0 +1,187 @@
+"""Ruta ``GET /sources/search`` (CLAUDE.md §17, tarea 3).
+
+Las fuentes se sustituyen por una función ``fetch`` falsa (``app.state.source_fetch``): sin red.
+"""
+
+import json
+import logging
+import threading
+import time
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from api.auth import create_processor_token, create_user, login
+from api.db.config import connection_params
+from api.db.load_json import load_document
+from api.sources.http import FetchError
+from api.web.app import create_app
+from api.web.settings import Settings
+
+pytestmark = pytest.mark.postgres
+
+PW = "clave de prueba larga"
+KEY = "clave-openalex-de-prueba-0123"
+
+
+def oa_work(id_, title, year=2001, doi=None, status="closed", url="https://editorial.example/a"):
+    is_oa = status != "closed"
+    return {"id": f"https://openalex.org/{id_}", "doi": doi, "display_name": title, "publication_year": year,
+            "type": "article", "language": "es", "authorships": [{"author": {"display_name": "Ana Pérez"}}],
+            "primary_location": {"landing_page_url": url, "source": {"display_name": "Revista Inventada"}},
+            "open_access": {"is_oa": is_oa, "oa_status": status, "oa_url": "https://repo.example/a.pdf" if is_oa else None},
+            "best_oa_location": None}  # fmt: skip
+
+
+def wb_doc(id_, title, date="2008-01-01T00:00:00Z"):
+    return {"id": id_, "display_title": title, "docdt": date, "docty": "Report", "lang": "Spanish",
+            "url": f"http://documents.worldbank.org/curated/en/{id_}", "pdfurl": f"http://documents.worldbank.org/{id_}.pdf"}  # fmt: skip
+
+
+class Sources:
+    """Fuentes falsas: responden según el servidor de la dirección pedida."""
+
+    def __init__(self):
+        self.oa = [oa_work("W1", "Determinantes de la calidad de la educación", doi="https://doi.org/10.1234/A"),
+                   oa_work("W2", "Determinantes de la Calidad de la Educación", status="green"),
+                   oa_work("W3", "Sociología reflexiva de la escuela", year=1999)]  # fmt: skip
+        self.wb = [wb_doc("11", "La calidad de la educación en Colombia")]
+        self.errors, self.delay, self.calls = {}, {}, []
+        self.lock = threading.Lock()
+
+    def __call__(self, url, headers, timeout):
+        host = "openalex" if "openalex" in url else "worldbank"
+        with self.lock:
+            self.calls.append((host, url, dict(headers), timeout))
+        time.sleep(self.delay.get(host, 0))
+        if host in self.errors:
+            raise self.errors[host]
+        if host == "openalex":
+            return json.dumps({"meta": {"count": 361}, "results": self.oa}).encode()
+        return json.dumps({"total": 76, "documents": {f"D{d['id']}": d for d in self.wb}}).encode()
+
+
+@pytest.fixture
+def setup(migrated_db, make_document):
+    doc = make_document()
+    with psycopg.connect(migrated_db) as conn:
+        load_document(conn, doc)
+        conn.execute("UPDATE documents SET title = 'La calidad de la Educación en Colombia' WHERE doc_id = 'DOC-900'")
+        create_user(conn, "investigador", PW)
+        token = login(conn, "investigador", PW).token
+        _, proc = create_processor_token(conn, "investigador")
+    sources = Sources()
+    app = create_app(Settings(database=connection_params(migrated_db), openalex_api_key=KEY, sources_timeout=2), store=None)
+    app.state.source_fetch = sources
+    with TestClient(app) as client:
+        yield client, sources, token, proc
+
+
+def _get(client, token, **params):
+    return client.get("/sources/search", params={"q": "calidad de la educación", **params},
+                      headers={"Authorization": f"Bearer {token}"})  # fmt: skip
+
+
+def test_it_needs_a_web_session(setup):
+    client, sources, _, proc = setup
+    assert client.get("/sources/search", params={"q": "x"}).status_code == 401
+    assert client.get("/sources/search", params={"q": "x"}, headers={"Authorization": f"Bearer {proc}"}).status_code == 403
+    assert sources.calls == []
+
+
+def test_both_sources_are_asked_and_merged(setup):
+    client, sources, token, _ = setup
+    body = _get(client, token).json()
+    assert {c[0] for c in sources.calls} == {"openalex", "worldbank"}
+    assert [(s["source"], s["name"], s["status"], s["total"]) for s in body["sources"]] == [
+        ("openalex", "OpenAlex", "ok", 361), ("worldbank", "Banco Mundial", "ok", 76)]  # fmt: skip
+    titles = [r["title"] for r in body["results"]]
+    # W1 y W2 son el mismo trabajo (mismo título y año): uno solo, alternando fuentes
+    assert titles == ["Determinantes de la calidad de la educación", "La calidad de la educación en Colombia",
+                      "Sociología reflexiva de la escuela"]  # fmt: skip
+    first = body["results"][0]
+    assert [f["source"] for f in first["found_in"]] == ["openalex", "openalex"]
+    assert (first["access"], first["access_label"]) == ("legal_free_copy", "Versión gratuita legal")
+    assert first["doi"] == "10.1234/a" and first["doi_url"] == "https://doi.org/10.1234/a"
+    assert first["free_url"] == "https://repo.example/a.pdf"
+
+
+def test_closed_shows_where_to_get_it(setup):
+    client, sources, token, _ = setup
+    sources.oa = [oa_work("W9", "Un trabajo cerrado", doi="10.1234/z", url=None)]
+    [r, _] = _get(client, token).json()["results"]
+    assert r["access_label"] == "Sin copia gratuita conocida"
+    assert r["free_url"] is None
+    assert r["url"] == "https://doi.org/10.1234/z"
+
+
+def test_a_result_already_in_the_library_is_marked(setup):
+    client, _, token, _ = setup
+    results = _get(client, token).json()["results"]
+    marked = {r["title"]: r["in_library"] for r in results}
+    assert marked["La calidad de la educación en Colombia"] == ["DOC-900"]
+    assert marked["Sociología reflexiva de la escuela"] == []
+
+
+def test_the_openalex_key_goes_in_a_header(setup):
+    client, sources, token, _ = setup
+    _get(client, token)
+    [(_, url, headers, _)] = [c for c in sources.calls if c[0] == "openalex"]
+    assert KEY not in url and headers["Authorization"] == f"Bearer {KEY}"
+
+
+def test_one_failing_source_does_not_hide_the_other(setup):
+    client, sources, token, _ = setup
+    sources.errors["worldbank"] = FetchError("timeout")
+    response = _get(client, token)
+    assert response.status_code == 200
+    body = response.json()
+    wb = next(s for s in body["sources"] if s["source"] == "worldbank")
+    assert (wb["status"], wb["message"]) == ("error", "El Banco Mundial no respondió a tiempo.")
+    assert body["results"] and all(f["source"] == "openalex" for r in body["results"] for f in r["found_in"])
+
+
+def test_a_source_slower_than_the_limit_is_cut(setup):
+    client, sources, token, _ = setup
+    sources.delay["worldbank"] = 4  # el límite de la prueba es 2 s
+    start = time.perf_counter()
+    body = _get(client, token).json()
+    assert time.perf_counter() - start < 3.5
+    wb = next(s for s in body["sources"] if s["source"] == "worldbank")
+    assert wb["status"] == "error" and "no respondió a tiempo" in wb["message"]
+
+
+def test_one_source_can_be_chosen(setup):
+    client, sources, token, _ = setup
+    body = _get(client, token, source="worldbank").json()
+    assert {c[0] for c in sources.calls} == {"worldbank"}
+    assert [s["source"] for s in body["sources"]] == ["worldbank"]
+
+
+def test_bad_parameters_are_rejected_in_spanish(setup):
+    client, sources, token, _ = setup
+    h = {"Authorization": f"Bearer {token}"}
+    assert client.get("/sources/search", params={"q": "   "}, headers=h).status_code in (400, 422)
+    assert client.get("/sources/search", params={"q": "x", "limit": 51}, headers=h).status_code == 422
+    assert client.get("/sources/search", params={"q": "x", "source": "google"}, headers=h).status_code == 422
+    assert sources.calls == []
+
+
+def test_without_a_key_there_is_a_notice(migrated_db):
+    app = create_app(Settings(database=connection_params(migrated_db), sources_timeout=2), store=None)
+    app.state.source_fetch = Sources()
+    with psycopg.connect(migrated_db) as conn:
+        create_user(conn, "investigador", PW)
+        token = login(conn, "investigador", PW).token
+    with TestClient(app) as client:
+        body = _get(client, token).json()
+    assert any("OpenAlex se consulta sin clave" in n for n in body["notes"])
+
+
+def test_the_query_never_reaches_the_logs(setup, caplog):
+    client, _, token, _ = setup
+    with caplog.at_level(logging.DEBUG):
+        _get(client, token, q="frase muy secreta del investigador")
+    assert "frase muy secreta" not in caplog.text
+    assert KEY not in caplog.text

@@ -257,3 +257,50 @@ export interface Located {
 
 /** De dónde sale la evidencia: un fragmento de la búsqueda o una aparición del verificador. */
 export type EvidenceSource = { kind: "chunk"; hit: Hit } | { kind: "quote"; quote: string; match: QuoteMatch };
+
+// --- Buscar fuentes en internet (CLAUDE.md §17) ---------------------------------------------------
+
+export type SourceId = "openalex" | "worldbank";
+export type AccessCode = "free" | "legal_free_copy" | "no_known_free_copy" | "paid";
+
+export interface SourceStatus {
+  source: SourceId;
+  name: string;
+  status: "ok" | "error";
+  total: number | null;
+  returned: number;
+  message: string | null;
+}
+
+export interface FoundIn {
+  source: SourceId;
+  name: string;
+  source_id: string;
+  url: string | null;
+}
+
+export interface SourceResult {
+  title: string | null;
+  authors: string[];
+  more_authors: number;
+  year: number | null;
+  venue: string | null;
+  doc_type: string | null;
+  language: string | null;
+  doi: string | null;
+  doi_url: string | null;
+  access: AccessCode;
+  access_label: string;
+  url: string | null;
+  free_url: string | null;
+  found_in: FoundIn[];
+  in_library: string[];
+}
+
+export interface SourcesResponse {
+  query: string;
+  sources: SourceStatus[];
+  results: SourceResult[];
+  notes: string[];
+  attribution: string;
+}

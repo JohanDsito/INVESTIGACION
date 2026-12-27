@@ -927,8 +927,8 @@ Si algo aquí contradice una sección anterior, manda esta sección.
        - **No verificado:** en las páginas forzadas de *Biblioteca* donde el OCR no leyó el número («=p»), esa línea dañada se queda en el texto del fragmento (no hay línea del OCR que coincida con el número para quitarla). No está medido cuánto afecta.
    - **Espacio según la densidad del texto (estimación por proporción, no medida):** el costo por página varía mucho: *History*, unos 26 kB por página, frente a unos 13 kB de los libros de Bourdieu. Con libros densos, 15.000 páginas podrían acercarse a **unos 400 MB, el 80 % del límite** de 0,5 GB.
    - **Pendiente:**
-     - la lista de Edge, que hace el desarrollador;
-     - la comprobación de Render en solo lectura;
+     - la lista de Edge, que hace el desarrollador (preparada el 27 dic. 2026);
+     - **comprobación de Render en solo lectura, hecha (27 dic. 2026):** `/docs`, `/redoc` y `/openapi.json` dan 404; cabeceras de seguridad presentes (HSTS, CSP, `nosniff`, `DENY`, sin `Referer`, `no-store`); CORS cerrado (petición de otro origen: 405, sin cabeceras `Access-Control`). **No verificable desde fuera:** `--no-access-log` (se ve en el panel de Render).
 
 **Criterios de aceptación del Paso 4**
 1. Una frase de *Respuestas* buscada en la interfaz muestra su fragmento con «p. 44»; guardar la evidencia deja la página 44 con confianza alta; «Abrir PDF en esa página» abre en `#page=40`.
@@ -937,3 +937,68 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 4. Descartar exige motivo y la descartada no aparece por defecto; editar no toca cita, DOC_ID ni páginas; todo queda con quién y cuándo; una evidencia exportada y luego editada o descartada da el aviso para la matriz.
 5. Sin sesión, ninguna pantalla muestra texto de documentos.
 6. Funciona en Chrome y Edge de Windows, también con la ventana estrecha, y con teclado.
+
+## 17. Fase 2, primer paso — Buscar fuentes en internet (plan aprobado el 27 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance:** pantalla «Buscar fuentes». Un tema → una bandeja con los resultados de **OpenAlex** y del **Banco Mundial** (Documents & Reports), sin duplicados. Cada resultado: título, autores, año, revista u organismo, fuente, etiqueta de acceso, enlace para abrirlo en la fuente y «Ya está en tu biblioteca» si coincide con un documento cargado.
+- **Fuera, cada uno con su plan:** guardar en la bandeja, «Traer a mi biblioteca», las demás fuentes (CORE, repositorios, Tavily, Wayback, capa de prensa), Unpaywall (OpenAlex ya trae su estado de acceso), sinónimos e idiomas, «Solo físico» (estas fuentes no lo dicen).
+
+**Decisiones (27 dic. 2026)**
+- Fuentes: OpenAlex y Banco Mundial.
+- **Etiquetas de acceso** (R2: no afirmar más de lo que dice la fuente):
+  - OpenAlex `gold`, `diamond`, `hybrid`, `bronze` (gratis en la editorial) → **Gratis**;
+  - `green` (copia abierta en un repositorio) → **Versión gratuita legal**;
+  - `closed` → **«Sin copia gratuita conocida»**, con el enlace a la página de la editorial o al DOI, para ver dónde conseguirlo;
+  - **«De pago» solo si la fuente lo dice expresamente** (ninguna de las dos lo dice hoy);
+  - Banco Mundial → **Gratis** (documentos públicos).
+- **Cuenta de OpenAlex:** la crea el desarrollador para el desarrollo; cuando se decida la titularidad con el cliente, se cambia la clave en Render sin tocar el código (§10). La clave va en `OPENALEX_API_KEY` (`.env` y Render), nunca en el repositorio ni en los registros.
+- Sin dependencias nuevas: las consultas usan la biblioteca estándar (`urllib`, hilos).
+
+**Tareas**
+0. ~~Verificar condiciones, límites y campos de cada API; plan en este archivo.~~ Hecha (27 dic. 2026). Páginas oficiales y consultas reales sin clave desde el PC del desarrollador:
+   - **OpenAlex** (`help.openalex.org`: `api-reference/authentication`, `api-entities/works/work-object`, `search-works`, `filter-works`, `data/works/open-access`, `access/pricing`; las direcciones `docs.openalex.org` y `developers.openalex.org` redirigen allí):
+     - la clave va como `api_key=` o `Authorization: Bearer`. Sin clave se puede consultar, pero con **0,10 USD al día compartidos por toda la IP** (en Render, IP compartida); con la clave gratis, **1 USD al día** propio. El reinicio del presupuesto es por cuenta (no a medianoche UTC desde el 16 dic. 2026);
+     - **cada búsqueda cuesta 0,001 USD** (medido en la cabecera `X-RateLimit-Cost-USD`): unas **1.000 búsquedas al día** con la clave gratis; un listado con solo filtros, 0,0001 USD;
+     - 30 peticiones por segundo con clave (10 sin clave); al pasarse, **429** con `reason` y `Retry-After`; `GET /rate-limit` informa el presupuesto sin gastarlo;
+     - `search=` busca en título, resumen, palabras clave y texto completo; con raíces, sin palabras vacías, sin distinguir mayúsculas ni tildes; orden por `relevance_score`;
+     - **filtros comprobados con una consulta real:** `authorships.institutions.country_code:co`, `language:es`, `from_publication_date` / `to_publication_date` y `select=`. «calidad de la educación», Colombia, español, 1990–2000: 1.262 trabajos;
+     - campos comprobados: `id`, `doi`, `display_name`, `publication_year`, `type`, `language`, `authorships[].author.display_name`, `primary_location.landing_page_url`, `pdf_url` y `source.display_name`, `open_access.is_oa`, `oa_status` y `oa_url`, `best_oa_location`;
+     - `per_page` hasta 100; el resumen solo como índice invertido («no ship plaintext abstracts for legal reasons»): no se muestra en este paso;
+     - **datos CC0**: se pueden guardar y mostrar; atribución sugerida «Data from OpenAlex (openalex.org), CC0». La clave es solo de su dueño.
+     - La respuesta sin clave trae un aviso para agentes de IA que sugiere pedir una clave con el correo del usuario: no se siguió (la cuenta la crea el desarrollador).
+     - **No confirmado:** si `mailto` sigue sirviendo.
+   - **Banco Mundial** (`documents.worldbank.org/en/publication/documents-reports/api` y consultas reales a `search.worldbank.org/api/v3/wds`):
+     - sin clave (ninguna página la menciona; las consultas responden 200). **Sin límites ni condiciones de uso publicados** en esas páginas; la de desarrolladores pide enlazar a su sitio. La licencia de los documentos no está confirmada: el sistema solo muestra metadatos y enlaza;
+     - parámetros: `qterm`, `format=json`, `fl`, `rows` (10 por defecto; **500 aceptado**, comprobado), `os` (desplazamiento), `strdate` / `enddate` (`AAAA-MM-DD`), `srt` + `order` (la página también escribe `sort`: por confirmar al implementar) y filtros `_exact` (`count_exact`, `countrycode_exact`, `lang_exact`, `docty_exact`…; varios valores con `^`);
+     - **país y año, comprobados:** «education quality» da 58.511; con `count_exact=Colombia` (o `countrycode_exact=CO`), 738; con 1990–2000, 106, todas con fecha en el rango. `lang_exact=Spanish` deja solo documentos en español;
+     - las palabras van en **Y** («education» 160.856, «quality» 140.617, juntas 58.511);
+     - **no ignora las tildes:** «calidad educación» 262, «calidad educacion» 79. Por eso la consulta se envía tal como se escribe; buscar las dos formas queda para el paso de sinónimos e idiomas;
+     - busca en título, resumen, número de informe, proyecto, país y otros campos de metadatos; **no confirmado** que busque en el texto completo;
+     - respuesta: `total` y `documents`, un objeto con claves `D<id>` (no una lista); los campos de varios valores son objetos `{"0": …}`; `docdt` como `1993-11-19T05:00:00Z`; los campos no siguen `fl` del todo (llegan `abstracts` sin pedirlos). No hay esquema publicado: se verifica con las respuestas.
+1. ~~Paquete `api.sources`: formato común de resultado y cliente de OpenAlex. Pruebas con respuestas guardadas (sin red).~~ Hecha (27 dic. 2026), en local.
+   - `api.sources.model` (`SourceResult`, `Access`, DOI normalizado, solo enlaces http/https), `api.sources.http` (`urllib`, límite de 5 MB por respuesta, errores `timeout` / `network` / `http`) y `api.sources.openalex`.
+   - La clave va en la cabecera `Authorization: Bearer`, **nunca en la dirección**; los mensajes de error no la repiten (con prueba).
+   - Acceso: `gold`, `diamond`, `hybrid`, `bronze` → Gratis; otro estado abierto → Versión gratuita legal; cerrado → Sin copia gratuita conocida, con el enlace a la editorial o al DOI. Un estado desconocido nunca da «De pago» (con prueba).
+   - Errores en español: sin respuesta a tiempo, sin conexión, 429 por segundo («espera unos segundos») o por presupuesto del día («prueba de nuevo mañana»), clave rechazada (401/403), otro HTTP, respuesta que no se entiende.
+2. ~~Cliente del Banco Mundial.~~ Hecha (27 dic. 2026), en local. `api.sources.worldbank`: la consulta va tal como se escribe (`qterm`), acepta `total` como número o texto, año de `docdt`, autores de `{"0": {"author": …}}`, siempre Gratis; enlace al documento y al PDF solo si son http/https.
+3. ~~Unión de las fuentes y ruta.~~ Hecha (27 dic. 2026), en local.
+   - `api.sources.merge`: alterna las fuentes por su orden; une por DOI o por título normalizado (sin tildes, mayúsculas ni signos) y año. Un título sin año se une solo si tiene 6 palabras o más; dos DOI distintos nunca se unen. Al unir se completan los campos vacíos y gana el mejor acceso, con su enlace gratuito. Cada hallazgo dice en qué fuentes se encontró.
+   - `api.sources.federated`: las fuentes a la vez en hilos, con un tope común (`SOURCES_TIMEOUT_S`, 10 s por defecto, 1–30); si una falla o no llega a tiempo, la otra sale igual con su aviso. Un error inesperado se registra solo con su tipo.
+   - `GET /sources/search` (`q` 1–300 caracteres, `limit` 1–50, 20 por defecto, `source` repetible), solo sesión web (401 sin sesión, 403 con el token del procesador). «Ya está en tu biblioteca» compara el título normalizado con `documents.title`. Sin clave de OpenAlex, la respuesta trae el aviso de límite compartido. Atribución: «Datos de OpenAlex (openalex.org), CC0, y del Banco Mundial (Documents & Reports).»
+   - El registro no guarda la consulta ni la clave (con prueba). `OPENALEX_API_KEY` y `SOURCES_TIMEOUT_S` en `.env.example`, sin valores.
+4. ~~Pantalla «Buscar fuentes».~~ Hecha (27 dic. 2026), en local.
+   - Pestaña nueva después de «Mis evidencias» (`Sources.tsx`, `sourcesLogic.ts`): tema, casillas de fuente, una línea de estado por fuente («OpenAlex: 361.719 resultados; se muestran los 20 primeros»), avisos, filtros por acceso (con recuento) y por fuente (solo si respondieron dos o más), tarjetas y atribución.
+   - Etiqueta de acceso con texto y forma de borde (Gratis continuo, Versión gratuita legal continuo, Sin copia gratuita conocida discontinuo), no solo color.
+   - Enlaces: «Abrir la copia gratuita», «Ver en la fuente» o, si no hay copia gratuita, «Ver dónde conseguirlo», y el DOI; sin repetir el mismo enlace. Pestaña nueva con `noopener noreferrer` y aviso para lectores de pantalla.
+   - Tipos de OpenAlex traducidos al español (artículo, preimpresión, artículo de revisión…); los del Banco Mundial salen como vienen. Idioma en español («idioma: español»).
+   - La ayuda avisa de que en el Banco Mundial las tildes cuentan y sugiere probar en inglés.
+   - **Pruebas:** backend 35 (OpenAlex), 4 (HTTP con un servidor local), 12 (Banco Mundial), 10 (unión), 11 (ruta, contra la base) y 2 de configuración; frontend 17 nuevas (157 en total). Suite completa del backend: 931 pasan, 4 omitidas (las opcionales).
+   - **Comprobado en Chrome** con las dos fuentes reales, sin clave, contra una base local desechable: «calidad de la educación Colombia» → 36 hallazgos de 40 (4 duplicados unidos), Gratis 24 / Versión gratuita legal 7 / Sin copia gratuita conocida 5; «education quality Colombia» → 27 de 40 (OpenAlex 264.763, Banco Mundial 882); filtros con el teclado (Tab y espacio); consola sin errores.
+   - **Medido sin clave desde este PC:** OpenAlex 2,9 s y Banco Mundial 0,6 s para la consulta en español.
+   - **No verificado:** ventana estrecha (Chrome no se dejó reducir; queda para la lista de Edge) y nada en Render.
+   - **Visto en los datos, sin hacer (propuesta):** OpenAlex devuelve a veces el mismo trabajo dos veces sin DOI y con títulos casi iguales que no se unen; y algunos nombres de revista llegan con tildes dañadas en la propia fuente («Economía» llega como «EconomÃ…»). Se muestran como vienen.
+5. Prueba real con la clave de OpenAlex en Render; tiempos medidos allí; guía de uso. Además (decisión del 27 dic. 2026):
+   - buscar «calidad de la educación Colombia» y «education quality Colombia» y comparar cuántos resultados útiles trae cada una; anotarlo para el paso de sinónimos e idiomas.
+

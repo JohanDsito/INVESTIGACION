@@ -6,6 +6,7 @@ import { Evidences } from "./Evidences";
 import { errorText } from "./parts";
 import { SaveEvidence } from "./SaveEvidence";
 import { Search } from "./Search";
+import { Sources } from "./Sources";
 import { Verify } from "./Verify";
 import { clearSession, loadSession, saveSession, userName, type Session, type User } from "./session";
 import type { DocumentsResponse, DocumentSummary, EvidenceSource, Lists } from "./types";
@@ -25,6 +26,7 @@ const SECTIONS = [
   { id: "buscar", label: "Buscar" },
   { id: "verificar", label: "Verificar cita" },
   { id: "evidencias", label: "Mis evidencias" },
+  { id: "fuentes", label: "Buscar fuentes" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -234,6 +236,11 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             <div hidden={saving !== null || section !== "verificar"}>
               <Verify api={api} documents={documents} onSaveEvidence={startSaving} />
             </div>
+            {visited.has("fuentes") && (
+              <div hidden={saving !== null || section !== "fuentes"}>
+                <Sources api={api} />
+              </div>
+            )}
             {visited.has("evidencias") && (
               <div hidden={saving !== null || section !== "evidencias"}>
                 <Evidences api={api} lists={lists} documents={documents} focus={focusEvidence} reloadKey={evidencesKey} />

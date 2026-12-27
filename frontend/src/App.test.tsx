@@ -337,4 +337,22 @@ describe("verificar cita en la aplicación", () => {
     await userEvent.click(screen.getByRole("button", { name: "Verificar cita" }));
     expect(screen.getByRole("status").textContent).toContain("No encontrada: no verificada");
   });
+
+  it("la pestaña «Buscar fuentes» abre la búsqueda en internet y conserva los hallazgos", async () => {
+    const { fetch } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+      "GET /sources/search?q=calidad&limit=20": () =>
+        json(200, { query: "calidad", sources: [], results: [], notes: [], attribution: "Datos de OpenAlex." }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Buscar fuentes" }));
+    expect(screen.getByRole("heading", { name: "Buscar fuentes en internet" })).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Tema de búsqueda"), "calidad");
+    await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
+    expect(await screen.findByText(/No se encontró nada/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mi biblioteca" }));
+    await userEvent.click(screen.getByRole("button", { name: "Buscar fuentes" }));
+    expect(screen.getByText(/No se encontró nada/)).toBeTruthy();
+  });
 });

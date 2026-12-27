@@ -219,6 +219,17 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     vencen en 1 hora.
   - Antes de cargar, la API comprueba que los dos archivos existan y midan lo declarado.
   - El registro anota `document_uploaded` o `document_replaced`, con `via: processor` o `web`.
+- `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank`, solo con sesión web
+  (Fase 2, «Buscar fuentes»).
+  - Consulta OpenAlex y el Banco Mundial a la vez, con un tope común de `SOURCES_TIMEOUT_S`
+    segundos (10 por defecto). Si una fuente falla, la otra sale igual y `sources[].message`
+    dice por qué.
+  - Devuelve `results` sin duplicados (por DOI o por título y año), con `access` (`free`,
+    `legal_free_copy`, `no_known_free_copy`; `paid` solo si la fuente lo dijera), `found_in` e
+    `in_library` (DOC_ID si el título coincide con un documento cargado).
+  - `OPENALEX_API_KEY` va en la cabecera `Authorization`, nunca en la dirección. Sin clave,
+    `notes` avisa del límite compartido.
+  - Ni la consulta ni la clave llegan a los registros.
 
 ## Configuración
 

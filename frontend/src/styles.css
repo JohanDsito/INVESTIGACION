@@ -1065,6 +1065,166 @@ button.link-back {
   }
 }
 
+/* --- Buscar fuentes en internet (CLAUDE.md §17) ----------------------------------------------
+   El acceso se dice con texto y con la forma del borde: continuo si hay copia gratuita, discontinuo
+   si la fuente no conoce ninguna. Nunca solo con color. */
+
+.access {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.access-free {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  border: 1px solid var(--ok-border);
+}
+
+.access-legal_free_copy {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-soft-border);
+}
+
+.access-no_known_free_copy {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1.5px dashed var(--border-strong);
+}
+
+.access-paid {
+  background: #fcebd9;
+  color: var(--approx-ink);
+  border: 1px solid #ebcba8;
+}
+
+.source-choice {
+  border: 0;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.source-status {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9375rem;
+}
+
+.access-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+}
+
+.access-filters fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.access-filters legend {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button.toggle {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Elegido: fondo, borde más grueso y una marca de texto (no solo el color). */
+button.toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border: 2px solid var(--accent);
+  color: var(--accent-ink);
+}
+
+button.toggle[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.toggle:not([aria-pressed="true"]):hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+  button.toggle[aria-pressed="true"]:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-hover);
+  }
+  a.link-button:hover {
+    background: var(--surface-2-hover);
+  }
+  a.link-button.primary:hover {
+    background: var(--accent-hover);
+  }
+}
+
+.source-card h3 {
+  margin: 0.6rem 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.source-meta {
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.source-found {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+
+a.link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 150ms ease;
+}
+
+a.link-button.primary {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.attribution {
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
 /* --- Ventana estrecha ----------------------------------------------------------------------- */
 
 @media (max-width: 760px) {

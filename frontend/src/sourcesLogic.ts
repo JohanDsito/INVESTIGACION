@@ -1,0 +1,102 @@
+// Buscar fuentes en internet (CLAUDE.md §17): dirección de la consulta, filtros y textos de cada tarjeta.
+import { plural } from "./logic";
+import type { AccessCode, SourceId, SourceResult, SourceStatus } from "./types";
+
+export const SOURCES: { id: SourceId; label: string; help: string }[] = [
+  { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
+  { id: "worldbank", label: "Banco Mundial", help: "documentos e informes del Banco Mundial" },
+];
+
+// Orden de las etiquetas de acceso en los filtros; «De pago» solo aparece si una fuente lo dice.
+export const ACCESS_ORDER: AccessCode[] = ["free", "legal_free_copy", "no_known_free_copy", "paid"];
+export const ACCESS_LABELS: Record<AccessCode, string> = {
+  free: "Gratis",
+  legal_free_copy: "Versión gratuita legal",
+  no_known_free_copy: "Sin copia gratuita conocida",
+  paid: "De pago",
+};
+
+export const SOURCES_LIMIT = 20;
+export const MAX_AUTHORS_SHOWN = 3;
+
+export function sourcesPath(q: string, sources: SourceId[], limit = SOURCES_LIMIT): string {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  // Con todas las fuentes no hace falta nombrarlas: la API las consulta todas.
+  if (sources.length < SOURCES.length) for (const s of sources) params.append("source", s);
+  return `/sources/search?${params.toString()}`;
+}
+
+export function accessCounts(results: SourceResult[]): Map<AccessCode, number> {
+  const counts = new Map<AccessCode, number>();
+  for (const r of results) counts.set(r.access, (counts.get(r.access) ?? 0) + 1);
+  return counts;
+}
+
+/** Los resultados cuyo acceso está elegido y que salieron de alguna fuente elegida. */
+export function filterResults(results: SourceResult[], access: Set<AccessCode>, sources: Set<SourceId>): SourceResult[] {
+  return results.filter((r) => access.has(r.access) && r.found_in.some((f) => sources.has(f.source)));
+}
+
+export function authorsText(r: SourceResult): string | null {
+  if (r.authors.length === 0) return null;
+  const shown = r.authors.slice(0, MAX_AUTHORS_SHOWN);
+  const rest = r.authors.length - shown.length + r.more_authors;
+  return rest > 0 ? `${shown.join("; ")} y ${plural(rest, "más", "más")}` : shown.join("; ");
+}
+
+export function metaText(r: SourceResult): string {
+  return [authorsText(r), r.year !== null ? String(r.year) : null, r.venue].filter(Boolean).join(" · ");
+}
+
+export function statusText(s: SourceStatus): string {
+  if (s.status === "error") return `${s.name}: ${s.message ?? "no respondió."}`;
+  if (s.total === null) return `${s.name}: ${plural(s.returned, "resultado", "resultados")}`;
+  if (s.total === 0) return `${s.name}: ningún resultado`;
+  const shown = s.returned < s.total ? `; se muestran los ${s.returned} primeros` : "";
+  return `${s.name}: ${plural(s.total, "resultado", "resultados")}${shown}`;
+}
+
+// Idiomas: OpenAlex da el código ISO («es»), el Banco Mundial el nombre en inglés («Spanish»).
+const LANGUAGES: Record<string, string> = {
+  es: "español", spanish: "español", en: "inglés", english: "inglés", fr: "francés", french: "francés",
+  pt: "portugués", portuguese: "portugués", de: "alemán", german: "alemán", it: "italiano", italian: "italiano",
+};
+
+// Tipos de OpenAlex más comunes; los del Banco Mundial son su propia clasificación y se dejan tal cual.
+const OPENALEX_TYPES: Record<string, string> = {
+  article: "artículo", preprint: "preimpresión", book: "libro", "book-chapter": "capítulo de libro",
+  dissertation: "tesis", report: "informe", review: "artículo de revisión", dataset: "conjunto de datos", editorial: "editorial",
+  letter: "carta", other: "otro",
+};
+
+export function languageName(code: string | null): string | null {
+  if (!code) return null;
+  return LANGUAGES[code.trim().toLowerCase()] ?? code;
+}
+
+export function typeName(r: SourceResult): string | null {
+  if (!r.doc_type) return null;
+  const fromOpenAlex = r.found_in.length > 0 && r.found_in[0].source === "openalex";
+  return fromOpenAlex ? (OPENALEX_TYPES[r.doc_type] ?? r.doc_type) : r.doc_type;
+}
+
+export function foundInText(r: SourceResult): string {
+  const names = [...new Set(r.found_in.map((f) => f.name))];
+  return `Encontrado en ${names.join(" y ")}`;
+}
+
+/** Enlaces de la tarjeta, en orden: la copia gratuita, la página en la fuente y el DOI (sin repetir). */
+export function resultLinks(r: SourceResult): { href: string; label: string }[] {
+  const links: { href: string; label: string }[] = [];
+  const seen = new Set<string>();
+  const add = (href: string | null, label: string) => {
+    if (href && !seen.has(href)) {
+      seen.add(href);
+      links.push({ href, label });
+    }
+  };
+  add(r.free_url, "Abrir la copia gratuita");
+  add(r.url, r.access === "no_known_free_copy" || r.access === "paid" ? "Ver dónde conseguirlo" : "Ver en la fuente");
+  add(r.doi_url, `DOI ${r.doi}`);
+  return links;
+}
