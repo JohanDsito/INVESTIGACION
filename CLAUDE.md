@@ -1001,7 +1001,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Visto en los datos, sin hacer (propuesta):** OpenAlex devuelve a veces el mismo trabajo dos veces sin DOI y con títulos casi iguales que no se unen; y algunos nombres de revista llegan con tildes dañadas en la propia fuente («Economía» llega como «EconomÃ…»). Se muestran como vienen.
 5. Prueba real con la clave de OpenAlex en Render; tiempos medidos allí; guía de uso. Además (decisión del 27 dic. 2026):
    - buscar «calidad de la educación Colombia» y «education quality Colombia» y comparar cuántos resultados útiles trae cada una; anotarlo para el paso de sinónimos e idiomas.
-   - **En curso (27 dic. 2026).** Push de `b720064` y `ae5baa2`; Render publicó el paquete nuevo y `/sources/search` sin sesión da 401. La clave del desarrollador está en el `.env` y en Render (comprobado en `GET /rate-limit` de OpenAlex, sin mostrarla: presupuesto de 1 USD al día).
+   - **Hecha (27 dic. 2026; detalle al final de esta tarea).** Push de `b720064` y `ae5baa2`; Render publicó el paquete nuevo y `/sources/search` sin sesión da 401. La clave del desarrollador está en el `.env` y en Render (comprobado en `GET /rate-limit` de OpenAlex, sin mostrarla: presupuesto de 1 USD al día).
    - **Comparación español / inglés** (desde este PC, con la clave, 20 resultados por fuente; clasificación de Claude por el título, **no revisada por el investigador**; «útil» = trata de la calidad de la educación en Colombia):
 
      | | «calidad de la educación Colombia» | «education quality Colombia» |
@@ -1018,6 +1018,28 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - **Problema de la unión, visto aquí:** el Banco Mundial tiene varios documentos distintos con el mismo título y año (planes de compras sucesivos del proyecto PACES), y la unión por título los junta en uno (hasta 6 en una tarjeta, que enlaza solo a uno). **Corregido (aprobado el 27 dic. 2026):** dos registros de la misma fuente con identificadores distintos ya no se unen por título, salvo en OpenAlex, donde sí son duplicados (en español unió 3 registros del mismo artículo); `TITLE_DUPLICATES_WITHIN` en `api.sources.merge`, con 4 pruebas. Con las mismas consultas: 36 → 37 hallazgos en español y 27 → 39 en inglés (cada plan de compras en su tarjeta: más ruido a la vista, pero ningún documento escondido). La unión entre fuentes sigue (el informe de 2008, OpenAlex + Banco Mundial).
      - El idioma lo da la fuente y a veces no corresponde: el Banco Mundial marca «English» documentos con título en español.
      - **Para el paso de sinónimos e idiomas:** conviene buscar en los dos idiomas a la vez y unir los resultados.
+   - **Comparación por idioma con la versión de los posibles duplicados** (27 dic. 2026, desde este PC, con la clave, 20 por fuente = 40 resultados por búsqueda; se cuentan los **primeros 20 de la lista**, en el orden en que se muestran, con los posibles duplicados debajo de su parecido). Clasificación de Claude por el título, **no revisada por el investigador**: «útil» = trata de la calidad de la educación en Colombia (cualquier nivel) o de un programa o política para mejorarla; «dudoso» = educación en Colombia sin tratar la calidad, o tema vecino; «no útil» = administrativo o de otro tema.
+
+     | | «calidad de la educación Colombia» | «education quality Colombia» |
+     |---|---|---|
+     | Total en OpenAlex / Banco Mundial | 361.719 / 76 | 264.763 / 882 |
+     | Posibles duplicados marcados (de 40) | 4 | 14 |
+     | Primeros 20: útiles / dudosos / no útiles | **14 / 2 / 4** | **9 / 2 / 9** |
+     | Útiles sin contar los posibles duplicados (obras distintas) | 11 | 7 |
+     | OpenAlex en los primeros 20 (útiles / dudosos / no útiles) | 11 / 0 / 0 | 6 / 1 / 1 |
+     | Banco Mundial en los primeros 20 | 3 / 2 / 4 | 3 / 1 / 8 |
+     | Tiempo OpenAlex / Banco Mundial | 1,6 / 0,5 s | 0,8 / 0,4 s |
+
+     - **En las dos búsquedas:** ningún registro igual (mismo identificador, DOI o título y año). Sí **dos obras probables en dos idiomas**, con títulos distintos: el informe del Banco Mundial de 2008 sobre la calidad de la educación en Colombia (en español en una búsqueda y en inglés en la otra) y un trabajo de 2011 sobre el efecto de la educación en la calidad del empleo (por título y año; no comprobado que sea la misma obra). La marca de posibles duplicados no las ve, porque compara títulos.
+     - **OpenAlex en español es lo más útil** (11 de 11 en los primeros 20): artículos y tesis colombianos sobre calidad por nivel (primaria, secundaria, básica y media, superior). En inglés trae otra literatura (revistas internacionales, aseguramiento de la calidad en educación superior, educación rural) y algo fuera de tema («calidad del empleo», educación física).
+     - **El ruido viene del Banco Mundial y cambia con el idioma:** en inglés, **16 de sus 20 resultados son planes de compras** del proyecto PACES (12 marcados como posibles duplicados); en español, 10 de 20 son documentos administrativos de proyectos (auditoría, planes de pueblos indígenas, de reasentamiento y ambientales, ayudas memoria) y ningún plan de compras.
+     - **Para el paso de sinónimos e idiomas:** buscar en los dos idiomas da obras distintas casi sin solaparse; conviene lanzar las dos y marcar las versiones en otro idioma de una misma obra, algo que la comparación por título no detecta.
+   - **Tipos de documento del Banco Mundial** (verificado con consultas reales el 27 dic. 2026; base de la propuesta de filtro, **no implementada**):
+     - cada documento trae `docty` (tipo detallado, p. ej. «Procurement Plan», «Policy Research Working Paper») y `majdocty` (grupo grande). Grupos en toda la colección: Project Documents (457.566), Publications & Research (133.943), Economic & Sector Work (14.394), Board Documents (13.985), Publications (12.293), Country Focus (2.628), vacío (485), Analytic & Advisory Work (2). Un documento puede estar en dos grupos («Publications; Publications & Research»);
+     - `fct=docty_exact` o `fct=majdocty_exact` devuelve el recuento por tipo para una consulta (en `documents.facets`); `majdocty_exact` y `docty_exact` filtran, con varios valores en O separados por `^`;
+     - **no hay exclusión**: `!` o `-` delante del valor dan 0, y `NOT` dentro de `qterm` no excluye. Dos filtros de campos distintos en la misma consulta van en Y (grupos de estudios + tipos de proyecto: 0);
+     - los planes de compras, los documentos ambientales, de salvaguardas, auditorías y acuerdos son de «Project Documents», pero en ese grupo también están las evaluaciones y el diseño de los proyectos (informes de terminación y su revisión, documentos de evaluación inicial, informes de desempeño), útiles para la tesis (p. ej., el proyecto de calidad de Cundinamarca);
+     - con solo estudios (Publications & Research, Publications, Economic & Sector Work, Country Focus): «education quality Colombia» 350 y «calidad de la educación Colombia» 14; con solo evaluaciones y diseño de proyectos: 230 y 0.
    - **Posibles duplicados: se muestra todo y se etiqueta** (decisión del desarrollador, 27 dic. 2026; **reemplaza la unión de la tarea 3** y la corrección anterior). «Que todo lo investigado se muestre, con su etiqueta, y que el cliente escoja qué hacer.»
      - `api.sources.duplicates` (sustituye a `api.sources.merge`): cada registro de cada fuente es un resultado numerado; los parecidos llevan `duplicate` (número del parecido, motivo y etiqueta en español) y salen justo debajo de él. `possible_duplicates` los cuenta.
      - Motivos, del más seguro al menos: mismo DOI; mismo título y año; mismo título con un año ausente (6 palabras o más); título igual o casi igual con DOI distinto («puede ser otra versión»); solo cambian artículos o preposiciones; un título es el comienzo del otro (4 palabras con contenido o más en el corto).
@@ -1034,5 +1056,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      | «education quality Colombia» | 0,6 s | 0,5 s | 0,7 s |
 
    - Guía de uso: apartado 8, «Buscar fuentes en internet».
-   - **No verificado:** la versión con los posibles duplicados en Render (falta subirla) y la ventana estrecha de esta pantalla (la nota y la sangría tienen su regla para ventanas de 760 px o menos).
+   - **Comprobado en Render** (27 dic. 2026, push de `50d120a` y `393e562`; paquete `index-9ltWa3wK.js`; sesión `investigador` iniciada por el desarrollador en la pestaña de Claude): `/health` 200 y `/sources/search` sin sesión 401; «education quality Colombia» → 40 resultados, 14 marcados, en 1,5 s; «Ir al n.º 10» (con el ratón) lleva el foco a la tarjeta 10 y la deja a la vista; «Ocultar posibles duplicados (14)» deja 26 de 40 («Se muestran 26 de 40 resultados (filtros activos)») y, con la barra espaciadora, vuelve a 40, con el foco en el botón; consola sin errores.
+   - **Ventana estrecha, simulada** (Chrome no deja reducir la ventana y bloquea la emergente): la página limitada a 390 px con las reglas de 760 y 480 px aplicadas sin condición. Ningún elemento se sale de los 390 px; la sangría de los posibles duplicados baja a 12 px; la nota, los filtros y el botón de ocultar se reparten en varias líneas y se leen. **No es una ventana real:** queda para la lista de Edge.
+   - **Tarea 5 hecha (27 dic. 2026).**
 
