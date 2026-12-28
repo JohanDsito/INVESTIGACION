@@ -1233,7 +1233,26 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - sin nada que buscar: «No se hizo la búsqueda en inglés: ninguna palabra de la consulta está en el glosario.»; `same_as_source` dice si la versión en inglés es igual a la española (p. ej., solo «Colombia ICFES»), para no repetir la búsqueda (tarea 3).
    - Con el vocabulario inicial, los cuatro temas de la tarea 0 se traducen igual que en la medición, sin palabras quitadas; «Colombia calidad de la educación» → «Colombia education quality».
    - **Pruebas:** 37 unitarias y 2 contra la base.
-3. Búsqueda en los dos idiomas: estado por fuente e idioma, marca del idioma en cada resultado, mismo registro una sola vez.
+3. ~~Búsqueda en los dos idiomas: estado por fuente e idioma, marca del idioma en cada resultado, mismo registro una sola vez.~~ Hecha (28 dic. 2026), en local. Detalle en `docs/api.md` (`/sources/search`).
+   - `api.sources.federated.search_languages`: las dos versiones en cada fuente a la vez, con el mismo tope de 10 s; el grupo de hilos compartido pasa de 8 a 16 (4 fuentes × 2 idiomas por búsqueda).
+   - `api.sources.bilingual.merge_languages`: en cada fuente se alternan los idiomas (es 1, en 1, es 2…); el mismo registro (misma fuente e identificador) con las dos versiones sale una vez, con `found_with: ["es", "en"]`. Dentro de un idioma no se quita nada, como antes. La marca de posibles duplicados sigue igual y ve el mismo DOI en dos idiomas.
+   - Ruta: `english` (activo por defecto) y `q_en` (la versión corregida, tal como se escribe). Bloque `english` con la versión, su origen, si se buscó, las traducciones propuestas, las palabras quitadas, los nombres conservados y los avisos; `sources[].languages` con estado y total de cada idioma; `found_with` en cada resultado. Una fuente bloqueada en cualquiera de los dos idiomas tiene su enlace manual.
+   - **Decisión de detalle (28 dic. 2026, a revisar con el desarrollador):** no se busca en inglés si solo quedan nombres propios o siglas que no cambian («Colombia gestión escolar» → «Colombia»): esa búsqueda traería cualquier cosa de Colombia. Aviso: «No se hizo la búsqueda en inglés: solo quedaban nombres propios o siglas que no cambian («Colombia»). Agrega al glosario las demás palabras o escribe la versión en inglés.» Una exclusión traducida («-docente») no cuenta como traducción.
+   - Tampoco se busca dos veces si la versión en inglés es igual a la española.
+   - **Pruebas:** 8 unitarias de la unión y de «traduce algo», 12 nuevas de la ruta (las 22 anteriores pasan sin cambios: sin glosario, solo se busca en español).
+   - **Con las fuentes reales** (desde este PC, con la clave, 20 por fuente e idioma, traducción con el vocabulario inicial; funciones, sin la ruta): las 8 consultas de cada búsqueda respondieron, en 0,8–1,6 s en total.
+
+     | Consulta → versión en inglés | Resultados | En los dos idiomas | Posibles duplicados |
+     |---|---|---|---|
+     | «calidad de la educación Colombia» → «education quality Colombia» | 140 | 0 | 25 |
+     | «evaluación docente» → «teacher evaluation» | 129 | 0 | 9 |
+     | «pruebas Saber» → «Saber tests» | 126 | 2 | 12 |
+     | «acreditación de alta calidad» → «high quality accreditation» | 120 | 0 | 15 |
+
+   - **No verificado:** en Render. **No se sube hasta la tarea 5:** con el glosario ya cargado en Supabase, la pantalla actual mostraría los resultados en inglés sin su marca de idioma.
 4. Rutas del glosario y de los sinónimos, con registro de acciones.
 5. Pantalla: campo «En inglés», aviso de lo quitado con «Agregar al glosario», filtro por idioma; pestaña «Vocabulario».
 6. Prueba real en local y en Render; guía de uso. 0018 y el vocabulario inicial en Supabase **solo con confirmación del desarrollador**, mostrando antes la comparación de la lista de acciones.
+   - **0018 y el vocabulario inicial, aplicados en Supabase (28 dic. 2026, con confirmación del desarrollador):** comparación aprobada (15 acciones iguales y 8 nuevas). `migrar` aplicó 0018 sin errores y repetirlo no cambia nada; `cargar-glosario`: 79 pares nuevos, todos «propuesto, por revisar». Comprobado en solo lectura: `glossary_terms` con RLS y sin políticas, `anon` y `authenticated` sin permisos; `synonym_terms.status` NOT NULL, «confirmed» por defecto; la regla de acciones con 23 y validada; 18 filas en el registro; 12,7 MB (2,5 %).
+   - **Push de `df23fb6`, `b471c8c` y `848f2ef` (28 dic. 2026):** ninguna ruta de esas versiones usa el glosario ni el estado de los sinónimos (solo el comando `cargar-glosario`). Después: `/health` 200; `/search` y `/sources/search` sin sesión, 401; `search()` y `verify()` contra Supabase desde este PC, en solo lectura, sin errores (0 resultados: la base no tiene documentos). **Pendiente:** buscar con sesión en Render (biblioteca y fuentes).
+   - Suite completa sola, sin otras pruebas a la vez: 1.153 pasan, 4 omitidas, también `test_medicion_tool_db.py` (había fallado una vez con otras pruebas corriendo en paralelo).

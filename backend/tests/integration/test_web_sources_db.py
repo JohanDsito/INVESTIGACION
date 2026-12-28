@@ -67,6 +67,9 @@ class Sources:
         self.wb = [wb_doc("11", "La calidad de la educación en Colombia")]
         self.eric, self.lar, self.bodies = [], [], {}
         self.errors, self.delay, self.calls = {}, {}, []
+        # Versión en inglés (§19): una petición cuya dirección lleva «quality» recibe estas listas
+        self.english = {"openalex": None, "worldbank": None, "eric": None, "lareferencia": None}
+        self.english_errors = {}
         self.lock = threading.Lock()
 
     def __call__(self, url, headers, timeout):
@@ -74,8 +77,13 @@ class Sources:
         with self.lock:
             self.calls.append((host, url, dict(headers), timeout))
         time.sleep(self.delay.get(host, 0))
+        english = "quality" in url.lower()
+        if english and host in self.english_errors:
+            raise self.english_errors[host]
         if host in self.errors:
             raise self.errors[host]
+        if english and self.english[host] is not None:
+            return self.english[host]
         if host in self.bodies:
             return self.bodies[host]
         if host == "openalex":
@@ -361,3 +369,163 @@ def test_the_attribution_names_every_source(setup):
     attribution = _get(client, token).json()["attribution"]
     for name in ("OpenAlex", "Banco Mundial", "ERIC", "LA Referencia"):
         assert name in attribution
+
+
+# --- Español e inglés a la vez (§19, tarea 3) -------------------------------------------------------
+
+
+def _glossary(db, *pairs):
+    with psycopg.connect(db) as conn:
+        for es, en, status in pairs:
+            conn.execute(
+                "INSERT INTO glossary_terms (term_es, term_en, origin, status, confirmed_at) VALUES "
+                "(%s, %s, 'user', %s, CASE WHEN %s = 'confirmed' THEN now() END)",
+                (es, en, status, status),
+            )
+
+
+def _oa_body(*works, count=264):
+    return json.dumps({"meta": {"count": count}, "results": list(works)}).encode()
+
+
+def _queries(sources, host):
+    return [c[1] for c in sources.calls if c[0] == host]
+
+
+def test_without_glossary_terms_only_spanish_is_searched(setup):
+    client, sources, token, _ = setup
+    body = _get(client, token).json()
+    assert len(sources.calls) == 4  # una consulta por fuente
+    eng = body["english"]
+    assert (eng["searched"], eng["query"], eng["origin"]) == (False, "", "glossary")
+    assert eng["dropped"] == ["calidad", "educación"]
+    assert "No se hizo la búsqueda en inglés: ninguna palabra de la consulta está en el glosario." in eng["notices"]
+    assert all(r["found_with"] == ["es"] for r in body["results"])
+    assert [lang["language"] for lang in body["sources"][0]["languages"]] == ["es"]
+
+
+def test_each_source_gets_both_versions(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    sources.english["openalex"] = _oa_body(oa_work("W1", "Determinantes de la calidad de la educación"),
+                                           oa_work("W7", "Education quality in Latin America"))  # fmt: skip
+    body = _get(client, token).json()
+    for host in ("openalex", "worldbank", "eric", "lareferencia"):
+        assert len(_queries(sources, host)) == 2, host
+    assert any("education+quality" in u or "education%20quality" in u for u in _queries(sources, "openalex"))
+    eng = body["english"]
+    assert (eng["searched"], eng["query"], eng["origin"]) == (True, "education quality", "glossary")
+    assert eng["proposed"] == [{"written": "calidad de la educación", "term_es": "calidad de la educación",
+                                "term_en": "education quality"}]  # fmt: skip
+    oa = body["sources"][0]
+    assert [(x["language"], x["status"], x["total"], x["query"]) for x in oa["languages"]] == [
+        ("es", "ok", 361, "calidad de la educación"), ("en", "ok", 264, "education quality")]  # fmt: skip
+    assert oa["total"] == 361 and oa["status"] == "ok"
+    found = {r["source_id"]: r["found_with"] for r in body["results"] if r["source"] == "openalex"}
+    assert found["W1"] == ["es", "en"]  # el mismo registro con las dos versiones: una sola vez
+    assert found["W7"] == ["en"] and found["W2"] == ["es"]
+    assert [r["source_id"] for r in body["results"]].count("W1") == 1
+
+
+def test_languages_alternate_in_the_list(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad", "quality", "confirmed"))
+    sources.oa = [oa_work("E1", "Primero en español"), oa_work("E2", "Segundo en español")]
+    sources.english["openalex"] = _oa_body(oa_work("I1", "First in English"), oa_work("I2", "Second in English"))
+    body = client.get("/sources/search", params={"q": "calidad", "source": "openalex"},
+                      headers={"Authorization": f"Bearer {token}"}).json()  # fmt: skip
+    assert [r["source_id"] for r in body["results"]] == ["E1", "I1", "E2", "I2"]
+    assert body["english"]["proposed"] == []  # confirmada: no va como «por revisar»
+
+
+def test_the_researcher_can_correct_the_english_version(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    body = _get(client, token, q_en="  school   quality ", source="openalex").json()
+    eng = body["english"]
+    assert (eng["searched"], eng["query"], eng["origin"]) == (True, "school quality", "edited")
+    assert eng["proposed"] == [] and eng["dropped"] == [] and eng["notices"] == []
+    assert any("school+quality" in u or "school%20quality" in u for u in _queries(sources, "openalex"))
+
+
+def test_english_can_be_turned_off(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    body = _get(client, token, english="false").json()
+    assert len(sources.calls) == 4
+    assert body["english"]["searched"] is False
+    assert body["english"]["notices"] == ["La búsqueda en inglés está desactivada."]
+
+
+def test_corrected_version_equal_to_spanish_is_searched_once(setup):
+    client, sources, token, _ = setup
+    body = _get(client, token, q_en="Calidad de la Educacion").json()
+    assert len(sources.calls) == 4
+    assert body["english"]["notices"] == ["La versión en inglés es igual a la española: se buscó una sola vez."]
+
+
+def test_only_names_left_is_not_searched_in_english(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("Colombia", "Colombia", "proposed"))
+    body = client.get("/sources/search", params={"q": "Colombia gestión escolar"},
+                      headers={"Authorization": f"Bearer {token}"}).json()  # fmt: skip
+    assert len(sources.calls) == 4
+    eng = body["english"]
+    assert eng["searched"] is False and eng["query"] == "Colombia"
+    assert eng["dropped"] == ["gestión", "escolar"]
+    assert any(n.startswith("No se hizo la búsqueda en inglés: solo quedaban nombres propios") and "«Colombia»" in n
+               for n in eng["notices"])  # fmt: skip
+
+
+def test_dropped_words_come_with_their_notice(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad", "quality", "proposed"))
+    body = client.get("/sources/search", params={"q": "gestión de la calidad ICFES", "source": "eric"},
+                      headers={"Authorization": f"Bearer {token}"}).json()  # fmt: skip
+    eng = body["english"]
+    assert eng["query"] == "quality ICFES" and eng["searched"] is True
+    assert eng["dropped"] == ["gestión"] and eng["kept"] == ["ICFES"]
+    assert "No se incluyó «gestión» en la búsqueda en inglés: no está en el glosario." in eng["notices"]
+    assert "Se dejó igual en la búsqueda en inglés: «ICFES» (nombre propio o sigla)." in eng["notices"]
+
+
+def test_a_failure_in_one_language_keeps_the_other(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    sources.english_errors["openalex"] = FetchError("timeout")
+    body = _get(client, token).json()
+    oa = body["sources"][0]
+    assert oa["status"] == "ok" and oa["message"] is None
+    assert [(x["language"], x["status"]) for x in oa["languages"]] == [("es", "ok"), ("en", "error")]
+    assert oa["languages"][1]["message"] == "OpenAlex no respondió a tiempo."
+    assert any(r["source"] == "openalex" for r in body["results"])
+
+
+def test_blocked_in_english_gives_the_manual_link(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    sources.english["lareferencia"] = b"<html>verifica que no eres un robot</html>"
+    body = _get(client, token).json()
+    lar = next(s for s in body["sources"] if s["source"] == "lareferencia")
+    assert [(x["language"], x["status"]) for x in lar["languages"]] == [("es", "ok"), ("en", "blocked")]
+    assert any("lareferencia" in link["url"] for link in body["manual_links"])
+
+
+def test_both_languages_share_the_time_limit(setup, migrated_db):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    sources.delay["worldbank"] = 1.5  # el límite de la prueba es 2 s: las dos versiones a la vez caben
+    start = time.perf_counter()
+    body = _get(client, token).json()
+    assert time.perf_counter() - start < 3
+    wb = next(s for s in body["sources"] if s["source"] == "worldbank")
+    assert [x["status"] for x in wb["languages"]] == ["ok", "ok"]
+
+
+def test_the_english_query_is_not_logged(setup, migrated_db, caplog):
+    client, sources, token, _ = setup
+    _glossary(migrated_db, ("calidad de la educación", "education quality", "proposed"))
+    sources.errors["eric"] = RuntimeError("roto")
+    with caplog.at_level(logging.DEBUG):
+        _get(client, token, q_en="secret english words")
+    assert "secret english words" not in caplog.text and "calidad de la educación" not in caplog.text

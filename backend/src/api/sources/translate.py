@@ -26,7 +26,7 @@ Sin red ni base: el glosario llega como lista (:func:`api.glossary.active_entrie
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from api.glossary import norm_term
 
@@ -60,6 +60,7 @@ class UsedTerm:
     term_en: str
     status: str
     entry_id: int
+    excluded: bool = False  # salió de una exclusión («-docente»)
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,12 @@ class Translation:
     @property
     def is_empty(self) -> bool:
         return not self.has_positive
+
+    @property
+    def translates_something(self) -> bool:
+        """Algún término del glosario cambió al pasar a inglés. Si no (p. ej., «Colombia gestión» →
+        «Colombia»), la versión en inglés solo repetiría nombres propios y traería cualquier cosa."""
+        return any(norm_term(u.term_en) != norm_term(u.term_es) for u in self.used if not u.excluded)
 
     @property
     def same_as_source(self) -> bool:
@@ -226,12 +233,12 @@ def translate(text: str, entries: list[GlossaryEntry]) -> Translation:
     has_positive = False
     spanish_positive = False
 
-    def emitted(items):
+    def emitted(items, excluded=False):
         """Las partes que pasan a inglés; anota lo usado y lo que se dejó igual."""
         out = []
         for kind, value in items:
             if kind == "term":
-                used.append(value)
+                used.append(replace(value, excluded=True) if excluded else value)
                 out.append(value.term_en)
             elif kind in ("keep", "number"):
                 if kind == "keep":
@@ -301,7 +308,7 @@ def translate(text: str, entries: list[GlossaryEntry]) -> Translation:
                     f"La frase «{seg}» no se excluyó en la búsqueda en inglés: no está completa en el glosario."
                 )
             continue
-        out = emitted(items)
+        out = emitted(items, excluded=True)
         if not out:
             continue
         joined = " ".join(out)

@@ -7,6 +7,9 @@ tiempo sigue hasta que su propia espera de red lo corte; su respuesta se descart
 Una fuente que rechaza al programa o pide una verificación de bots (:class:`SourceBlocked`) queda con
 ``blocked``: no se esquiva ni se reintenta, y se deja un aviso en el registro (sin la búsqueda) para el
 desarrollador (§18).
+
+Español e inglés a la vez (§19, tarea 3): :func:`search_languages` lanza las dos versiones de la búsqueda
+juntas, con el mismo tiempo máximo común; cada fuente e idioma tiene su propio estado.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ _TIMEOUT_MESSAGES = {
     "lareferencia": "LA Referencia no respondió a tiempo.",
 }
 log = logging.getLogger("api.sources")
-_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="fuentes")
+_POOL = ThreadPoolExecutor(max_workers=16, thread_name_prefix="fuentes")  # 4 fuentes × 2 idiomas, y margen
 
 
 @dataclass(frozen=True)
@@ -66,10 +69,32 @@ def search_sources(
     timeout: float,
     worldbank_scope: str = "all",
 ) -> tuple[list[SourcePage], list[SourceStatus]]:
-    futures = {s: _POOL.submit(_ask, s, query, fetch, openalex_key, limit, timeout, worldbank_scope) for s in sources}
+    return search_languages(
+        {"es": query}, sources=sources, fetch=fetch, openalex_key=openalex_key, limit=limit, timeout=timeout,
+        worldbank_scope=worldbank_scope,
+    )["es"]  # fmt: skip
+
+
+def search_languages(
+    queries: dict[str, str],
+    *,
+    sources: tuple[str, ...] = SOURCES,
+    fetch: Fetch,
+    openalex_key: str | None,
+    limit: int,
+    timeout: float,
+    worldbank_scope: str = "all",
+) -> dict[str, tuple[list[SourcePage], list[SourceStatus]]]:
+    """Cada versión de la búsqueda (``{"es": …, "en": …}``) en cada fuente, todas a la vez."""
+    futures = {
+        (lang, s): _POOL.submit(_ask, s, query, fetch, openalex_key, limit, timeout, worldbank_scope)
+        for lang, query in queries.items()
+        for s in sources
+    }
     wait(futures.values(), timeout=timeout)
-    pages, statuses = [], []
-    for source, future in futures.items():
+    out: dict[str, tuple[list[SourcePage], list[SourceStatus]]] = {lang: ([], []) for lang in queries}
+    for (lang, source), future in futures.items():
+        pages, statuses = out[lang]
         if not future.done():
             future.cancel()
             statuses.append(SourceStatus(source, False, None, 0, _TIMEOUT_MESSAGES[source]))
@@ -89,4 +114,4 @@ def search_sources(
             continue
         pages.append(page)
         statuses.append(SourceStatus(source, True, page.total, len(page.results), None))
-    return pages, statuses
+    return out

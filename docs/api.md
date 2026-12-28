@@ -266,6 +266,26 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
   - **Apagar una fuente sin tocar el código:** en Render, `SOURCES_DISABLED=lareferencia` (varias,
     separadas por comas). Un nombre que no existe impide arrancar, con un mensaje en español. Es lo
     previsto si LA Referencia bloquea al servidor (§18 de `CLAUDE.md`).
+  - **Español e inglés a la vez** (§19 de `CLAUDE.md`): `english=true` (por defecto) y `q_en=…`
+    (opcional, hasta 300 caracteres).
+    - Sin `q_en`, la versión en inglés sale del glosario (`api.sources.translate`, con las entradas no
+      borradas de `glossary_terms`); con `q_en`, se usa tal como la escribió el investigador.
+    - Cada fuente recibe las dos versiones a la vez, con el mismo tope, y `limit` resultados por fuente
+      **y por idioma**.
+    - `english` = `{query, origin ("glossary" | "edited"), searched, proposed: [{written, term_es,
+      term_en}], dropped, kept, notices}`. `proposed`: traducciones del glosario aún «por revisar»;
+      `dropped`: palabras que no están en el glosario y no pasaron a inglés (para «Agregar al
+      glosario»); `kept`: nombres propios y siglas que se dejaron igual.
+    - No se busca en inglés (`searched: false`, con su aviso) si está desactivado, si la versión queda
+      vacía, si es igual a la española o si solo quedan nombres propios o siglas que no cambian.
+    - `sources[].languages` = lista de `{language, query, status, total, returned, message}`, una por
+      versión buscada. `sources[].status` es `ok` si respondió con alguna; `total` y `message` son los
+      de la versión en español.
+    - Cada resultado lleva `found_with` (`["es"]`, `["en"]` o `["es", "en"]`). En cada fuente se alternan
+      los dos idiomas; el mismo registro (misma fuente e identificador) encontrado con las dos versiones
+      sale una sola vez (`api.sources.bilingual`).
+    - Una fuente que bloquea con cualquiera de las dos versiones tiene su enlace manual.
+    - Ni la versión en inglés llega a los registros.
 
 ## Configuración
 
