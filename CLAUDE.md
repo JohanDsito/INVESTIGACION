@@ -1086,6 +1086,11 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Etiqueta nueva «Acceso no indicado por la fuente»** (R2): si una fuente no dice nada del acceso, nunca «Gratis».
 - **CORE:** la cuenta la crea el desarrollador para el desarrollo; con la titularidad decidida, se cambia la clave en Render.
 - **Después de estas fuentes**, cada uno con su plan: español e inglés a la vez; «Traer más»; filtros por años y país.
+- **Regla para toda fuente nueva** (27 dic. 2026): antes de la primera consulta se leen su `robots.txt` y sus condiciones de uso. Si prohíben el acceso automático, **no se consulta**.
+- **CEPAL:** no se usa su API (su `robots.txt` lo prohíbe). Se cubre con OpenAlex, que indexa sus series, y con un enlace «Buscar en el repositorio de la CEPAL» que abre el investigador en su navegador.
+- **CORE: posible fuente futura, requiere licencia.** Fuera por ahora; nada depende de una respuesta suya. Su contenido se cubre en parte con las copias abiertas de OpenAlex («Otras copias») y con LA Referencia.
+- **Etiquetas aprobadas:** ERIC con texto completo → «Gratis», con el PDF de ERIC; ERIC sin él → «Acceso no indicado por la fuente», con la ficha y el enlace de la editorial. LA Referencia `openAccess` → «Versión gratuita legal»; embargado, restringido o cerrado → «Sin copia gratuita conocida»; sin dato → «Acceso no indicado por la fuente».
+- **LA Referencia, consultas moderadas:** una por búsqueda y por página, con un User-Agent que identifica el sistema y sin reintentos. Si desde Render responde con bloqueo o verificación de bots, no se esquiva: se desactiva, se muestra un enlace manual «Buscar en LA Referencia» y se avisa al desarrollador.
 - El filtro por tipo del Banco Mundial ya está hecho (§17, tarea 5; `213c50f`). En la comparación eran **16 planes de compras de 40** resultados (14 era el número de posibles duplicados marcados).
 
 **Tareas**
@@ -1111,3 +1116,28 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - condiciones: hace falta una licencia para usar la API (muchos usuarios la reciben gratis); piden contactarlos si el producto puede monetizarse, sirve a un grupo restringido de beneficiarios o se parece a sus servicios de búsqueda. Uso personal libre con reconocimiento;
      - la documentación de campos es solo JavaScript: **no se leyeron los campos ni qué dicen del acceso**.
    - **Descartadas antes** (protecciones contra bots o sin orden útil; nunca se saltan): BID, SciELO, Banco de la República, Crossref, DOAJ, Redalyc, Dialnet.
+1. ~~Clientes de ERIC y LA Referencia, con pruebas sin red.~~ Hecha (27 dic. 2026), en local.
+   - **Modelo:** etiqueta nueva `Access.NOT_STATED` («Acceso no indicado por la fuente»); `SourceResult.publisher_url` (página de la editorial cuando la fuente la da aparte, solo ERIC); `SourceBlocked` (subclase de `SourceError`) para un rechazo o una verificación de bots.
+   - **`api.sources.eric`:**
+     - la consulta se arma en Y (ERIC une con O por defecto). Frases con comillas rectas; las curvas y las latinas se convierten. El menos o `NOT` en mayúsculas excluyen; `AND` y `OR` en mayúsculas se quitan. Se quitan los signos de Solr (un paréntesis sin cerrar rompía la consulta); el guion y el apóstrofo dentro de una palabra se conservan («socio-economic» 213 frente a «socio economic» 22, comprobado);
+     - sin nada que buscar, o solo con exclusiones, no se consulta y se dan 0 resultados;
+     - texto completo (`e_fulltextauth` = 1, entero) → «Gratis» con el PDF de ERIC; si no, «Acceso no indicado por la fuente». La ficha `eric.ed.gov/?id=…` y el PDF solo se arman con un identificador válido (`ED` o `EJ` + cifras);
+     - el enlace `url`: si es un DOI, va como DOI; si no, como página de la editorial;
+     - los tipos de publicación se ordenan: ERIC los da en orden variable.
+   - **`api.sources.lareferencia`:**
+     - una consulta por búsqueda (`page=1`, comprobado), sin reintentos;
+     - 403 o 429, o una página web en vez de datos → `SourceBlocked`, con un mensaje que dice que no se intenta esquivar;
+     - `manual_search_url` da la misma búsqueda en `buscador.lareferencia.info/Search/Results` (comprobado: 200, mismo total);
+     - acceso según la tabla aprobada; con `openAccess`, el primer enlace del registro es la copia y los demás van a «Otras copias»;
+     - un enlace a doi.org no cuenta como copia (ya sale como DOI). El DOI sale de los identificadores o, si no lo hay, de esos enlaces;
+     - lugar: «Institución (país de la red)»; idioma `spa`, `eng`, `por`, `fra`/`fre` → `es`, `en`, `pt`, `fr`;
+     - los autores son los principales (sin directores de tesis).
+   - **Pruebas:** 47 de ERIC y 49 de LA Referencia, sin red. Las 198 pruebas de fuentes y las 16 de la ruta pasan.
+   - **Con las APIs reales** (desde este PC, 20 resultados por consulta):
+
+     | | «calidad de la educación Colombia» | «education quality Colombia» |
+     |---|---|---|
+     | ERIC | 0 (ERIC está casi todo en inglés), 1,3 s | 149; 2 Gratis y 18 sin indicar; 12 con DOI; 0,3 s |
+     | LA Referencia | 7.299; 20 Versión gratuita legal; 7 con DOI; 1,1 s | 3.981; 19 Versión gratuita legal y 1 Sin copia gratuita conocida; 9 con DOI; 1,0 s |
+
+   - **No verificado:** nada desde Render (bloqueo de LA Referencia); la ruta y la pantalla todavía no usan estas fuentes.

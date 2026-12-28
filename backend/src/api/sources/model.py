@@ -2,7 +2,8 @@
 
 Etiquetas de acceso (decisión del 27 dic. 2026; R2: no afirmar más de lo que dice la fuente):
 «Gratis», «Versión gratuita legal», «Sin copia gratuita conocida» y «De pago», esta última solo
-si la fuente lo dice expresamente (ninguna de las dos fuentes actuales lo dice).
+si la fuente lo dice expresamente (ninguna de las fuentes actuales lo dice). Si la fuente no dice
+nada del acceso, «Acceso no indicado por la fuente», nunca «Gratis» (decisión del 27 dic. 2026, §18).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ class Access(str, Enum):
     LEGAL_FREE_COPY = "legal_free_copy"  # copia gratuita legal fuera de la editorial (repositorio)
     NO_KNOWN_FREE_COPY = "no_known_free_copy"  # la fuente no conoce una copia gratuita
     PAID = "paid"  # solo si la fuente lo dice expresamente
+    NOT_STATED = "not_stated"  # la fuente no dice nada del acceso
 
 
 ACCESS_LABELS = {
@@ -25,13 +27,18 @@ ACCESS_LABELS = {
     Access.LEGAL_FREE_COPY: "Versión gratuita legal",
     Access.NO_KNOWN_FREE_COPY: "Sin copia gratuita conocida",
     Access.PAID: "De pago",
+    Access.NOT_STATED: "Acceso no indicado por la fuente",
 }
 
-SOURCE_NAMES = {"openalex": "OpenAlex", "worldbank": "Banco Mundial"}
+SOURCE_NAMES = {"openalex": "OpenAlex", "worldbank": "Banco Mundial", "eric": "ERIC", "lareferencia": "LA Referencia"}
 
 
 class SourceError(Exception):
     """Una fuente no respondió o respondió mal; el mensaje, en español, se muestra al investigador."""
+
+
+class SourceBlocked(SourceError):
+    """La fuente rechazó al programa o pidió una verificación de bots. No se intenta esquivar (§18)."""
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,7 @@ class SourceResult:
     free_url: str | None  # copia gratuita, si la fuente la conoce
     doc_group: str | None = None  # grupo de tipo de documento (solo el Banco Mundial: worldbank.GROUP_LABELS)
     other_copies: tuple[Copy, ...] = ()  # otras copias abiertas, sin la de free_url ni la de url
+    publisher_url: str | None = None  # página de la editorial, si la fuente la da aparte de url (ERIC)
 
     @property
     def doi_url(self) -> str | None:
