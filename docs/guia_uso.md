@@ -208,6 +208,10 @@ con cuál se parece y por qué:
 Tú decides qué hacer con ellos. **Ir al n.º …** te lleva al resultado parecido para compararlos. El
 botón **Ocultar posibles duplicados** los quita de la vista; vuelve a pulsarlo para verlos.
 
+**La marca no detecta el mismo trabajo publicado en dos idiomas** (por ejemplo, un informe en español y
+su versión en inglés), salvo que los dos tengan el mismo DOI: compara títulos, y en dos idiomas los
+títulos son distintos.
+
 **Tipo de documento del Banco Mundial.** Cada resultado del Banco Mundial dice qué es:
 
 - **Estudio o informe:** estudios, documentos de trabajo, publicaciones, análisis del sector.

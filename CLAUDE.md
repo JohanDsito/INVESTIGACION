@@ -1165,3 +1165,53 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - **ERIC tuvo una lentitud pasajera:** en 2 de 9 consultas no respondió y la búsqueda llegó al tope de 10 s. Las otras fuentes salieron igual, con «ERIC no respondió a tiempo». Una consulta directa justo después: 1,0 s.
    - «calidad de la educación Colombia» en ERIC: 0 resultados (está casi todo en inglés). **Pedido del desarrollador (27 dic. 2026):** que una búsqueda en español traiga también resultados en inglés del mismo tema. Es el paso siguiente, «español e inglés a la vez», con su propio plan.
    - **No verificado:** nada en Render (bloqueo de LA Referencia, tiempos); la ventana estrecha con el recuadro nuevo.
+3. **Medición en Render (27 dic. 2026)**, tras publicar `47cd854`, con la sesión del desarrollador, 20 por fuente, las cuatro fuentes:
+   - **19 búsquedas** con resultado completo visible (las otras dos se cortaron en la salida): **0,38–0,9 s**. La primera tardó 3,5 s, con el servidor dormido;
+   - **LA Referencia no bloquea** desde Render: respondió en todas;
+   - **ERIC respondió siempre a tiempo**, así que su tope no se cambia. Si vuelve a tardar seguido, se propone un tope menor solo para ERIC antes de cambiarlo;
+   - pendiente: el desarrollador abre el enlace de la CEPAL desde la pantalla.
+
+## 19. Fase 2, tercer paso — Español e inglés a la vez (plan aprobado el 27 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance:** solo «Buscar fuentes». La búsqueda en la biblioteca no cambia. Pestaña nueva **«Vocabulario»** con dos secciones: **Glosario español–inglés** y **Sinónimos históricos** (hasta hoy sin pantalla).
+
+**Decisiones (27 dic. 2026)**
+- **Glosario propio** (opción A): sin traductor externo; las búsquedas no salen a terceros.
+  - Cada entrada tiene un término en español, uno en inglés, una nota y un estado: **«propuesto, por revisar»** o **«confirmado»**, con quién y cuándo se confirmó.
+  - El vocabulario inicial lo escribe Claude (vocabulario general de investigación educativa, no material del cliente): un archivo en el repositorio y el comando `cargar-glosario`, que nunca toca lo confirmado o editado.
+- **Los términos propuestos también traducen**, marcados en pantalla como «traducción propuesta, por revisar».
+- **Traducción:**
+  - gana el término más largo, sin distinguir tildes ni mayúsculas;
+  - **lo que no está en el glosario no pasa a la versión en inglés** (en ERIC, que exige todas las palabras, vaciaría la búsqueda). **Excepción:** nombres propios y siglas, es decir, palabras con mayúscula inicial o todo en mayúsculas (Colombia, ICFES, PISA, OCDE), que se dejan igual;
+  - el aviso dice qué se quitó («No se incluyó «gestión» en la búsqueda en inglés: no está en el glosario»), con un botón para agregarla al glosario;
+  - el campo «En inglés» se puede corregir y volver a buscar.
+- **Búsqueda:**
+  - cada fuente recibe las dos versiones a la vez, **dos consultas por búsqueda también en LA Referencia** (aprobado), con el tope de 10 s;
+  - **20 resultados por fuente y por idioma** (hasta 160);
+  - cada resultado dice con qué versión se encontró; el mismo registro (misma fuente, mismo identificador) en las dos se muestra una vez, «encontrado en español y en inglés»;
+  - filtro por idioma de la búsqueda; la línea de cada fuente da los dos totales.
+- **Sinónimos históricos** en la misma pestaña, con confirmar, editar, añadir y borrar, y registro de acciones.
+- La marca de posibles duplicados **no detecta el mismo trabajo en dos idiomas**, salvo que tengan el mismo DOI (anotado en la guía).
+- Costo: OpenAlex, unas 500 búsquedas al día con la clave gratis (antes, unas 1.000).
+
+**Tareas**
+0. ~~Plan en este archivo y solapamiento de los dos idiomas con temas de la tesis.~~ Hecha (27 dic. 2026). Desde este PC, 20 por fuente e idioma, con las versiones en inglés que propone Claude (**no revisadas por el investigador**). «Mismo registro» = misma fuente y mismo identificador en las dos búsquedas:
+
+   | Tema (español / inglés) | Mostrados en español | Mostrados en inglés | Mismo registro en los dos |
+   |---|---|---|---|
+   | «calidad de la educación Colombia» / «education quality Colombia» | 60 (ERIC 0) | 80 | 0 |
+   | «evaluación docente» / «teacher evaluation» | 49 (Banco Mundial 9, ERIC 0) | 80 | 0 |
+   | «pruebas Saber» / «Saber tests» | 48 (Banco Mundial 8, ERIC 0) | 80 | 2 (LA Referencia) |
+   | «acreditación de alta calidad» / «high quality accreditation» | 40 (Banco Mundial 0, ERIC 0) | 80 | 0 |
+
+   - **Los dos idiomas casi no se solapan:** 2 registros repetidos de 517 mostrados. La búsqueda en inglés trae sobre todo resultados nuevos.
+   - **ERIC da 0 en español en los cuatro temas**: sin la versión en inglés no aporta nada.
+   - **No medido:** cuántos de esos resultados son útiles para la tesis (eso lo dice el investigador). Los totales en inglés de OpenAlex son muy altos («teacher evaluation», 3.251.543): la relevancia de los primeros 20 no se revisó.
+1. Migración 0018 (glosario y acciones nuevas del registro), archivo del vocabulario inicial y `cargar-glosario`; pruebas primero.
+2. Traducción con el glosario, sin red (pruebas primero, incluidos los dos casos del ajuste: palabra quitada con su aviso, y nombres propios y siglas que se conservan).
+3. Búsqueda en los dos idiomas: estado por fuente e idioma, marca del idioma en cada resultado, mismo registro una sola vez.
+4. Rutas del glosario y de los sinónimos, con registro de acciones.
+5. Pantalla: campo «En inglés», aviso de lo quitado con «Agregar al glosario», filtro por idioma; pestaña «Vocabulario».
+6. Prueba real en local y en Render; guía de uso. 0018 y el vocabulario inicial en Supabase **solo con confirmación del desarrollador**, mostrando antes la comparación de la lista de acciones.
