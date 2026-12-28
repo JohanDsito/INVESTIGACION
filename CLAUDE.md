@@ -1209,8 +1209,30 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **Los dos idiomas casi no se solapan:** 2 registros repetidos de 517 mostrados. La búsqueda en inglés trae sobre todo resultados nuevos.
    - **ERIC da 0 en español en los cuatro temas**: sin la versión en inglés no aporta nada.
    - **No medido:** cuántos de esos resultados son útiles para la tesis (eso lo dice el investigador). Los totales en inglés de OpenAlex son muy altos («teacher evaluation», 3.251.543): la relevancia de los primeros 20 no se revisó.
-1. Migración 0018 (glosario y acciones nuevas del registro), archivo del vocabulario inicial y `cargar-glosario`; pruebas primero.
-2. Traducción con el glosario, sin red (pruebas primero, incluidos los dos casos del ajuste: palabra quitada con su aviso, y nombres propios y siglas que se conservan).
+1. ~~Migración 0018 (glosario y acciones nuevas del registro), archivo del vocabulario inicial y `cargar-glosario`; pruebas primero.~~ Hecha (28 dic. 2026), en local; **0018 no está aplicada en Supabase**.
+   - **Migración `0018_vocabulary.sql`:**
+     - tabla `glossary_terms`: término en español y en inglés (hasta 200 caracteres, no vacíos), nota, estado (`proposed` / `confirmed`), origen (`seed` / `user`), `seed_key`, quién y cuándo se confirmó, `edited_at` y `deleted_at` (se borra marcando, para que el vocabulario inicial no vuelva a proponer lo borrado), fechas;
+     - un mismo par (sin tildes ni mayúsculas, con `f_norm_term`) no se repite; un término en español puede tener varias traducciones;
+     - «confirmado» exige fecha de confirmación, y «inicial» exige `seed_key` (y al revés);
+     - `synonym_terms.status` (`proposed` / `confirmed`, **confirmado por defecto**: los sinónimos los escribe el investigador);
+     - RLS activo y sin permisos para `anon` ni `authenticated`;
+     - `audit_log_action_check` se borra y se vuelve a crear con la lista de 0013 más `glossary_added`, `glossary_edited`, `glossary_confirmed`, `glossary_deleted`, `synonym_added`, `synonym_edited`, `synonym_confirmed` y `synonym_deleted`.
+   - **Comparación con Supabase (solo lectura, 28 dic. 2026):** la lista actual (15 acciones, última migración 0017) es exactamente el comienzo de la nueva, en el mismo orden; se agregan las 8; no se quita ni se repite ninguna; las acciones ya usadas en el registro están todas en la lista nueva. Sin `glossary_terms` ni `synonym_terms.status`; 0 grupos y 0 términos de sinónimos.
+   - **Vocabulario inicial** `db/seeds/glosario_es_en.tsv`: 67 pares de vocabulario general de investigación educativa, escritos por Claude (no es material del cliente), con los cuatro temas de la tarea 0.
+   - **`api.glossary`** y comando **`cargar-glosario [--archivo]`**: lee y comprueba el archivo antes de conectar (columnas, términos vacíos o largos, pares repetidos, codificación; mensajes con el número de línea) y agrega solo lo que falta, como «propuesto, por revisar». Nunca toca lo confirmado, editado o borrado: cada par inicial se reconoce por su `seed_key`, aunque después se edite. Un par que el investigador ya agregó a mano no se vuelve a proponer.
+   - **Pruebas:** 33 (lectura del archivo, carga sin duplicar, lo confirmado o editado intacto, la migración y la lista exacta de acciones).
+2. ~~Traducción con el glosario, sin red (pruebas primero, incluidos los dos casos del ajuste: palabra quitada con su aviso, y nombres propios y siglas que se conservan).~~ Hecha (28 dic. 2026), en local.
+   - `api.sources.translate.translate(consulta, glosario)` (sin red ni base) y `api.glossary.active_entries` (el glosario sin lo borrado, por número).
+   - **Reglas aprobadas, con pruebas:** gana el término más largo, sin tildes ni mayúsculas; varias traducciones → la confirmada y, entre iguales, la primera; los propuestos traducen y salen en `proposed`; lo que no está en el glosario se quita con el aviso «No se incluyó «gestión» en la búsqueda en inglés: no está en el glosario.» (`dropped`, para el botón «Agregar al glosario»); nombres propios y siglas (mayúscula inicial o todo en mayúsculas) se dejan igual, con aviso (`kept`). El glosario se mira antes que la mayúscula: «Calidad de la educación» se traduce.
+   - **Decisiones de detalle (28 dic. 2026, a revisar con el desarrollador):**
+     - un término se reconoce también en plural ("-s" / "-es"), como en los sinónimos, pero antes el término tal cual («evaluaciones docentes» → «teacher evaluation»);
+     - las palabras vacías («de», «la», «en», «y»…) se quitan sin aviso, y los números («1990», «2000-2010») se dejan igual;
+     - frases y exclusiones se conservan; una frase incompleta en el glosario se busca sin comillas, y una frase excluida incompleta no se excluye (excluir solo una parte quitaría más de lo pedido); las dos con aviso;
+     - un término en inglés de varias palabras va sin comillas (como lo escribió el investigador en español); excluido, va entre comillas;
+     - sin nada que buscar: «No se hizo la búsqueda en inglés: ninguna palabra de la consulta está en el glosario.»; `same_as_source` dice si la versión en inglés es igual a la española (p. ej., solo «Colombia ICFES»), para no repetir la búsqueda (tarea 3).
+   - **Limitación:** una palabra común al comienzo de la consulta, con mayúscula y fuera del glosario («Gestión escolar»), se toma por nombre propio y pasa igual; el aviso «Se dejó igual…» lo muestra y el campo «En inglés» se puede corregir.
+   - Con el vocabulario inicial, los cuatro temas de la tarea 0 se traducen igual que en la medición, sin palabras quitadas.
+   - **Pruebas:** 32 unitarias y 2 contra la base.
 3. Búsqueda en los dos idiomas: estado por fuente e idioma, marca del idioma en cada resultado, mismo registro una sola vez.
 4. Rutas del glosario y de los sinónimos, con registro de acciones.
 5. Pantalla: campo «En inglés», aviso de lo quitado con «Agregar al glosario», filtro por idioma; pestaña «Vocabulario».

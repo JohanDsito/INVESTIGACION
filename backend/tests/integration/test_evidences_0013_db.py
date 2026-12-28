@@ -99,4 +99,5 @@ def test_action_list_is_exactly_the_old_one_plus_the_evidence_actions(db):
             "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'audit_log_action_check'"
         ).fetchone()
     found = [part.split("'")[1] for part in definition.split("ARRAY[")[1].split(",")]
-    assert found == OLD_ACTIONS + NEW_ACTIONS
+    # Las migraciones posteriores (0018) solo agregan al final: la lista de 0013 queda igual y en su orden.
+    assert found[: len(OLD_ACTIONS + NEW_ACTIONS)] == OLD_ACTIONS + NEW_ACTIONS

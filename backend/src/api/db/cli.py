@@ -1,6 +1,6 @@
 """Comando ``python -m api.db``: herramientas de base de datos del backend.
 
-Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos``, ``uso``,
+Subcomandos: ``migrar``, ``cargar-json``, ``sincronizar-ids``, ``cargar-codigos``, ``cargar-glosario``, ``uso``,
 ``buscar`` y ``verificar`` (para probar a mano la búsqueda y el verificador de citas en una base
 local con los libros de prueba: los libros no se cargan en Supabase), y los de cuentas de la API:
 ``crear-usuario``, ``cambiar-contrasena``, ``usuarios``, ``crear-token-procesador``, ``tokens``,
@@ -35,6 +35,7 @@ from api.auth import (
     revoke_user_tokens,
 )
 from api.auth.passwords import check_rules
+from api.glossary import SEED_FILE, GlossaryError, load_seed, read_seed
 from api.library import UnknownDocuments, check_doc_ids
 
 from .codes import load_codes, read_codes
@@ -125,6 +126,16 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="MATRIZ",
         help=f"archivo .xlsx de la matriz (por defecto, fixtures/{MATRIX_FILENAME})",
     )
+    glosario = sub.add_parser(
+        "cargar-glosario",
+        help="carga el vocabulario inicial del glosario español–inglés (entra como «propuesto, por revisar»)",
+        description=(
+            "Lee db/seeds/glosario_es_en.tsv (o el archivo indicado) y agrega a la base los pares que "
+            "faltan, como «propuesto, por revisar». Nunca toca lo que el investigador confirmó, editó o "
+            "borró, ni vuelve a proponer un par que él agregó a mano."
+        ),
+    )
+    glosario.add_argument("--archivo", type=Path, metavar="ARCHIVO", help="archivo .tsv del glosario")
     sub.add_parser(
         "uso",
         help="muestra el espacio usado por la base de datos",
@@ -335,6 +346,25 @@ def _matrix_path(arg: Path | None) -> Path:
     if root is None:
         raise CliError("Indica la ruta de la matriz (.xlsx).")
     return root / "fixtures" / MATRIX_FILENAME
+
+
+def _cmd_cargar_glosario(args: argparse.Namespace) -> int:
+    path = args.archivo
+    if path is None:
+        root = find_repo_root(Path.cwd()) or find_repo_root(Path(__file__).parent)
+        if root is None:
+            raise CliError("No se encontró db/seeds/glosario_es_en.tsv. Indícalo con --archivo.")
+        path = root / SEED_FILE
+    entries = read_seed(path)  # antes de conectar: un archivo malo no toca la base
+    print(f"Glosario: {path} ({len(entries)} pares)")
+    _, conn = _connection_from_environment()
+    with conn:
+        result = load_seed(conn, entries)
+    print(
+        f"  {result.added} {'nuevo' if result.added == 1 else 'nuevos'} (entran como «propuesto, por revisar»); "
+        f"{result.already} ya {'estaba' if result.already == 1 else 'estaban'} (no se tocan)"
+    )
+    return 0
 
 
 def _cmd_cargar_codigos(args: argparse.Namespace) -> int:
@@ -602,6 +632,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_sincronizar_ids(args)
         if args.command == "cargar-codigos":
             return _cmd_cargar_codigos(args)
+        if args.command == "cargar-glosario":
+            return _cmd_cargar_glosario(args)
         if args.command == "uso":
             return _cmd_uso(args)
         if args.command == "buscar":
@@ -611,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in _ACCOUNT_COMMANDS:
             return _ACCOUNT_COMMANDS[args.command](args)
         raise CliError(f"Subcomando desconocido: {args.command}")
-    except (CliError, ConfigError, MigrationError, LoadError, MatrixError, AuthError, PasswordError) as exc:
+    except (CliError, ConfigError, MigrationError, LoadError, MatrixError, AuthError, PasswordError, GlossaryError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

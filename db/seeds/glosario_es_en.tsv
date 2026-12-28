@@ -1,0 +1,76 @@
+# Glosario español–inglés: vocabulario inicial (CLAUDE.md §19).
+# Lo escribió Claude: vocabulario general de investigación educativa, no material del cliente.
+# Entra en la base como «propuesto, por revisar» con: python -m api.db cargar-glosario
+# El investigador lo confirma, lo edita o lo borra en la pestaña «Vocabulario». Volver a cargar
+# este archivo solo agrega los pares que faltan: nunca toca lo confirmado, lo editado ni lo borrado.
+# Columnas separadas por tabulador: español, inglés y nota (opcional). Las líneas con # se ignoran.
+# Si un término en español tiene varios en inglés, la búsqueda usa el primero (salvo que el
+# investigador confirme otro).
+español	inglés	nota
+calidad de la educación	education quality	
+calidad de la educación	quality of education	
+calidad educativa	educational quality	
+educación de calidad	quality education	
+mejoramiento de la calidad	quality improvement	
+aseguramiento de la calidad	quality assurance	
+evaluación de la calidad	quality assessment	
+acreditación de alta calidad	high quality accreditation	Acreditación de programas e instituciones de educación superior
+acreditación	accreditation	
+evaluación docente	teacher evaluation	
+desempeño docente	teacher performance	
+formación docente	teacher training	
+formación de docentes	teacher education	
+docente	teacher	
+docentes	teachers	
+maestro	teacher	
+maestros	teachers	
+estudiante	student	
+estudiantes	students	
+rendimiento académico	academic achievement	
+rendimiento escolar	school performance	
+logro académico	academic achievement	
+aprendizaje	learning	
+pruebas Saber	Saber tests	Pruebas de Estado del ICFES
+pruebas estandarizadas	standardized tests	
+evaluación educativa	educational assessment	
+evaluación	evaluation	
+educación superior	higher education	
+educación básica	basic education	
+educación media	upper secondary education	
+educación secundaria	secondary education	
+educación primaria	primary education	
+educación rural	rural education	
+educación pública	public education	
+educación privada	private education	
+educación inicial	early childhood education	
+primera infancia	early childhood	
+escuela	school	
+escuelas	schools	
+colegio	school	
+colegios	schools	
+instituciones educativas	educational institutions	
+universidad	university	
+universidades	universities	
+sistema educativo	education system	
+política educativa	education policy	
+políticas educativas	education policies	
+reforma educativa	education reform	
+deserción escolar	school dropout	
+abandono escolar	school dropout	
+repitencia	grade repetition	
+eficiencia interna	internal efficiency	
+cobertura educativa	education coverage	
+años de escolaridad	years of schooling	
+financiación de la educación	education finance	
+gasto en educación	education spending	
+equidad educativa	educational equity	
+desigualdad educativa	educational inequality	
+inclusión educativa	inclusive education	
+gestión escolar	school management	
+currículo	curriculum	
+competencias	competencies	
+indicadores	indicators	
+desempeño	performance	
+calidad	quality	
+educación	education	
+Ministerio de Educación Nacional	Ministry of National Education	Colombia
