@@ -9,12 +9,13 @@ import { errorText } from "./parts";
 import type { GlossaryEntry, GlossaryResponse, SynonymGroup, SynonymsResponse, SynonymTerm, VocabularyStatus } from "./types";
 import { changedFields, entryMatches, pairText, parseTerms } from "./vocabularyLogic";
 
-export function Vocabulary({ api }: { api: Api }) {
+/** `reloadKey` cambia cada vez que se abre la pestaña: las listas se piden de nuevo (sin cerrar los formularios). */
+export function Vocabulary({ api, reloadKey = 0 }: { api: Api; reloadKey?: number }) {
   return (
     <div className="vocabulary">
       <h1>Vocabulario</h1>
-      <Glossary api={api} />
-      <Synonyms api={api} />
+      <Glossary api={api} reloadKey={reloadKey} />
+      <Synonyms api={api} reloadKey={reloadKey} />
     </div>
   );
 }
@@ -196,7 +197,7 @@ type Mode = "view" | "edit" | "delete" | "add";
 
 // --- Glosario -----------------------------------------------------------------------------------------
 
-function Glossary({ api }: { api: Api }) {
+function Glossary({ api, reloadKey }: { api: Api; reloadKey: number }) {
   const [entries, setEntries] = useState<GlossaryEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -215,7 +216,7 @@ function Glossary({ api }: { api: Api }) {
     return () => {
       active = false;
     };
-  }, [api, showDeleted]);
+  }, [api, showDeleted, reloadKey]);
 
   /** Pone en la lista la entrada que devolvió la API (o la quita si quedó borrada y no se ven los borrados). */
   function place(e: GlossaryEntry) {
@@ -413,7 +414,7 @@ function GlossaryRow({ api, entry: e, onPlaced, say }: { api: Api; entry: Glossa
 
 // --- Sinónimos históricos -----------------------------------------------------------------------------
 
-function Synonyms({ api }: { api: Api }) {
+function Synonyms({ api, reloadKey }: { api: Api; reloadKey: number }) {
   const [groups, setGroups] = useState<SynonymGroup[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -431,7 +432,7 @@ function Synonyms({ api }: { api: Api }) {
     return () => {
       active = false;
     };
-  }, [api, showDeleted, reload]);
+  }, [api, showDeleted, reload, reloadKey]);
 
   /** Tras cada cambio se vuelve a pedir la lista: un grupo y sus términos cambian juntos. */
   function done(text: string) {

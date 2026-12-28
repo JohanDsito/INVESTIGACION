@@ -47,6 +47,8 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   const [visited, setVisited] = useState<Set<SectionId>>(() => new Set(["biblioteca"]));
   const [focusEvidence, setFocusEvidence] = useState<string | null>(null);
   const [evidencesKey, setEvidencesKey] = useState(0);
+  // «Vocabulario» se pide de nuevo cada vez que se abre: desde «Buscar fuentes» también se agregan pares.
+  const [vocabularyKey, setVocabularyKey] = useState(0);
   // Listas de la matriz (hoja 12, códigos, estatutos): se piden la primera vez que hacen falta.
   const [needLists, setNeedLists] = useState(false);
   const [lists, setLists] = useState<Lists | null>(null);
@@ -139,6 +141,7 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
     setSection(id);
     setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
     if (id === "evidencias") setNeedLists(true);
+    if (id === "vocabulario") setVocabularyKey((k) => k + 1);
   }
 
   function startSaving(source: EvidenceSource) {
@@ -245,7 +248,7 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             )}
             {visited.has("vocabulario") && (
               <div hidden={saving !== null || section !== "vocabulario"}>
-                <Vocabulary api={api} />
+                <Vocabulary api={api} reloadKey={vocabularyKey} />
               </div>
             )}
             {visited.has("evidencias") && (

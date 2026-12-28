@@ -371,4 +371,27 @@ describe("verificar cita en la aplicación", () => {
     expect(await screen.findByText(/El glosario está vacío/)).toBeTruthy();
     expect(await screen.findByText(/Todavía no hay grupos de sinónimos/)).toBeTruthy();
   });
+
+  it("al volver a «Vocabulario» se pide de nuevo: muestra lo agregado desde «Buscar fuentes»", async () => {
+    let entries: unknown[] = [];
+    const { fetch, calls } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+      "GET /glossary": () => json(200, { count: entries.length, proposed: 0, include_deleted: false, entries }),
+      "GET /synonyms": () => json(200, { count: 0, include_deleted: false, groups: [] }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Vocabulario" }));
+    expect(await screen.findByText(/El glosario está vacío/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Buscar fuentes" }));
+    entries = [
+      { id: 242, term_es: "arquitectura", term_en: "architecture", note: null, status: "confirmed", origin: "user",
+        confirmed_at: "2026-12-28T06:58:57+00:00", confirmed_by: "investigador", edited_at: null, deleted_at: null,
+        deleted_by: null, created_at: "2026-12-28T06:58:57+00:00" },
+    ];
+    await userEvent.click(screen.getByRole("button", { name: "Vocabulario" }));
+    expect(await screen.findByRole("listitem", { name: "«arquitectura» → «architecture»" })).toBeTruthy();
+    expect(calls.filter((c) => c.key === "GET /glossary")).toHaveLength(2);
+    expect(calls.filter((c) => c.key === "GET /synonyms")).toHaveLength(2);
+  });
 });
