@@ -74,3 +74,17 @@ desempeño	performance
 calidad	quality	
 educación	education	
 Ministerio de Educación Nacional	Ministry of National Education	Colombia
+# Nombres propios y siglas frecuentes (ajuste del 28 dic. 2026): la mayúscula de la primera palabra
+# de la consulta no cuenta como nombre propio, así que van aquí, idénticos o traducidos.
+Colombia	Colombia	Nombre propio: igual en inglés
+Bogotá	Bogotá	Nombre propio: igual en inglés
+ICFES	ICFES	Sigla: igual en inglés
+MEN	MEN	Ministerio de Educación Nacional (sigla)
+PISA	PISA	Programa de evaluación de la OCDE (sigla en inglés)
+Saber	Saber	Pruebas Saber. Ojo: «saber» también es palabra común («saber pedagógico») y aquí se traduce como el nombre
+FECODE	FECODE	Federación Colombiana de Trabajadores de la Educación (sigla)
+UNESCO	UNESCO	Sigla: igual en inglés
+CEPAL	CEPAL	Comisión Económica para América Latina y el Caribe (en inglés también ECLAC)
+OCDE	OECD	Organización para la Cooperación y el Desarrollo Económicos
+BID	IDB	Banco Interamericano de Desarrollo
+Banco Mundial	World Bank	

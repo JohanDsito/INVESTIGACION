@@ -107,7 +107,7 @@ def test_active_entries_leave_out_deleted_ones_in_id_order(migrated_db):
 
 
 def test_translation_with_the_repository_seed(migrated_db):
-    """El vocabulario inicial traduce los cuatro temas de la tarea 0 (todo propuesto, por revisar)."""
+    """El vocabulario inicial traduce los temas de la tarea 0 y los nombres propios (todo propuesto)."""
     from api.glossary import SEED_FILE, active_entries, read_seed
     from api.sources.translate import translate
 
@@ -120,9 +120,13 @@ def test_translation_with_the_repository_seed(migrated_db):
         "evaluación docente": "teacher evaluation",
         "pruebas Saber": "Saber tests",
         "acreditación de alta calidad": "high quality accreditation",
+        # ajuste del 28 dic. 2026: el país al comienzo se mantiene por el glosario
+        "Colombia calidad de la educación": "Colombia education quality",
+        "Colombia evaluación docente": "Colombia teacher evaluation",
+        "OCDE Banco Mundial calidad": "OECD World Bank quality",
     }
     for spanish, english in expected.items():
         t = translate(spanish, entries)
         assert t.query == english, spanish
-        assert t.dropped == ()
+        assert t.dropped == () and t.kept == ()
         assert t.used and all(u.status == "proposed" for u in t.used)

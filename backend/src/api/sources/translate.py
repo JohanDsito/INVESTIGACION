@@ -10,8 +10,11 @@ Reglas aprobadas (27 dic. 2026):
   «traducción propuesta, por revisar»;
 - lo que no está en el glosario **no pasa a la versión en inglés** (en ERIC, que exige todas las
   palabras, vaciaría la búsqueda), y el aviso dice qué se quitó. Excepción: nombres propios y
-  siglas (mayúscula inicial o todo en mayúsculas), que se dejan igual. El glosario se mira antes:
-  «Calidad» al comienzo de la consulta se traduce;
+  siglas, que se dejan igual: una palabra con mayúscula que no esté al comienzo de la consulta, o
+  una sigla (dos letras o más, todas en mayúsculas) en cualquier lugar. La mayúscula de la primera
+  palabra no cuenta (ajuste del 28 dic. 2026: «Gestión escolar» no pasa «Gestión»); por eso el
+  vocabulario inicial trae los nombres propios frecuentes («Colombia» → «Colombia»). El glosario
+  se mira antes: «Calidad» al comienzo de la consulta se traduce;
 - las palabras vacías («de», «la», «en»…) se quitan sin aviso, y los números se dejan igual;
 - se conservan las frases entre comillas y las exclusiones. Una frase que no está completa en el
   glosario se busca sin comillas; una frase excluida incompleta no se excluye (excluir solo una
@@ -87,6 +90,7 @@ class Translation:
 class _Token:
     written: str
     norm: str
+    at_start: bool = False  # primera palabra de la consulta: su mayúscula no dice nada
 
 
 # --- Glosario ---------------------------------------------------------------------------------
@@ -191,11 +195,16 @@ def _items(tokens: list[_Token], index: dict, by_length: dict) -> list[tuple[str
             continue
         if not any(c.isalpha() for c in token.written):
             items.append(("number", token.written))
-        elif token.written[0].isupper():
+        elif _is_acronym(token.written) or (token.written[0].isupper() and not token.at_start):
             items.append(("keep", token.written))
         else:
             items.append(("drop", token.written))
     return items
+
+
+def _is_acronym(word: str) -> bool:
+    letters = [c for c in word if c.isalpha()]
+    return len(letters) >= 2 and all(c.isupper() for c in letters)
 
 
 def _join_names(names: list[str]) -> str:
@@ -234,6 +243,15 @@ def translate(text: str, entries: list[GlossaryEntry]) -> Translation:
         dropped.extend(v for k, v in items if k == "drop")
 
     segments = _segments(text)
+    first_seen = False
+
+    def tokens_of(segment_text: str) -> list[_Token]:
+        nonlocal first_seen
+        tokens = _tokens(segment_text)
+        if tokens and not first_seen:
+            tokens[0].at_start = True
+            first_seen = True
+        return tokens
     run: list[_Token] = []  # palabras sueltas seguidas: un término puede abarcar varias
 
     def flush_run():
@@ -250,11 +268,11 @@ def translate(text: str, entries: list[GlossaryEntry]) -> Translation:
 
     for excluded, is_phrase, seg in segments:
         if not excluded and not is_phrase:
-            run.extend(_tokens(seg))
+            run.extend(tokens_of(seg))
             spanish_positive = True
             continue
         flush_run()
-        tokens = _tokens(seg)
+        tokens = tokens_of(seg)
         if not tokens:
             continue
         items = _items(tokens, index, by_length)

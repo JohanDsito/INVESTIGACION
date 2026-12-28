@@ -126,6 +126,47 @@ def test_glossary_comes_before_the_capital_letter_rule():
     assert t.kept == ("Colombia",)
 
 
+def test_capital_of_the_first_word_is_not_a_proper_noun():
+    """Ajuste del 28 dic. 2026: «Gestión escolar» no pasa «Gestión» como nombre propio."""
+    t = translate("Gestión escolar", GLOSSARY)
+    assert t.query == ""
+    assert t.kept == ()
+    assert t.dropped == ("Gestión", "escolar")
+    t = translate("Gestión de la calidad Colombia", GLOSSARY)
+    assert t.query == "quality Colombia"
+    assert t.kept == ("Colombia",)
+    assert t.dropped == ("Gestión",)
+
+
+def test_first_word_in_a_phrase_or_exclusion_at_the_start_is_also_the_start():
+    assert translate('"Gestión docente"', GLOSSARY).dropped == ("Gestión",)
+    assert translate("-Gestión calidad", GLOSSARY).dropped == ("Gestión",)
+
+
+def test_acronym_as_first_word_is_kept():
+    t = translate("ICFES calidad", GLOSSARY)
+    assert t.query == "ICFES quality"
+    assert t.kept == ("ICFES",)
+
+
+def test_one_capital_letter_is_not_an_acronym():
+    t = translate("Y calidad", [*GLOSSARY])
+    assert t.query == "quality"  # «y» es palabra vacía
+    t = translate("A1 calidad", GLOSSARY)
+    assert t.kept == () and t.dropped == ("A1",)
+
+
+def test_country_at_the_start_is_kept_by_the_glossary():
+    """«Colombia evaluación docente»: Colombia se mantiene porque está en el glosario."""
+    with_names = [*GLOSSARY, entry(30, "Colombia", "Colombia"), entry(31, "OCDE", "OECD")]
+    t = translate("Colombia evaluación docente", with_names)
+    assert t.query == "Colombia teacher evaluation"
+    assert t.kept == ()
+    assert [u.term_es for u in t.used] == ["Colombia", "evaluación docente"]
+    assert translate("Colombia evaluación docente", GLOSSARY).dropped == ("Colombia",)
+    assert translate("OCDE calidad", with_names).query == "OECD quality"
+
+
 def test_lowercase_country_is_not_a_proper_noun():
     t = translate("calidad colombia", GLOSSARY)
     assert t.query == "quality"
@@ -205,7 +246,7 @@ def test_only_exclusions_is_empty():
 
 
 def test_same_as_source_when_nothing_changed():
-    assert translate("Colombia ICFES", GLOSSARY).same_as_source
+    assert translate("ICFES PISA", GLOSSARY).same_as_source
     assert not translate("calidad Colombia", GLOSSARY).same_as_source
 
 
