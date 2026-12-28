@@ -1141,3 +1141,27 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      | LA Referencia | 7.299; 20 Versión gratuita legal; 7 con DOI; 1,1 s | 3.981; 19 Versión gratuita legal y 1 Sin copia gratuita conocida; 9 con DOI; 1,0 s |
 
    - **No verificado:** nada desde Render (bloqueo de LA Referencia); la ruta y la pantalla todavía no usan estas fuentes.
+2. ~~Ruta, pantalla y enlaces para buscar a mano.~~ Hecha (27 dic. 2026), en local.
+   - **Ruta:** `GET /sources/search` consulta las cuatro fuentes a la vez (todas por defecto; `source` acepta `eric` y `lareferencia`), con el tope de 10 s por fuente.
+     - Estado de cada fuente: `ok`, `error`, `blocked` o `disabled`. Con `blocked`, el registro anota «consulta bloqueada por la fuente (no se esquiva)», sin la búsqueda.
+     - `manual_links`: «Buscar en el repositorio de la CEPAL» siempre (`repositorio.cepal.org/search?query=…`; **dirección no comprobada**: el `robots.txt` de la CEPAL prohíbe todo el sitio a ClaudeBot. Que la abra el desarrollador) y «Buscar en LA Referencia» si está bloqueada o desactivada.
+     - `publisher_url` en cada resultado. Atribución con las cuatro fuentes.
+   - **`SOURCES_DISABLED`** (configuración, opcional): fuentes que no se consultan, separadas por comas. Un nombre que no existe impide arrancar, con un mensaje en español. En `.env.example`, sin valor.
+   - **Pantalla:**
+     - cuatro casillas, todas marcadas;
+     - etiqueta «Acceso no indicado por la fuente» con borde **punteado** (la de «sin copia» es discontinuo);
+     - enlace «Ver en la editorial»;
+     - tipos de ERIC y de LA Referencia en español (los que no se conocen, como vienen);
+     - recuadro «Buscar a mano», que explica por qué la CEPAL se busca a mano;
+     - una fuente bloqueada o desactivada sale como aviso, con su motivo;
+     - la ayuda avisa que ERIC casi no tiene nada en español.
+   - **Pruebas:** 7 nuevas de la ruta, 2 de configuración y 8 de Vitest (176 en total). Suite completa del backend: 1.081 pasan, 4 omitidas (las opcionales).
+   - **Comprobado en Chrome** (local, base desechable, clave de OpenAlex, fuentes reales), «education quality Colombia»:
+     - 80 resultados, 20 por fuente, 18 marcados como posibles duplicados;
+     - acceso: Gratis 28, Versión gratuita legal 23, Sin copia gratuita conocida 11, Acceso no indicado por la fuente 18 (con borde punteado);
+     - la tarjeta de ERIC con su tipo en español e idioma inglés; la de LA Referencia con su copia, la ficha y el DOI;
+     - el enlace de la CEPAL con la búsqueda; consola sin errores.
+   - **Tiempo total con las cuatro fuentes** (API en este PC, 20 por fuente): 0,8–0,9 s.
+     - **ERIC tuvo una lentitud pasajera:** en 2 de 9 consultas no respondió y la búsqueda llegó al tope de 10 s. Las otras fuentes salieron igual, con «ERIC no respondió a tiempo». Una consulta directa justo después: 1,0 s.
+   - «calidad de la educación Colombia» en ERIC: 0 resultados (está casi todo en inglés). **Pedido del desarrollador (27 dic. 2026):** que una búsqueda en español traiga también resultados en inglés del mismo tema. Es el paso siguiente, «español e inglés a la vez», con su propio plan.
+   - **No verificado:** nada en Render (bloqueo de LA Referencia, tiempos); la ventana estrecha con el recuadro nuevo.

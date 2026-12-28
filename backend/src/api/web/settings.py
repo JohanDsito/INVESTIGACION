@@ -18,6 +18,9 @@
   OpenAlex responde igual, pero con un presupuesto diario compartido por toda la IP (en Render, IP
   compartida). Del entorno o del ``.env``; nunca se imprime ni se registra.
 - ``SOURCES_TIMEOUT_S`` (1–30, por defecto 10): segundos que se espera a cada fuente externa.
+- ``SOURCES_DISABLED`` (opcional): fuentes externas que no se consultan, separadas por comas
+  (``openalex``, ``worldbank``, ``eric``, ``lareferencia``). Para apagar una fuente que bloquea al
+  servidor sin tocar el código (CLAUDE.md §18); la pantalla lo dice y ofrece buscar a mano.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -31,6 +34,7 @@ from pathlib import Path
 
 from api.db.config import ConfigError, connection_params, database_url, default_env_file, parse_env_file
 from api.search.engine import APPROXIMATE_TIMEOUT_MS, RANK_LIMIT
+from api.sources.model import SOURCE_NAMES
 from api.storage import StorageConfigError, StorageSettings, storage_settings
 
 POOL_MAX_DEFAULT = 4
@@ -51,6 +55,7 @@ class Settings:
     frontend_dir: Path | None = None  # interfaz compilada; None: no se sirve
     openalex_api_key: str | None = field(default=None, repr=False)  # None: sin clave (presupuesto compartido)
     sources_timeout: float = SOURCES_TIMEOUT_DEFAULT  # segundos por fuente externa
+    sources_disabled: tuple[str, ...] = ()  # fuentes externas apagadas (SOURCES_DISABLED)
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -107,4 +112,15 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
         frontend_dir=_frontend(environ),
         openalex_api_key=(environ.get("OPENALEX_API_KEY") or file_values.get("OPENALEX_API_KEY") or "").strip() or None,
         sources_timeout=_int(environ, "SOURCES_TIMEOUT_S", SOURCES_TIMEOUT_DEFAULT, 1, 30),
+        sources_disabled=_disabled_sources(environ.get("SOURCES_DISABLED", "")),
     )
+
+
+def _disabled_sources(raw: str) -> tuple[str, ...]:
+    names = {n.strip().lower() for n in raw.split(",") if n.strip()}
+    if unknown := sorted(names - set(SOURCE_NAMES)):
+        raise ConfigError(
+            f"SOURCES_DISABLED tiene fuentes que no existen: {', '.join(unknown)}. "
+            f"Las fuentes son: {', '.join(SOURCE_NAMES)}."
+        )
+    return tuple(s for s in SOURCE_NAMES if s in names)

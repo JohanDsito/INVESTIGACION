@@ -343,7 +343,7 @@ describe("verificar cita en la aplicación", () => {
       "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
       "GET /documents": () => json(200, { count: 0, documents: [] }),
       "GET /sources/search?q=calidad&limit=20": () =>
-        json(200, { query: "calidad", sources: [], results: [], notes: [], attribution: "Datos de OpenAlex." }),
+        json(200, { query: "calidad", sources: [], results: [], manual_links: [], notes: [], attribution: "Datos de OpenAlex." }),
     });
     render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
     await userEvent.click(await screen.findByRole("button", { name: "Buscar fuentes" }));

@@ -1,4 +1,5 @@
-// Buscar fuentes en internet (CLAUDE.md §17): OpenAlex y Banco Mundial, con su acceso. Nada se une ni se esconde:
+// Buscar fuentes en internet (CLAUDE.md §17 y §18): OpenAlex, Banco Mundial, ERIC y LA Referencia, con su acceso.
+// La CEPAL no permite consultas automáticas: se ofrece buscar a mano, como a LA Referencia si está bloqueada. Nada se une ni se esconde:
 // los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón). Cada resultado
 // del Banco Mundial dice su tipo, con un filtro en pantalla, y se puede elegir qué tipos traer (por defecto, todo).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -129,7 +130,7 @@ export function Sources({ api }: Props) {
         </div>
         <p id="sources-help" className="help">
           Las palabras se buscan tal como las escribes. En el Banco Mundial las tildes cuentan: «educación» y «educacion» dan
-          resultados distintos. Prueba también en inglés.
+          resultados distintos. ERIC está casi todo en inglés: para ver sus resultados, busca también en inglés.
         </p>
         <fieldset className="options source-choice">
           <legend className="sr-only">Fuentes en las que buscar</legend>
@@ -179,11 +180,27 @@ export function Sources({ api }: Props) {
             </p>
             <ul className="source-status">
               {result.sources.map((s) => (
-                <li key={s.source} className={s.status === "error" ? "notice" : "muted"}>
+                <li key={s.source} className={s.status === "ok" ? "muted" : "notice"}>
                   {statusText(s, result.worldbank_scope)}
                 </li>
               ))}
             </ul>
+            {result.manual_links.length > 0 && (
+              <section className="manual-links" aria-labelledby="manual-links-title">
+                <h2 id="manual-links-title">Buscar a mano</h2>
+                <p className="muted">
+                  La CEPAL no permite consultas automáticas: su repositorio se busca a mano (sus series también llegan por
+                  OpenAlex). Cada enlace abre la misma búsqueda en el sitio de esa fuente.
+                </p>
+                <ul>
+                  {result.manual_links.map((link) => (
+                    <li key={link.key}>
+                      <ExternalLink href={link.url}>{link.label}</ExternalLink>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {result.notes.map((n) => (
               <p key={n} className="notice">
                 {n}

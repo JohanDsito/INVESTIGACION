@@ -1,18 +1,21 @@
-// Buscar fuentes en internet (CLAUDE.md §17): dirección de la consulta, filtros y textos de cada tarjeta.
+// Buscar fuentes en internet (CLAUDE.md §17 y §18): dirección de la consulta, filtros y textos de cada tarjeta.
 import { plural } from "./logic";
 import type { AccessCode, DocGroup, SourceCopy, SourceId, SourceResult, SourceStatus, WorldBankScope } from "./types";
 
 export const SOURCES: { id: SourceId; label: string; help: string }[] = [
   { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
   { id: "worldbank", label: "Banco Mundial", help: "documentos e informes del Banco Mundial" },
+  { id: "eric", label: "ERIC", help: "investigación educativa, casi toda en inglés" },
+  { id: "lareferencia", label: "LA Referencia", help: "tesis y artículos de repositorios de América Latina" },
 ];
 
 // Orden de las etiquetas de acceso en los filtros; «De pago» solo aparece si una fuente lo dice.
-export const ACCESS_ORDER: AccessCode[] = ["free", "legal_free_copy", "no_known_free_copy", "paid"];
+export const ACCESS_ORDER: AccessCode[] = ["free", "legal_free_copy", "no_known_free_copy", "not_stated", "paid"];
 export const ACCESS_LABELS: Record<AccessCode, string> = {
   free: "Gratis",
   legal_free_copy: "Versión gratuita legal",
   no_known_free_copy: "Sin copia gratuita conocida",
+  not_stated: "Acceso no indicado por la fuente",
   paid: "De pago",
 };
 
@@ -99,7 +102,7 @@ export function metaText(r: SourceResult): string {
 export function statusText(s: SourceStatus, wbScope: WorldBankScope = "all"): string {
   const scope = s.source === "worldbank" ? WB_SCOPES.find((x) => x.id === wbScope)?.status : "";
   const name = scope ? `${s.name} (${scope})` : s.name;
-  if (s.status === "error") return `${name}: ${s.message ?? "no respondió."}`;
+  if (s.status !== "ok") return `${name}: ${s.message ?? "no respondió."}`;
   if (s.total === null) return `${name}: ${plural(s.returned, "resultado", "resultados")}`;
   if (s.total === 0) return `${name}: ningún resultado`;
   const shown = s.returned < s.total ? `; se muestran los ${s.returned} primeros` : "";
@@ -112,11 +115,25 @@ const LANGUAGES: Record<string, string> = {
   pt: "portugués", portuguese: "portugués", de: "alemán", german: "alemán", it: "italiano", italian: "italiano",
 };
 
-// Tipos de OpenAlex más comunes; los del Banco Mundial son su propia clasificación y se dejan tal cual.
+// Tipos más comunes de OpenAlex, ERIC y LA Referencia; los del Banco Mundial son su propia clasificación y se
+// dejan tal cual. Un tipo que no está en la lista se muestra como viene.
 const OPENALEX_TYPES: Record<string, string> = {
   article: "artículo", preprint: "preimpresión", book: "libro", "book-chapter": "capítulo de libro",
   dissertation: "tesis", report: "informe", review: "artículo de revisión", dataset: "conjunto de datos", editorial: "editorial",
   letter: "carta", other: "otro",
+};
+const ERIC_TYPES: Record<string, string> = {
+  "Journal Articles": "artículo de revista", "Reports - Research": "informe de investigación",
+  "Reports - Descriptive": "informe descriptivo", "Reports - Evaluative": "informe de evaluación",
+  "Information Analyses": "análisis de información", "Opinion Papers": "artículo de opinión",
+  "Speeches/Meeting Papers": "ponencia", "Books": "libro", "Book/Product Reviews": "reseña",
+  "Dissertations/Theses - Doctoral Dissertations": "tesis doctoral", "Numerical/Quantitative Data": "datos numéricos",
+  "Guides - Non-Classroom": "guía", "Collected Works - General": "obra colectiva", "Tests/Questionnaires": "pruebas o cuestionarios",
+};
+const LAREFERENCIA_TYPES: Record<string, string> = {
+  article: "artículo", book: "libro", bookPart: "capítulo de libro", masterThesis: "tesis de maestría",
+  doctoralThesis: "tesis doctoral", bachelorThesis: "trabajo de grado", report: "informe",
+  conferenceObject: "ponencia", workingPaper: "documento de trabajo", review: "reseña", other: "otro",
 };
 
 export function languageName(code: string | null): string | null {
@@ -126,10 +143,13 @@ export function languageName(code: string | null): string | null {
 
 export function typeName(r: SourceResult): string | null {
   if (!r.doc_type) return null;
-  return r.source === "openalex" ? (OPENALEX_TYPES[r.doc_type] ?? r.doc_type) : r.doc_type;
+  if (r.source === "openalex") return OPENALEX_TYPES[r.doc_type] ?? r.doc_type;
+  if (r.source === "lareferencia") return LAREFERENCIA_TYPES[r.doc_type] ?? r.doc_type;
+  if (r.source === "eric") return r.doc_type.split("; ").map((t) => ERIC_TYPES[t] ?? t).join("; ");
+  return r.doc_type;
 }
 
-/** Enlaces de la tarjeta, en orden: la copia gratuita, la página en la fuente y el DOI (sin repetir). */
+/** Enlaces de la tarjeta, en orden: la copia gratuita, la página en la fuente, la de la editorial y el DOI (sin repetir). */
 export function resultLinks(r: SourceResult): { href: string; label: string }[] {
   const links: { href: string; label: string }[] = [];
   const seen = new Set<string>();
@@ -141,6 +161,7 @@ export function resultLinks(r: SourceResult): { href: string; label: string }[] 
   };
   add(r.free_url, "Abrir la copia gratuita");
   add(r.url, r.access === "no_known_free_copy" || r.access === "paid" ? "Ver dónde conseguirlo" : "Ver en la fuente");
+  add(r.publisher_url, "Ver en la editorial");
   add(r.doi_url, `DOI ${r.doi}`);
   return links;
 }

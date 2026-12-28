@@ -260,8 +260,9 @@ export type EvidenceSource = { kind: "chunk"; hit: Hit } | { kind: "quote"; quot
 
 // --- Buscar fuentes en internet (CLAUDE.md §17) ---------------------------------------------------
 
-export type SourceId = "openalex" | "worldbank";
-export type AccessCode = "free" | "legal_free_copy" | "no_known_free_copy" | "paid";
+export type SourceId = "openalex" | "worldbank" | "eric" | "lareferencia";
+// «not_stated»: la fuente no dice nada del acceso (§18); nunca se muestra como «Gratis».
+export type AccessCode = "free" | "legal_free_copy" | "no_known_free_copy" | "not_stated" | "paid";
 // Banco Mundial: grupo de tipo de documento de cada resultado y qué tipos se piden (propuesta aprobada el 27 dic. 2026).
 export type DocGroup = "study" | "project_evaluation" | "project_admin" | "other";
 export type WorldBankScope = "all" | "studies" | "studies_evaluations";
@@ -269,7 +270,7 @@ export type WorldBankScope = "all" | "studies" | "studies_evaluations";
 export interface SourceStatus {
   source: SourceId;
   name: string;
-  status: "ok" | "error";
+  status: "ok" | "error" | "blocked" | "disabled"; // blocked: rechazó al programa (no se esquiva); disabled: apagada
   total: number | null;
   returned: number;
   message: string | null;
@@ -313,6 +314,14 @@ export interface SourceResult {
   doc_group: DocGroup | null; // solo el Banco Mundial
   doc_group_label: string | null;
   other_copies: SourceCopy[];
+  publisher_url: string | null; // página de la editorial, si la fuente la da aparte (ERIC)
+}
+
+/** Buscar a mano en el navegador: la CEPAL siempre, LA Referencia si está bloqueada o desactivada (§18). */
+export interface ManualLink {
+  key: string;
+  label: string;
+  url: string;
 }
 
 export interface SourcesResponse {
@@ -321,6 +330,7 @@ export interface SourcesResponse {
   results: SourceResult[];
   worldbank_scope: WorldBankScope;
   possible_duplicates: number;
+  manual_links: ManualLink[];
   notes: string[];
   attribution: string;
 }

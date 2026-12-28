@@ -143,18 +143,28 @@ que actualices esa fila en tu Excel.
 
 ## 8. Buscar fuentes en internet
 
-Busca documentos nuevos en dos fuentes a la vez:
+Busca documentos nuevos en cuatro fuentes a la vez:
 
 - **OpenAlex:** artículos, libros y tesis académicos de todo el mundo.
 - **Banco Mundial:** sus documentos e informes.
+- **ERIC:** investigación educativa, casi toda en inglés.
+- **LA Referencia:** tesis y artículos de los repositorios de universidades de América Latina.
 
 1. Abre **Buscar fuentes**, escribe el tema y pulsa **Buscar en internet**.
-2. Puedes desmarcar una de las dos fuentes.
+2. Puedes desmarcar las fuentes que no quieras. Cada fuente dice cuántos resultados tiene; si una no
+   responde a tiempo, las demás salen igual.
+
+**Buscar a mano.** Debajo de las fuentes aparece **Buscar en el repositorio de la CEPAL**: la CEPAL no
+permite que los programas consulten su repositorio, así que el enlace abre la misma búsqueda en su sitio,
+en tu navegador. Muchas publicaciones de la CEPAL (por ejemplo, la Revista de la CEPAL) salen también en
+OpenAlex. Si LA Referencia rechaza al sistema, se dice en su línea y aparece **Buscar en LA Referencia**,
+que también abre la búsqueda en su sitio.
 
 **Consejos para buscar:**
 - **Busca también en inglés.** Con «calidad de la educación Colombia» y «education quality Colombia»
   salen casi siempre documentos distintos: en español, sobre todo estudios colombianos; en inglés,
-  revistas internacionales y proyectos del Banco Mundial.
+  revistas internacionales y proyectos del Banco Mundial. **ERIC casi no tiene nada en español:** para
+  ver sus resultados, escribe el tema en inglés.
 - **En el Banco Mundial las tildes cuentan:** «educación» y «educacion» dan resultados distintos.
 - El Banco Mundial trae muchos documentos administrativos de sus proyectos (planes de compras,
   ambientales, auditorías). Para no verlos, mira **Tipo de documento del Banco Mundial**, más abajo.
@@ -167,6 +177,9 @@ texto y no solo con color:
 - **Sin copia gratuita conocida:** la fuente no conoce una copia gratis. **No quiere decir que sea de
   pago**: el botón **Ver dónde conseguirlo** lleva a la página de la editorial o al DOI. Si existe
   en tu universidad o en una biblioteca, puede que la consigas allí.
+- **Acceso no indicado por la fuente:** la fuente no dice nada del acceso. Pasa en ERIC cuando no
+  guarda el texto completo: **Ver en la fuente** abre su ficha y **Ver en la editorial** (o el DOI), la
+  página donde se publicó. Puede ser gratis o no: hay que mirarlo.
 
 **Si un enlace no abre** (el sitio no responde o dice «Not Found»), no es un fallo del sistema: los
 enlaces los da la fuente y a veces el sitio se cae o mueve el archivo. Cada tarjeta ofrece alternativas:

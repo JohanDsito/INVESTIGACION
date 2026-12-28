@@ -219,14 +219,27 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     vencen en 1 hora.
   - Antes de cargar, la API comprueba que los dos archivos existan y midan lo declarado.
   - El registro anota `document_uploaded` o `document_replaced`, con `via: processor` o `web`.
-- `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank&wb_scope=all`, solo con sesión web
-  (Fase 2, «Buscar fuentes»).
-  - Consulta OpenAlex y el Banco Mundial a la vez, con un tope común de `SOURCES_TIMEOUT_S`
-    segundos (10 por defecto). Si una fuente falla, la otra sale igual y `sources[].message`
-    dice por qué.
+- `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank&source=eric&source=lareferencia&wb_scope=all`,
+  solo con sesión web (Fase 2, «Buscar fuentes»; ERIC y LA Referencia desde el §18 de `CLAUDE.md`).
+  - Consulta las fuentes elegidas a la vez (todas por defecto), con un tope común de
+    `SOURCES_TIMEOUT_S` segundos (10 por defecto). Si una fuente falla, las demás salen igual y
+    `sources[].message` dice por qué.
+  - `sources[].status`: `ok`, `error`, `blocked` (la fuente rechazó al programa con 403 o 429, o
+    respondió con una página web en vez de datos: puede ser una verificación de bots; **no se esquiva
+    ni se reintenta**, y el registro anota «consulta bloqueada», sin la búsqueda) o `disabled` (apagada
+    con `SOURCES_DISABLED`; no se consulta).
+  - `manual_links` = lista de `{key, label, url}` para buscar a mano en el navegador: el repositorio de
+    la CEPAL siempre (su `robots.txt` prohíbe a los programas su API; el sistema nunca abre este enlace)
+    y LA Referencia si está bloqueada o desactivada.
+  - **ERIC** (`api.sources.eric`): la consulta se arma en Y (ERIC une con O por defecto). `access` =
+    `free` con el PDF de ERIC si tiene el texto completo; si no, `not_stated` («Acceso no indicado por
+    la fuente»), con la ficha de ERIC en `url` y la página de la editorial en `publisher_url` (o el DOI).
+  - **LA Referencia** (`api.sources.lareferencia`): una consulta por búsqueda, sin reintentos.
+    `openAccess` → `legal_free_copy` con la copia del repositorio; embargado, restringido o cerrado →
+    `no_known_free_copy`; sin dato → `not_stated`.
   - **Nada se une ni se esconde:** `results` trae cada registro de cada fuente, numerado (`number`), con
-    `source`, `source_id`, `access` (`free`, `legal_free_copy`, `no_known_free_copy`; `paid` solo si la
-    fuente lo dijera) e `in_library` (DOC_ID si el título coincide con un documento cargado).
+    `source`, `source_id`, `access` (`free`, `legal_free_copy`, `no_known_free_copy`, `not_stated`;
+    `paid` solo si la fuente lo dijera), `publisher_url` (solo ERIC) e `in_library` (DOC_ID si el título coincide con un documento cargado).
   - Un posible duplicado lleva `duplicate` = `{"of": n, "reason": …, "label": …}` y sale justo debajo
     del n.º `n`; `possible_duplicates` los cuenta. Motivos: `same_doi`, `same_title_year`,
     `same_title`, `other_version`, `similar_title` (solo cambian artículos o preposiciones) y
@@ -243,11 +256,16 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     con `majdocty_exact` y otra con `docty_exact`, porque la API no admite exclusiones ni un O entre
     campos; sus resultados se alternan). La respuesta repite `worldbank_scope`. Si una de las dos
     consultas falla, falla el Banco Mundial entero, con su mensaje.
-  - Medido en Render (27 dic. 2026, con la clave, 20 por fuente, desde el navegador): «calidad de la
-    educación Colombia» 3,1 s la primera vez y 1,5 s después; «education quality Colombia» 0,5–0,7 s.
+  - Medido en Render (27 dic. 2026, con la clave, 20 por fuente, desde el navegador, solo OpenAlex y el
+    Banco Mundial): «calidad de la educación Colombia» 3,1 s la primera vez y 1,5 s después; «education
+    quality Colombia» 0,5–0,7 s. Con las cuatro fuentes, en local (API en este PC): 0,8–0,9 s, salvo
+    cuando ERIC tarda (2 de 9 consultas llegaron al tope de 10 s).
   - `OPENALEX_API_KEY` va en la cabecera `Authorization`, nunca en la dirección. Sin clave,
     `notes` avisa del límite compartido.
   - Ni la consulta ni la clave llegan a los registros.
+  - **Apagar una fuente sin tocar el código:** en Render, `SOURCES_DISABLED=lareferencia` (varias,
+    separadas por comas). Un nombre que no existe impide arrancar, con un mensaje en español. Es lo
+    previsto si LA Referencia bloquea al servidor (§18 de `CLAUDE.md`).
 
 ## Configuración
 

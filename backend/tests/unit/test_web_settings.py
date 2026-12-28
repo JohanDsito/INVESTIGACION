@@ -118,3 +118,18 @@ def test_sources_timeout_is_checked(tmp_path, value, ok):
     else:
         with pytest.raises(ConfigError, match="SOURCES_TIMEOUT_S"):
             load_settings(environ, env_file=tmp_path / "n")
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("", ()), ("lareferencia", ("lareferencia",)), (" LAReferencia , eric ", ("eric", "lareferencia")), ("eric,eric", ("eric",))],
+)
+def test_sources_can_be_disabled_without_touching_the_code(tmp_path, value, expected):
+    """§18: si LA Referencia bloquea desde Render, se desactiva con SOURCES_DISABLED."""
+    environ = {"DATABASE_URL": URL, "SOURCES_DISABLED": value}
+    assert load_settings(environ, env_file=tmp_path / "n").sources_disabled == expected
+
+
+def test_an_unknown_source_to_disable_is_an_error_in_spanish(tmp_path):
+    with pytest.raises(ConfigError, match="SOURCES_DISABLED.*google.*openalex, worldbank, eric, lareferencia"):
+        load_settings({"DATABASE_URL": URL, "SOURCES_DISABLED": "eric, google"}, env_file=tmp_path / "n")

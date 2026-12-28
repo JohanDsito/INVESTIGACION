@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { Sources } from "./Sources";
 import {
+  ACCESS_LABELS,
+  ACCESS_ORDER,
   accessCounts,
   archiveUrl,
   authorsText,
@@ -13,6 +15,7 @@ import {
   languageName,
   resultLinks,
   scholarUrl,
+  SOURCES,
   sourcesPath,
   statusText,
   summaryText,
@@ -47,12 +50,18 @@ function result(over: Partial<SourceResult> = {}): SourceResult {
     doc_group: null,
     doc_group_label: null,
     other_copies: [],
+    publisher_url: null,
     ...over,
   };
 }
 
 const OA_OK: SourceStatus = { source: "openalex", name: "OpenAlex", status: "ok", total: 361719, returned: 20, message: null };
 const WB_OK: SourceStatus = { source: "worldbank", name: "Banco Mundial", status: "ok", total: 76, returned: 20, message: null };
+const CEPAL_LINK = {
+  key: "cepal",
+  label: "Buscar en el repositorio de la CEPAL",
+  url: "https://repositorio.cepal.org/search?query=calidad",
+};
 
 function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
   return {
@@ -89,6 +98,7 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
     ],
     worldbank_scope: "all",
     possible_duplicates: 0,
+    manual_links: [CEPAL_LINK],
     notes: [],
     attribution: "Datos de OpenAlex (openalex.org), CC0, y del Banco Mundial (Documents & Reports).",
     ...over,
@@ -102,7 +112,10 @@ async function searchFor(text: string) {
 
 describe("lógica de Buscar fuentes", () => {
   it("con todas las fuentes no las nombra; con una, sí", () => {
-    expect(sourcesPath("calidad educación", ["openalex", "worldbank"])).toBe("/sources/search?q=calidad+educaci%C3%B3n&limit=20");
+    expect(sourcesPath("calidad educación", ["openalex", "worldbank", "eric", "lareferencia"])).toBe(
+      "/sources/search?q=calidad+educaci%C3%B3n&limit=20",
+    );
+    expect(sourcesPath("x", ["openalex", "worldbank"])).toBe("/sources/search?q=x&limit=20&source=openalex&source=worldbank");
     expect(sourcesPath("x", ["worldbank"])).toBe("/sources/search?q=x&limit=20&source=worldbank");
   });
 
@@ -161,8 +174,8 @@ describe("lógica de Buscar fuentes", () => {
   });
 
   it("el Banco Mundial: qué traer va en la dirección solo si no es «Todo» y se busca en el Banco Mundial", () => {
-    expect(sourcesPath("x", ["openalex", "worldbank"], 20, "studies")).toBe("/sources/search?q=x&limit=20&wb_scope=studies");
-    expect(sourcesPath("x", ["openalex", "worldbank"], 20, "all")).toBe("/sources/search?q=x&limit=20");
+    expect(sourcesPath("x", ["openalex", "worldbank", "eric", "lareferencia"], 20, "studies")).toBe("/sources/search?q=x&limit=20&wb_scope=studies");
+    expect(sourcesPath("x", ["openalex", "worldbank", "eric", "lareferencia"], 20, "all")).toBe("/sources/search?q=x&limit=20");
     expect(sourcesPath("x", ["openalex"], 20, "studies")).toBe("/sources/search?q=x&limit=20&source=openalex");
     expect(statusText(WB_OK, "studies")).toBe("Banco Mundial (solo estudios e informes): 76 resultados; se muestran los 20 primeros");
     expect(statusText(OA_OK, "studies")).toBe("OpenAlex: 361.719 resultados; se muestran los 20 primeros");
@@ -196,6 +209,63 @@ describe("lógica de Buscar fuentes", () => {
   it("no repite un enlace igual", () => {
     const same = result({ free_url: "https://a.example/x.pdf", url: "https://a.example/x.pdf" });
     expect(resultLinks(same).map((l) => l.label)).toEqual(["Abrir la copia gratuita"]);
+  });
+});
+
+describe("lógica de ERIC y LA Referencia (§18)", () => {
+  it("las cuatro fuentes están marcadas por defecto", () => {
+    expect(SOURCES.map((s) => s.id)).toEqual(["openalex", "worldbank", "eric", "lareferencia"]);
+  });
+
+  it("«Acceso no indicado por la fuente» se cuenta y se filtra como los demás", () => {
+    const rs = [result({ access: "not_stated", access_label: "Acceso no indicado por la fuente" }), result({ number: 2 })];
+    expect(ACCESS_ORDER).toContain("not_stated");
+    expect(ACCESS_LABELS.not_stated).toBe("Acceso no indicado por la fuente");
+    expect(filterResults(rs, new Set(["legal_free_copy"]), new Set(["openalex"]))).toHaveLength(1);
+  });
+
+  it("ERIC sin copia enlaza a su ficha, a la editorial y al DOI", () => {
+    const r = result({
+      source: "eric",
+      source_name: "ERIC",
+      access: "not_stated",
+      free_url: null,
+      url: "https://eric.ed.gov/?id=EJ1",
+      publisher_url: "https://editorial.example/libro",
+      doi: "10.1/x",
+      doi_url: "https://doi.org/10.1/x",
+    });
+    expect(resultLinks(r)).toEqual([
+      { href: "https://eric.ed.gov/?id=EJ1", label: "Ver en la fuente" },
+      { href: "https://editorial.example/libro", label: "Ver en la editorial" },
+      { href: "https://doi.org/10.1/x", label: "DOI 10.1/x" },
+    ]);
+  });
+
+  it("tipos de ERIC y de LA Referencia en español; los que no se conocen, como vienen", () => {
+    const eric = (doc_type: string) => typeName(result({ source: "eric", doc_type }));
+    const lar = (doc_type: string) => typeName(result({ source: "lareferencia", doc_type }));
+    expect(eric("Journal Articles; Reports - Research")).toBe("artículo de revista; informe de investigación");
+    expect(eric("Journal Articles; Something New")).toBe("artículo de revista; Something New");
+    expect(lar("masterThesis")).toBe("tesis de maestría");
+    expect(lar("doctoralThesis")).toBe("tesis doctoral");
+    expect(lar("bookPart")).toBe("capítulo de libro");
+    expect(lar("otroTipo")).toBe("otroTipo");
+  });
+
+  it("una fuente bloqueada o desactivada dice por qué", () => {
+    const blocked: SourceStatus = {
+      source: "lareferencia",
+      name: "LA Referencia",
+      status: "blocked",
+      total: null,
+      returned: 0,
+      message: "LA Referencia rechazó la consulta del sistema (HTTP 403): … no se intenta esquivar.",
+    };
+    expect(statusText(blocked)).toBe(`LA Referencia: ${blocked.message}`);
+    expect(statusText({ ...blocked, status: "disabled", message: "LA Referencia está desactivada." })).toBe(
+      "LA Referencia: LA Referencia está desactivada.",
+    );
   });
 });
 
@@ -264,7 +334,7 @@ describe("Buscar fuentes en internet", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /OpenAlex/ }));
     await searchFor("calidad");
     await screen.findByText(/No se encontró nada/);
-    expect(calls[0].url.searchParams.getAll("source")).toEqual(["worldbank"]);
+    expect(calls[0].url.searchParams.getAll("source")).toEqual(["worldbank", "eric", "lareferencia"]);
   });
 
   it("no busca sin palabras ni sin fuentes, y lo dice", async () => {
@@ -272,8 +342,9 @@ describe("Buscar fuentes en internet", () => {
     render(<Sources api={api} />);
     await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
     expect(screen.getByRole("alert").textContent).toBe("Escribe qué quieres buscar.");
-    await userEvent.click(screen.getByRole("checkbox", { name: /OpenAlex/ }));
-    await userEvent.click(screen.getByRole("checkbox", { name: /Banco Mundial/ }));
+    for (const name of [/OpenAlex/, /Banco Mundial/, /ERIC/, /LA Referencia/]) {
+      await userEvent.click(screen.getByRole("checkbox", { name }));
+    }
     await searchFor("calidad");
     expect(screen.getByRole("alert").textContent).toBe("Elige al menos una fuente.");
     expect(calls).toHaveLength(0);
@@ -413,5 +484,64 @@ describe("Buscar fuentes en internet", () => {
     render(<Sources api={api} />);
     await searchFor("calidad");
     expect(await screen.findByText("[sin título en la fuente]")).toBeTruthy();
+  });
+
+  it("ofrece buscar a mano en la CEPAL, en otra pestaña", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response()) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    const box = screen.getByRole("region", { name: "Buscar a mano" });
+    const link = within(box).getByRole("link", { name: /Buscar en el repositorio de la CEPAL/ });
+    expect(link.getAttribute("href")).toBe("https://repositorio.cepal.org/search?query=calidad");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(within(box).getByText(/no permite consultas automáticas/)).toBeTruthy();
+  });
+
+  it("LA Referencia bloqueada se dice, con su enlace para buscar a mano, y lo demás sale igual", async () => {
+    const blocked: SourceStatus = {
+      source: "lareferencia",
+      name: "LA Referencia",
+      status: "blocked",
+      total: null,
+      returned: 0,
+      message: "LA Referencia rechazó la consulta del sistema (HTTP 403): no se intenta esquivar.",
+    };
+    const lar = { key: "lareferencia", label: "Buscar en LA Referencia", url: "https://buscador.lareferencia.info/Search/Results?lookfor=calidad" };
+    const body = response({ sources: [OA_OK, WB_OK, blocked], manual_links: [CEPAL_LINK, lar] });
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, body) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const status = await screen.findByText(`LA Referencia: ${blocked.message}`);
+    expect(status.className).toContain("notice");
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    const link = screen.getByRole("link", { name: /Buscar en LA Referencia/ });
+    expect(link.getAttribute("href")).toBe(lar.url);
+  });
+
+  it("una tarjeta de ERIC muestra la etiqueta nueva y el enlace de la editorial", async () => {
+    const eric = result({
+      number: 1,
+      source: "eric",
+      source_name: "ERIC",
+      source_id: "EJ1",
+      access: "not_stated",
+      access_label: "Acceso no indicado por la fuente",
+      doc_type: "Journal Articles",
+      language: "English",
+      url: "https://eric.ed.gov/?id=EJ1",
+      free_url: null,
+      publisher_url: "https://editorial.example/libro",
+    });
+    const ericOk: SourceStatus = { source: "eric", name: "ERIC", status: "ok", total: 149, returned: 1, message: null };
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response({ sources: [OA_OK, ericOk], results: [eric] })) });
+    render(<Sources api={api} />);
+    await searchFor("quality");
+    const [card] = await screen.findAllByRole("article");
+    const tag = within(card).getByText("Acceso no indicado por la fuente");
+    expect(tag.className).toContain("access-not_stated"); // borde punteado
+    expect(within(card).getByRole("link", { name: /Ver en la editorial/ }).getAttribute("href")).toBe("https://editorial.example/libro");
+    expect(within(card).getByText(/Fuente: ERIC · artículo de revista · idioma: inglés/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Acceso no indicado por la fuente (1)" })).toBeTruthy();
   });
 });

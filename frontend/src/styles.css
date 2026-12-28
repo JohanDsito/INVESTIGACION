@@ -1100,6 +1100,13 @@ button.link-back {
   border: 1.5px dashed var(--border-strong);
 }
 
+/* La fuente no dice nada del acceso (§18): borde punteado, distinto del discontinuo de «sin copia». */
+.access-not_stated {
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1.5px dotted var(--border-strong);
+}
+
 .access-paid {
   background: #fcebd9;
   color: var(--approx-ink);
@@ -1196,6 +1203,41 @@ button.link-back {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+/* Buscar a mano (§18): la CEPAL siempre; LA Referencia si está bloqueada o desactivada. */
+.manual-links {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+}
+
+.manual-links h2 {
+  font-size: 0.9375rem;
+  margin: 0 0 0.25rem;
+}
+
+.manual-links p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.manual-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.manual-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-ink);
+  font-size: 0.9375rem;
 }
 
 .source-status {
