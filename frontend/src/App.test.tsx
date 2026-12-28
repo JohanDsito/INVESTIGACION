@@ -355,4 +355,20 @@ describe("verificar cita en la aplicación", () => {
     await userEvent.click(screen.getByRole("button", { name: "Buscar fuentes" }));
     expect(screen.getByText(/No se encontró nada/)).toBeTruthy();
   });
+
+  it("la pestaña «Vocabulario» muestra el glosario y los sinónimos, pedidos al abrirla", async () => {
+    const { fetch, calls } = fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+      "GET /glossary": () => json(200, { count: 0, proposed: 0, include_deleted: false, entries: [] }),
+      "GET /synonyms": () => json(200, { count: 0, include_deleted: false, groups: [] }),
+    });
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    await screen.findByRole("button", { name: "Vocabulario" });
+    expect(calls.some((c) => c.key.startsWith("GET /glossary"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Vocabulario" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Vocabulario" })).toBeTruthy();
+    expect(await screen.findByText(/El glosario está vacío/)).toBeTruthy();
+    expect(await screen.findByText(/Todavía no hay grupos de sinónimos/)).toBeTruthy();
+  });
 });

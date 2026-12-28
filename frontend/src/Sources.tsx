@@ -2,6 +2,8 @@
 // La CEPAL no permite consultas automáticas: se ofrece buscar a mano, como a LA Referencia si está bloqueada. Nada se une ni se esconde:
 // los posibles duplicados llevan su motivo y el investigador decide (puede ocultarlos con un botón). Cada resultado
 // del Banco Mundial dice su tipo, con un filtro en pantalla, y se puede elegir qué tipos traer (por defecto, todo).
+// Español e inglés a la vez (§19): la versión en inglés sale del glosario, se puede corregir, y una palabra que no
+// está en el glosario se puede agregar desde aquí; cada resultado dice con qué versión se encontró.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Api } from "./api";
 import { errorText } from "./parts";
@@ -13,14 +15,20 @@ import {
   copyLabel,
   DOC_GROUP_LABELS,
   DOC_GROUP_ORDER,
+  type EnglishOption,
   filterResults,
+  foundWithText,
   groupCounts,
   duplicateOfText,
+  languageCounts,
   languageName,
   LINK_HELP,
   metaText,
   resultLinks,
   scholarUrl,
+  SEARCH_LANGUAGE_NAMES,
+  SEARCH_LANGUAGES,
+  sourceIsOk,
   SOURCES,
   sourcesPath,
   statusText,
@@ -28,7 +36,17 @@ import {
   typeName,
   WB_SCOPES,
 } from "./sourcesLogic";
-import type { AccessCode, DocGroup, SourceId, SourceResult, SourcesResponse, WorldBankScope } from "./types";
+import type {
+  AccessCode,
+  DocGroup,
+  EnglishBlock,
+  GlossaryEntry,
+  SearchLanguage,
+  SourceId,
+  SourceResult,
+  SourcesResponse,
+  WorldBankScope,
+} from "./types";
 
 interface Props {
   api: Api;
@@ -45,6 +63,12 @@ export function Sources({ api }: Props) {
   const [hideDuplicates, setHideDuplicates] = useState(false);
   const [wbScope, setWbScope] = useState<WorldBankScope>("all");
   const [groups, setGroups] = useState<Set<DocGroup>>(() => new Set(DOC_GROUP_ORDER));
+  const [english, setEnglish] = useState(true);
+  const [languages, setLanguages] = useState<Set<SearchLanguage>>(() => new Set(SEARCH_LANGUAGES));
+  const [enText, setEnText] = useState("");
+  // La búsqueda que se muestra: con su consulta y si se pidió en inglés (para corregirla o repetirla).
+  const [last, setLast] = useState<{ q: string; english: boolean } | null>(null);
+  const [searchCount, setSearchCount] = useState(0); // cada búsqueda nueva reinicia el recuadro de la versión en inglés
   const request = useRef(0);
   const busy = useRef(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
@@ -57,10 +81,13 @@ export function Sources({ api }: Props) {
     }
   }, [result, loading]);
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
+    void run(text.trim(), { search: english });
+  }
+
+  async function run(q: string, englishOption: EnglishOption) {
     if (busy.current) return;
-    const q = text.trim();
     if (!q) {
       setError("Escribe qué quieres buscar.");
       return;
@@ -75,13 +102,17 @@ export function Sources({ api }: Props) {
     setError(null);
     try {
       const ids = SOURCES.map((s) => s.id).filter((s) => chosen.has(s));
-      const response = await api.get<SourcesResponse>(sourcesPath(q, ids, undefined, wbScope));
+      const response = await api.get<SourcesResponse>(sourcesPath(q, ids, undefined, wbScope, englishOption));
       if (id !== request.current) return;
       setResult(response);
+      setLast({ q, english: englishOption.search });
+      setSearchCount((n) => n + 1);
+      setEnText(response.english?.query ?? "");
       setAccess(new Set(ACCESS_ORDER));
       setShownSources(new Set(response.sources.map((s) => s.source)));
       setHideDuplicates(false);
       setGroups(new Set(DOC_GROUP_ORDER));
+      setLanguages(new Set(SEARCH_LANGUAGES));
       focusAfter.current = true;
     } catch (e) {
       if (id !== request.current) return;
@@ -104,7 +135,11 @@ export function Sources({ api }: Props) {
 
   const counts = result ? accessCounts(result.results) : new Map<AccessCode, number>();
   const groupsFound = result ? groupCounts(result.results) : new Map<DocGroup, number>();
-  const visible = result ? filterResults(result.results, access, shownSources, hideDuplicates, groups) : [];
+  const bilingual = result?.english?.searched === true;
+  const languagesFound = result ? languageCounts(result.results) : new Map<SearchLanguage, number>();
+  const visible = result
+    ? filterResults(result.results, access, shownSources, hideDuplicates, groups, bilingual ? languages : undefined)
+    : [];
   const visibleNumbers = new Set(visible.map((r) => r.number));
   const answered = result ? result.sources.filter((s) => s.status === "ok") : [];
 
@@ -143,6 +178,13 @@ export function Sources({ api }: Props) {
             </label>
           ))}
         </fieldset>
+        <label className="check english-choice">
+          <input type="checkbox" checked={english} onChange={() => setEnglish(!english)} aria-describedby="english-help" />
+          <span>Buscar también en inglés</span>
+        </label>
+        <p id="english-help" className="help">
+          La versión en inglés se arma con el glosario de la pestaña «Vocabulario»; después de buscar puedes corregirla.
+        </p>
         {chosen.has("worldbank") && (
           <fieldset className="options wb-scope" aria-describedby="wb-scope-help">
             <legend>Banco Mundial: qué traer</legend>
@@ -180,11 +222,22 @@ export function Sources({ api }: Props) {
             </p>
             <ul className="source-status">
               {result.sources.map((s) => (
-                <li key={s.source} className={s.status === "ok" ? "muted" : "notice"}>
+                <li key={s.source} className={sourceIsOk(s) ? "muted" : "notice"}>
                   {statusText(s, result.worldbank_scope)}
                 </li>
               ))}
             </ul>
+            {result.english && last?.english && (
+              <EnglishPanel
+                key={searchCount}
+                api={api}
+                block={result.english}
+                value={enText}
+                onChange={setEnText}
+                onSearchEdited={() => last && void run(last.q, { search: true, query: enText })}
+                onSearchAgain={() => last && void run(last.q, { search: true })}
+              />
+            )}
             {result.manual_links.length > 0 && (
               <section className="manual-links" aria-labelledby="manual-links-title">
                 <h2 id="manual-links-title">Buscar a mano</h2>
@@ -224,6 +277,24 @@ export function Sources({ api }: Props) {
                     ))}
                   </div>
                 </fieldset>
+                {bilingual && (
+                  <fieldset>
+                    <legend>Idioma de la búsqueda</legend>
+                    <div className="toggles">
+                      {SEARCH_LANGUAGES.filter((l) => languagesFound.has(l)).map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          className="toggle"
+                          aria-pressed={languages.has(l)}
+                          onClick={() => toggle(languages, l, setLanguages)}
+                        >
+                          Encontrados en {SEARCH_LANGUAGE_NAMES[l]} ({languagesFound.get(l)})
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
                 {answered.length > 1 && (
                   <fieldset>
                     <legend>Fuente</legend>
@@ -296,6 +367,7 @@ export function Sources({ api }: Props) {
                         result={r}
                         duplicateOf={duplicateOfText(r, result.results)}
                         headShown={r.duplicate !== null && visibleNumbers.has(r.duplicate.of)}
+                        showFound={bilingual}
                       />
                     </li>
                   ))}
@@ -318,6 +390,7 @@ interface CardProps {
   result: SourceResult;
   duplicateOf: string | null;
   headShown: boolean;
+  showFound: boolean;
 }
 
 function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
@@ -329,7 +402,7 @@ function ExternalLink({ href, className, children }: { href: string; className?:
   );
 }
 
-function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
+function SourceCard({ result: r, duplicateOf, headShown, showFound }: CardProps) {
   const meta = metaText(r);
   const links = resultLinks(r);
   const archive = archiveUrl(r);
@@ -365,6 +438,7 @@ function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
         <span className="number">n.º {r.number}</span>
         <span className={`access access-${r.access}`}>{r.access_label}</span>
         {r.doc_group && <span className={`doc-group doc-group-${r.doc_group}`}>{r.doc_group_label}</span>}
+        {showFound && <span className="found-with">{foundWithText(r.found_with)}</span>}
         {r.in_library.length > 0 && <span className="source">Ya está en tu biblioteca · {r.in_library.join(", ")}</span>}
       </div>
       <h3>{r.title ?? "[sin título en la fuente]"}</h3>
@@ -401,5 +475,191 @@ function SourceCard({ result: r, duplicateOf, headShown }: CardProps) {
         </p>
       )}
     </article>
+  );
+}
+
+// --- Búsqueda en inglés (§19) ---------------------------------------------------------------------
+
+interface EnglishPanelProps {
+  api: Api;
+  block: EnglishBlock;
+  value: string;
+  onChange: (value: string) => void;
+  onSearchEdited: () => void;
+  onSearchAgain: () => void;
+}
+
+/** La versión en inglés: con qué se buscó, qué traducciones están por revisar, qué palabras quedaron
+ *  fuera (con el botón para agregarlas al glosario) y el campo para corregirla. */
+function EnglishPanel({ api, block, value, onChange, onSearchEdited, onSearchAgain }: EnglishPanelProps) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [added, setAdded] = useState<GlossaryEntry[]>([]);
+  const againRef = useRef<HTMLButtonElement>(null);
+  const addedWords = new Set(added.map((e) => e.term_es.toLowerCase()));
+
+  useEffect(() => {
+    if (added.length > 0) againRef.current?.focus();
+  }, [added]);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSearchEdited();
+  }
+
+  return (
+    <section className="panel english-panel" aria-labelledby="english-title">
+      <h2 id="english-title">Búsqueda en inglés</h2>
+      {block.searched && (
+        <p>
+          {block.origin === "edited" ? "Se buscó también con tu versión (corregida por ti): " : "Se buscó también en inglés, con el glosario: "}
+          <strong>«{block.query}»</strong>
+        </p>
+      )}
+      {block.proposed.length > 0 && (
+        <ul className="proposed-terms">
+          {block.proposed.map((p) => (
+            <li key={`${p.term_es}→${p.term_en}`}>
+              <span>
+                «{p.term_es}» → «{p.term_en}»
+              </span>{" "}
+              <span className="proposed-tag">traducción propuesta, por revisar</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {block.notices.map((n) => (
+        <p key={n} className="notice">
+          {n}
+        </p>
+      ))}
+      {block.dropped.some((w) => !addedWords.has(w.toLowerCase())) && (
+        <div className="actions add-words">
+          {block.dropped
+            .filter((w) => !addedWords.has(w.toLowerCase()))
+            .map((w) => (
+              <button key={w} type="button" className="secondary" aria-expanded={adding === w} onClick={() => setAdding(adding === w ? null : w)}>
+                Agregar «{w}» al glosario
+              </button>
+            ))}
+        </div>
+      )}
+      {adding && (
+        <AddToGlossary
+          key={adding}
+          api={api}
+          word={adding}
+          onCancel={() => setAdding(null)}
+          onAdded={(entry) => {
+            setAdding(null);
+            setAdded((list) => [...list, entry]);
+          }}
+        />
+      )}
+      {added.length > 0 && (
+        <div className="added-words" role="status">
+          {added.map((e) => (
+            <p key={e.id}>
+              Se agregó «{e.term_es}» → «{e.term_en}» al glosario.
+            </p>
+          ))}
+          <button ref={againRef} type="button" className="primary" onClick={onSearchAgain}>
+            Buscar de nuevo
+          </button>{" "}
+          <span className="muted">para usar el glosario con lo que agregaste.</span>
+        </div>
+      )}
+      <form className="english-edit" onSubmit={submit} noValidate>
+        <label htmlFor="sources-en">Versión en inglés</label>
+        <div className="search-row">
+          <input id="sources-en" type="search" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" aria-describedby="sources-en-help" />
+          <button type="submit" className="secondary">
+            Buscar con esta versión
+          </button>
+        </div>
+        <p id="sources-en-help" className="help">
+          Corrígela si no es lo que buscas: se busca tal como la escribes. «Buscar en internet» vuelve a usar el glosario.
+        </p>
+      </form>
+    </section>
+  );
+}
+
+function AddToGlossary({
+  api,
+  word,
+  onCancel,
+  onAdded,
+}: {
+  api: Api;
+  word: string;
+  onCancel: () => void;
+  onAdded: (entry: GlossaryEntry) => void;
+}) {
+  const [es, setEs] = useState(word);
+  const [en, setEn] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const enRef = useRef<HTMLInputElement>(null);
+  useEffect(() => enRef.current?.focus(), []);
+  const title = `Agregar «${word}» al glosario`;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy.current) return;
+    if (!es.trim()) {
+      setError("Escribe el término en español.");
+      return;
+    }
+    if (!en.trim()) {
+      setError("Escribe la traducción al inglés.");
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const entry = await api.post<GlossaryEntry>("/glossary", { term_es: es.trim(), term_en: en.trim(), note: note.trim() || null });
+      onAdded(entry);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="panel vocab-form" aria-label={title} onSubmit={submit} noValidate>
+      <div className="field-row">
+        <label>
+          En español
+          <input value={es} onChange={(e) => setEs(e.target.value)} />
+        </label>
+        <label>
+          En inglés
+          <input ref={enRef} value={en} onChange={(e) => setEn(e.target.value)} />
+        </label>
+      </div>
+      <label>
+        Nota (opcional)
+        <input value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <p className="help">Queda confirmado a tu nombre; puedes cambiarlo o borrarlo en la pestaña «Vocabulario».</p>
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" className="primary" aria-disabled={saving || undefined}>
+          Guardar en el glosario
+        </button>
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }

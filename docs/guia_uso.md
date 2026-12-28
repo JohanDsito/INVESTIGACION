@@ -36,7 +36,8 @@ Escribe lo que buscas y pulsa **Buscar**.
 - **También encuentra las formas de la misma familia:** «educativa» encuentra también «educación».
   Si necesitas la palabra exacta, revisa el resaltado.
 - **Sinónimos:** si tienes una lista de sinónimos (por ejemplo, calidad / eficiencia interna), el
-  sistema los busca también y te dice cuáles añadió. Puedes desactivarlos.
+  sistema los busca también y te dice cuáles añadió. Puedes desactivarlos. La lista se escribe en la
+  pestaña **Vocabulario** (apartado 9).
 - **Búsqueda aproximada:** encuentra textos con errores de lectura del escáner («nunliiative» por
   «Qualitative»). Los resultados aproximados van después de los exactos y lo dicen. Funciona mejor
   con varias palabras de la cita que con una sola.
@@ -156,15 +157,35 @@ Busca documentos nuevos en cuatro fuentes a la vez:
 
 **Buscar a mano.** Debajo de las fuentes aparece **Buscar en el repositorio de la CEPAL**: la CEPAL no
 permite que los programas consulten su repositorio, así que el enlace abre la misma búsqueda en su sitio,
-en tu navegador. Muchas publicaciones de la CEPAL (por ejemplo, la Revista de la CEPAL) salen también en
+en tu navegador. La página de la CEPAL puede tardar unos segundos en abrir: es su sitio, no el sistema.
+Muchas publicaciones de la CEPAL (por ejemplo, la Revista de la CEPAL) salen también en
 OpenAlex. Si LA Referencia rechaza al sistema, se dice en su línea y aparece **Buscar en LA Referencia**,
 que también abre la búsqueda en su sitio.
 
+**Español e inglés a la vez.** Con **Buscar también en inglés** marcado (así viene), el sistema busca tu
+tema en español y, además, su versión en inglés, en las cuatro fuentes a la vez. Vale la pena: con
+«calidad de la educación Colombia» y «education quality Colombia» salen casi siempre documentos
+distintos (en español, sobre todo estudios colombianos; en inglés, revistas internacionales y proyectos
+del Banco Mundial), y **ERIC casi no tiene nada en español**.
+
+- **La versión en inglés sale del glosario** de la pestaña **Vocabulario** (apartado 9), no de un
+  traductor externo: tu búsqueda no sale a ningún otro servicio. El recuadro **Búsqueda en inglés** dice
+  con qué versión se buscó.
+- Las traducciones del vocabulario inicial que todavía no has revisado salen marcadas **«traducción
+  propuesta, por revisar»**. Se usan igual; confírmalas o corrígelas en **Vocabulario**.
+- **Una palabra que no está en el glosario no pasa a la búsqueda en inglés**, y el sistema lo dice
+  («No se incluyó «gestión»…»). Pulsa **Agregar «gestión» al glosario**, escribe su traducción y luego
+  **Buscar de nuevo**.
+- **Los nombres propios y las siglas** (Colombia, ICFES, PISA) se dejan igual. Si solo quedan nombres que
+  no cambian, no se busca en inglés: traería cualquier cosa sobre Colombia.
+- **Puedes corregir la versión en inglés:** cámbiala en **Versión en inglés** y pulsa **Buscar con esta
+  versión**. Se busca tal como la escribes. **Buscar en internet** vuelve a usar el glosario.
+- **Cada resultado dice con qué versión se encontró:** «encontrado en español», «encontrado en inglés» o,
+  si salió con las dos, «encontrado en español y en inglés» (se muestra una sola vez). El filtro
+  **Idioma de la búsqueda** muestra solo los de una versión. Cada fuente da sus dos totales.
+- Se traen hasta 20 resultados por fuente y por idioma (hasta 160 en total).
+
 **Consejos para buscar:**
-- **Busca también en inglés.** Con «calidad de la educación Colombia» y «education quality Colombia»
-  salen casi siempre documentos distintos: en español, sobre todo estudios colombianos; en inglés,
-  revistas internacionales y proyectos del Banco Mundial. **ERIC casi no tiene nada en español:** para
-  ver sus resultados, escribe el tema en inglés.
 - **En el Banco Mundial las tildes cuentan:** «educación» y «educacion» dan resultados distintos.
 - El Banco Mundial trae muchos documentos administrativos de sus proyectos (planes de compras,
   ambientales, auditorías). Para no verlos, mira **Tipo de documento del Banco Mundial**, más abajo.
@@ -237,7 +258,34 @@ Hay dos formas de usarlo:
 Cada búsqueda tarda entre medio segundo y unos 3 segundos. Si una fuente no responde, verás el aviso y
 los resultados de la otra.
 
-## 9. Lo que todavía no hace
+## 9. Vocabulario: glosario y sinónimos
+
+La pestaña **Vocabulario** tiene dos listas que cambian cómo busca el sistema. Las dos son decisiones
+tuyas: todo lo que agregas o cambias queda **confirmado a tu nombre**, con fecha, en el registro.
+
+**Glosario español–inglés.** Arma la versión en inglés de **Buscar fuentes** (apartado 8).
+
+- El **vocabulario inicial** lo escribió el sistema y viene **«propuesto, por revisar»** (borde
+  discontinuo). Revísalo: **Confirmar** si la traducción es buena, **Editar** si no.
+- **Agregar un par:** el término en español, su traducción y, si quieres, una nota.
+- **Filtrar el glosario** busca sin tildes ni mayúsculas, en los dos idiomas y en la nota. **Solo los
+  propuestos, por revisar** deja lo que te falta revisar.
+- Un término puede tener varias traducciones; se usa la confirmada.
+
+**Sinónimos históricos.** Amplían la búsqueda **en tu biblioteca** (apartado 3): al buscar un término de
+un grupo se buscan también los demás, con menos peso que lo que escribiste (por ejemplo, un grupo
+«Calidad» con calidad / eficiencia interna / rendimiento escolar). No se usan en el verificador de citas
+ni en **Buscar fuentes**.
+
+- **Agregar un grupo:** su nombre, una nota y sus términos, uno por línea.
+- En cada grupo: **Agregar término** (con su época, si quieres: «1970–1990»), **Editar grupo** y
+  **Borrar grupo**. En cada término: **Editar**, **Borrar** y, si está propuesto, **Confirmar**.
+
+**Borrar no elimina.** Pide confirmación y deja de usarse en las búsquedas, pero queda en el registro con
+quién lo borró y cuándo. Marca **Mostrar los borrados** para verlo y **Recuperar** para traerlo de
+vuelta. Agregar de nuevo un par, un grupo o un término borrado también lo recupera.
+
+## 10. Lo que todavía no hace
 
 - **Copiar las evidencias a tu Excel.** Llega en el próximo paso. Tu matriz no se toca nunca: el
   sistema te dará las filas para que las pegues.

@@ -1419,9 +1419,303 @@ a.link-button.primary {
   margin: 0;
 }
 
+/* --- Español e inglés a la vez (§19) -------------------------------------------------------- */
+/* La traducción propuesta va con texto y borde discontinuo; con qué versión se encontró cada
+   resultado, con texto. Nada se atenúa. */
+
+.english-choice {
+  margin-top: 0.75rem;
+}
+
+.english-panel {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.english-panel h2 {
+  margin: 0;
+}
+
+.english-panel p {
+  margin: 0;
+}
+
+.english-panel .actions,
+.english-panel .vocab-form {
+  margin-top: 0;
+}
+
+.proposed-terms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.proposed-tag,
+.found-with {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.proposed-tag {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1.5px dashed var(--warn-line);
+}
+
+.found-with {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.added-words p {
+  margin: 0 0 0.5rem;
+}
+
+.english-edit label {
+  margin-top: 0.25rem;
+}
+
+/* --- Vocabulario (§19) ---------------------------------------------------------------------- */
+/* Estado con texto y forma de borde: propuesto discontinuo, confirmado continuo, borrado punteado. */
+
+.vocabulary {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.vocabulary h1 {
+  margin-bottom: 0;
+}
+
+.vocab-section {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.vocab-section h2,
+.vocab-section .help,
+.vocab-section .summary {
+  margin: 0;
+}
+
+.vocab-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: flex-end;
+}
+
+.vocab-filter {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.vocab-form {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.vocab-form label {
+  margin-top: 0.5rem;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.field-row > label {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.field-row > label.wide {
+  flex-basis: 100%;
+}
+
+.vocab-form .actions {
+  margin-top: 0.75rem;
+}
+
+.vocab-message:empty {
+  display: none;
+}
+
+.vocab-message {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-ink);
+  font-size: 0.9375rem;
+}
+
+.vocab-message:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vocab-list,
+.vocab-terms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vocab-list > li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.vocab-list > li:first-child {
+  border-top: none;
+}
+
+.vocab-terms {
+  margin-top: 0.75rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border);
+  display: grid;
+  gap: 0.6rem;
+}
+
+.vocab-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+}
+
+.vocab-line h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.vocab-pair {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vocab-note {
+  margin: 0.25rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+}
+
+/* Cada par o término en una fila: el texto a la izquierda y sus botones a la derecha (abajo si no caben);
+   los formularios y la confirmación de borrado ocupan la fila entera. */
+.vocab-item,
+.vocab-term {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: center;
+}
+
+.vocab-item > *,
+.vocab-term > * {
+  grid-column: 1 / -1;
+}
+
+.vocab-item > .vocab-line,
+.vocab-term > .vocab-line,
+.vocab-item > .vocab-note,
+.vocab-term > .vocab-note {
+  grid-column: 1;
+}
+
+.vocab-item > .actions,
+.vocab-term > .actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin-top: 0;
+  justify-content: flex-end;
+}
+
+.vocab-group > .actions {
+  margin-top: 0.5rem;
+}
+
+.vocab-status {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.vocab-status.proposed {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1.5px dashed var(--warn-line);
+}
+
+.vocab-status.confirmed {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  border: 1px solid var(--ok-border);
+}
+
+.vocab-status.deleted {
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1.5px dotted var(--border-strong);
+}
+
+.confirm-delete {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1.5px solid var(--error-border);
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+
+.confirm-delete p {
+  margin: 0;
+}
+
+.confirm-delete .actions {
+  margin-top: 0.75rem;
+}
+
+button.danger {
+  background: var(--error-ink);
+  border-color: var(--error-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.danger:not(:disabled):not([aria-disabled="true"]):hover {
+    background: #74211b;
+    border-color: #74211b;
+  }
+}
+
 /* --- Ventana estrecha ----------------------------------------------------------------------- */
 
 @media (max-width: 760px) {
+  .vocab-item > .actions,
+  .vocab-term > .actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+
   .source-card.duplicate {
     margin-left: 0.75rem;
   }

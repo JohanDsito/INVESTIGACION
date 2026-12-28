@@ -1,6 +1,16 @@
 // Buscar fuentes en internet (CLAUDE.md §17 y §18): dirección de la consulta, filtros y textos de cada tarjeta.
 import { plural } from "./logic";
-import type { AccessCode, DocGroup, SourceCopy, SourceId, SourceResult, SourceStatus, WorldBankScope } from "./types";
+import type {
+  AccessCode,
+  DocGroup,
+  LanguageStatus,
+  SearchLanguage,
+  SourceCopy,
+  SourceId,
+  SourceResult,
+  SourceStatus,
+  WorldBankScope,
+} from "./types";
 
 export const SOURCES: { id: SourceId; label: string; help: string }[] = [
   { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
@@ -36,12 +46,57 @@ export const DOC_GROUP_LABELS: Record<DocGroup, string> = {
 export const SOURCES_LIMIT = 20;
 export const MAX_AUTHORS_SHOWN = 3;
 
-export function sourcesPath(q: string, sources: SourceId[], limit = SOURCES_LIMIT, wbScope: WorldBankScope = "all"): string {
+/** Búsqueda en inglés (§19): activa por defecto; `query` es la versión corregida por el investigador
+ *  (sin ella, la API traduce con el glosario). */
+export interface EnglishOption {
+  search: boolean;
+  query?: string | null;
+}
+
+export function sourcesPath(
+  q: string,
+  sources: SourceId[],
+  limit = SOURCES_LIMIT,
+  wbScope: WorldBankScope = "all",
+  english: EnglishOption = { search: true },
+): string {
   const params = new URLSearchParams({ q, limit: String(limit) });
   // Con todas las fuentes no hace falta nombrarlas: la API las consulta todas.
   if (sources.length < SOURCES.length) for (const s of sources) params.append("source", s);
   if (wbScope !== "all" && sources.includes("worldbank")) params.set("wb_scope", wbScope);
+  if (!english.search) params.set("english", "false");
+  else if (english.query?.trim()) params.set("q_en", english.query.trim());
   return `/sources/search?${params.toString()}`;
+}
+
+// --- Español e inglés a la vez (§19) ----------------------------------------------------------------
+
+export const SEARCH_LANGUAGES: SearchLanguage[] = ["es", "en"];
+export const SEARCH_LANGUAGE_NAMES: Record<SearchLanguage, string> = { es: "español", en: "inglés" };
+
+/** «encontrado en español y en inglés». */
+export function foundWithText(langs: readonly SearchLanguage[]): string {
+  const names = SEARCH_LANGUAGES.filter((l) => langs.includes(l)).map((l) => `en ${SEARCH_LANGUAGE_NAMES[l]}`);
+  return `encontrado ${names.join(" y ")}`;
+}
+
+/** Cuántos resultados salieron con cada versión (uno encontrado con las dos cuenta en las dos). */
+export function languageCounts(results: SourceResult[]): Map<SearchLanguage, number> {
+  const counts = new Map<SearchLanguage, number>();
+  for (const r of results) for (const l of r.found_with) counts.set(l, (counts.get(l) ?? 0) + 1);
+  return counts;
+}
+
+/** La fuente respondió con todas las versiones buscadas. */
+export function sourceIsOk(s: SourceStatus): boolean {
+  return s.status === "ok" && (s.languages ?? []).every((l) => l.status === "ok");
+}
+
+function languagePart(l: LanguageStatus): string {
+  if (l.status !== "ok") return l.message ?? "no respondió.";
+  if (l.total === null) return plural(l.returned, "resultado", "resultados");
+  if (l.total === 0) return "ningún resultado";
+  return plural(l.total, "resultado", "resultados");
 }
 
 export function accessCounts(results: SourceResult[]): Map<AccessCode, number> {
@@ -65,13 +120,15 @@ export function filterResults(
   sources: Set<SourceId>,
   hideDuplicates = false,
   groups?: Set<DocGroup>,
+  languages?: Set<SearchLanguage>,
 ): SourceResult[] {
   return results.filter(
     (r) =>
       access.has(r.access) &&
       sources.has(r.source) &&
       !(hideDuplicates && r.duplicate) &&
-      !(groups && r.doc_group && !groups.has(r.doc_group)),
+      !(groups && r.doc_group && !groups.has(r.doc_group)) &&
+      !(languages && !r.found_with.some((l) => languages.has(l))),
   );
 }
 
@@ -102,6 +159,11 @@ export function metaText(r: SourceResult): string {
 export function statusText(s: SourceStatus, wbScope: WorldBankScope = "all"): string {
   const scope = s.source === "worldbank" ? WB_SCOPES.find((x) => x.id === wbScope)?.status : "";
   const name = scope ? `${s.name} (${scope})` : s.name;
+  const langs = s.languages ?? [];
+  if (langs.length > 1) {
+    const parts = langs.map((l) => `en ${SEARCH_LANGUAGE_NAMES[l.language]}, ${languagePart(l)}`);
+    return `${name}: ${parts.join("; ")} · se muestran ${s.returned}`;
+  }
   if (s.status !== "ok") return `${name}: ${s.message ?? "no respondió."}`;
   if (s.total === null) return `${name}: ${plural(s.returned, "resultado", "resultados")}`;
   if (s.total === 0) return `${name}: ningún resultado`;

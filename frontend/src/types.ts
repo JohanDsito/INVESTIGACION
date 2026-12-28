@@ -274,6 +274,30 @@ export interface SourceStatus {
   total: number | null;
   returned: number;
   message: string | null;
+  languages?: LanguageStatus[]; // estado de cada versión buscada (español e inglés, §19)
+}
+
+// Español e inglés a la vez (CLAUDE.md §19).
+export type SearchLanguage = "es" | "en";
+
+export interface LanguageStatus {
+  language: SearchLanguage;
+  query: string;
+  status: "ok" | "error" | "blocked";
+  total: number | null;
+  returned: number;
+  message: string | null;
+}
+
+/** La versión en inglés: del glosario o corregida por el investigador. */
+export interface EnglishBlock {
+  query: string;
+  origin: "glossary" | "edited";
+  searched: boolean;
+  proposed: { written: string; term_es: string; term_en: string }[]; // traducciones propuestas, por revisar
+  dropped: string[]; // palabras que no están en el glosario
+  kept: string[]; // nombres propios y siglas que se dejaron igual
+  notices: string[];
 }
 
 // Posible duplicado (CLAUDE.md §17): nada se une ni se esconde; el investigador decide.
@@ -315,6 +339,7 @@ export interface SourceResult {
   doc_group_label: string | null;
   other_copies: SourceCopy[];
   publisher_url: string | null; // página de la editorial, si la fuente la da aparte (ERIC)
+  found_with: SearchLanguage[]; // con qué versión de la búsqueda se encontró
 }
 
 /** Buscar a mano en el navegador: la CEPAL siempre, LA Referencia si está bloqueada o desactivada (§18). */
@@ -331,6 +356,62 @@ export interface SourcesResponse {
   worldbank_scope: WorldBankScope;
   possible_duplicates: number;
   manual_links: ManualLink[];
+  english: EnglishBlock;
   notes: string[];
   attribution: string;
+}
+
+// --- Vocabulario: glosario español–inglés y sinónimos históricos (CLAUDE.md §19) ----------------------
+
+export type VocabularyStatus = "proposed" | "confirmed";
+
+export interface GlossaryEntry {
+  id: number;
+  term_es: string;
+  term_en: string;
+  note: string | null;
+  status: VocabularyStatus;
+  origin: "seed" | "user";
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  edited_at: string | null;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  created_at: string;
+}
+
+export interface GlossaryResponse {
+  count: number;
+  proposed: number;
+  include_deleted: boolean;
+  entries: GlossaryEntry[];
+}
+
+export interface SynonymTerm {
+  id: number;
+  group_id: number;
+  term: string;
+  period: string | null;
+  note: string | null;
+  status: VocabularyStatus;
+  created_at: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
+}
+
+export interface SynonymGroup {
+  id: number;
+  label: string;
+  note: string | null;
+  terms: SynonymTerm[];
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
+}
+
+export interface SynonymsResponse {
+  count: number;
+  include_deleted: boolean;
+  groups: SynonymGroup[];
 }

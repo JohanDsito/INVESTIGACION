@@ -33,7 +33,7 @@ export interface ApiDeps {
   onWaking: (waking: boolean) => void;
 }
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 const RETRY_STATUS = new Set([502, 504]);
 
@@ -107,6 +107,7 @@ export function createApi(deps: ApiDeps) {
     get: <T = unknown>(path: string) => request<T>("GET", path),
     post: <T = unknown>(path: string, body?: unknown) => request<T>("POST", path, body),
     patch: <T = unknown>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+    del: <T = unknown>(path: string) => request<T>("DELETE", path),
   };
 }
 

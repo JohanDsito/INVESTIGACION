@@ -11,8 +11,11 @@ import {
   copyLabel,
   duplicateOfText,
   filterResults,
+  foundWithText,
   groupCounts,
+  languageCounts,
   languageName,
+  sourceIsOk,
   resultLinks,
   scholarUrl,
   SOURCES,
@@ -22,7 +25,7 @@ import {
   typeName,
 } from "./sourcesLogic";
 import { fakeApi, json } from "./testing";
-import type { SourceResult, SourcesResponse, SourceStatus } from "./types";
+import type { EnglishBlock, SourceResult, SourcesResponse, SourceStatus } from "./types";
 
 afterEach(cleanup);
 
@@ -51,12 +54,22 @@ function result(over: Partial<SourceResult> = {}): SourceResult {
     doc_group_label: null,
     other_copies: [],
     publisher_url: null,
+    found_with: ["es"],
     ...over,
   };
 }
 
 const OA_OK: SourceStatus = { source: "openalex", name: "OpenAlex", status: "ok", total: 361719, returned: 20, message: null };
 const WB_OK: SourceStatus = { source: "worldbank", name: "Banco Mundial", status: "ok", total: 76, returned: 20, message: null };
+const NOT_SEARCHED: EnglishBlock = {
+  query: "",
+  origin: "glossary",
+  searched: false,
+  proposed: [],
+  dropped: [],
+  kept: [],
+  notices: ["No se hizo la búsqueda en inglés: ninguna palabra de la consulta está en el glosario."],
+};
 const CEPAL_LINK = {
   key: "cepal",
   label: "Buscar en el repositorio de la CEPAL",
@@ -99,6 +112,7 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
     worldbank_scope: "all",
     possible_duplicates: 0,
     manual_links: [CEPAL_LINK],
+    english: NOT_SEARCHED,
     notes: [],
     attribution: "Datos de OpenAlex (openalex.org), CC0, y del Banco Mundial (Documents & Reports).",
     ...over,
@@ -543,5 +557,197 @@ describe("Buscar fuentes en internet", () => {
     expect(within(card).getByRole("link", { name: /Ver en la editorial/ }).getAttribute("href")).toBe("https://editorial.example/libro");
     expect(within(card).getByText(/Fuente: ERIC · artículo de revista · idioma: inglés/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Acceso no indicado por la fuente (1)" })).toBeTruthy();
+  });
+});
+
+// --- Español e inglés a la vez (CLAUDE.md §19, tarea 5) ---------------------------------------------
+
+const ENGLISH: EnglishBlock = {
+  query: "education quality Colombia",
+  origin: "glossary",
+  searched: true,
+  proposed: [{ written: "calidad de la educación", term_es: "calidad de la educación", term_en: "education quality" }],
+  dropped: ["gestión"],
+  kept: [],
+  notices: ["No se incluyó «gestión» en la búsqueda en inglés: no está en el glosario."],
+};
+
+function bilingual(over: Partial<SourcesResponse> = {}): SourcesResponse {
+  const oa: SourceStatus = {
+    ...OA_OK,
+    returned: 3,
+    languages: [
+      { language: "es", query: "gestión calidad de la educación Colombia", status: "ok", total: 361719, returned: 2, message: null },
+      { language: "en", query: "education quality Colombia", status: "ok", total: 264763, returned: 2, message: null },
+    ],
+  };
+  return response({
+    query: "gestión calidad de la educación Colombia",
+    sources: [oa],
+    results: [
+      result({ number: 1, source_id: "W1", title: "Solo en español", found_with: ["es"] }),
+      result({ number: 2, source_id: "W2", title: "Solo en inglés", found_with: ["en"], language: "en" }),
+      result({ number: 3, source_id: "W3", title: "En los dos", found_with: ["es", "en"] }),
+    ],
+    english: ENGLISH,
+    ...over,
+  });
+}
+
+describe("lógica de la búsqueda en dos idiomas", () => {
+  it("la dirección: inglés por defecto sin nombrarlo, apagado con english=false, versión corregida en q_en", () => {
+    const all: ("openalex" | "worldbank" | "eric" | "lareferencia")[] = ["openalex", "worldbank", "eric", "lareferencia"];
+    expect(sourcesPath("calidad", all)).toBe("/sources/search?q=calidad&limit=20");
+    expect(sourcesPath("calidad", all, undefined, "all", { search: false })).toBe("/sources/search?q=calidad&limit=20&english=false");
+    expect(sourcesPath("calidad", all, undefined, "all", { search: true, query: "school quality" })).toBe(
+      "/sources/search?q=calidad&limit=20&q_en=school+quality",
+    );
+    // apagado, la versión corregida no se envía
+    expect(sourcesPath("calidad", all, undefined, "all", { search: false, query: "x" })).toBe("/sources/search?q=calidad&limit=20&english=false");
+  });
+
+  it("con qué versión se encontró cada resultado", () => {
+    expect(foundWithText(["es"])).toBe("encontrado en español");
+    expect(foundWithText(["en"])).toBe("encontrado en inglés");
+    expect(foundWithText(["es", "en"])).toBe("encontrado en español y en inglés");
+    expect(foundWithText(["en", "es"])).toBe("encontrado en español y en inglés");
+  });
+
+  it("cuenta y filtra por idioma de la búsqueda; uno encontrado con las dos sale con cualquiera", () => {
+    const rs = bilingual().results;
+    expect(languageCounts(rs)).toEqual(new Map([["es", 2], ["en", 2]]));
+    const all = new Set(ACCESS_ORDER);
+    const sources = new Set(SOURCES.map((s) => s.id));
+    const titles = (langs: ("es" | "en")[]) =>
+      filterResults(rs, all, sources, false, undefined, new Set(langs)).map((r) => r.title);
+    expect(titles(["es"])).toEqual(["Solo en español", "En los dos"]);
+    expect(titles(["en"])).toEqual(["Solo en inglés", "En los dos"]);
+    expect(titles([])).toEqual([]);
+    expect(filterResults(rs, all, sources)).toHaveLength(3); // sin filtro de idioma, todos
+  });
+
+  it("la línea de una fuente da los dos totales, o por qué falló cada versión", () => {
+    const s = bilingual().sources[0];
+    expect(statusText(s)).toBe("OpenAlex: en español, 361.719 resultados; en inglés, 264.763 resultados · se muestran 3");
+    expect(sourceIsOk(s)).toBe(true);
+    const failed: SourceStatus = {
+      ...s,
+      languages: [s.languages![0], { ...s.languages![1], status: "error", total: null, returned: 0, message: "OpenAlex no respondió a tiempo." }],
+    };
+    expect(statusText(failed)).toBe("OpenAlex: en español, 361.719 resultados; en inglés, OpenAlex no respondió a tiempo. · se muestran 3");
+    expect(sourceIsOk(failed)).toBe(false);
+    // con una sola versión, la línea de siempre
+    expect(statusText({ ...OA_OK, languages: [s.languages![0]] })).toBe("OpenAlex: 361.719 resultados; se muestran los 20 primeros");
+  });
+});
+
+describe("Buscar fuentes en español e inglés", () => {
+  it("busca también en inglés por defecto; se puede apagar", async () => {
+    const { api, calls } = fakeApi({ "GET /sources/search": () => json(200, response()) });
+    render(<Sources api={api} />);
+    const box = screen.getByRole("checkbox", { name: /Buscar también en inglés/ }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    expect(calls[0].url.searchParams.get("english")).toBeNull();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
+    await screen.findAllByRole("article");
+    expect(calls[1].url.searchParams.get("english")).toBe("false");
+  });
+
+  it("muestra la versión en inglés, las traducciones propuestas y con qué versión salió cada resultado", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, bilingual()) });
+    render(<Sources api={api} />);
+    await searchFor("gestión calidad de la educación Colombia");
+    const cards = await screen.findAllByRole("article");
+    const panel = screen.getByRole("region", { name: "Búsqueda en inglés" });
+    expect((within(panel).getByLabelText("Versión en inglés") as HTMLInputElement).value).toBe("education quality Colombia");
+    const proposed = within(panel).getByText(/«calidad de la educación» → «education quality»/);
+    expect(proposed.closest("li")?.textContent).toContain("traducción propuesta, por revisar");
+    expect(within(cards[0]).getByText("encontrado en español")).toBeTruthy();
+    expect(within(cards[1]).getByText("encontrado en inglés")).toBeTruthy();
+    expect(within(cards[2]).getByText("encontrado en español y en inglés")).toBeTruthy();
+    expect(screen.getByText("OpenAlex: en español, 361.719 resultados; en inglés, 264.763 resultados · se muestran 3")).toBeTruthy();
+  });
+
+  it("el filtro por idioma de la búsqueda oculta y muestra, con su recuento", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, bilingual()) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    await screen.findAllByRole("article");
+    const spanish = screen.getByRole("button", { name: "Encontrados en español (2)" });
+    expect(spanish.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(spanish);
+    expect(spanish.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["Solo en inglés", "En los dos"]);
+    await userEvent.click(screen.getByRole("button", { name: "Encontrados en inglés (2)" }));
+    expect(screen.getByText("Ningún hallazgo cumple los filtros elegidos.")).toBeTruthy();
+  });
+
+  it("la versión en inglés se corrige y se vuelve a buscar con ella", async () => {
+    const edited = bilingual({ english: { ...ENGLISH, query: "school management quality", origin: "edited", proposed: [], dropped: [], notices: [] } });
+    let n = 0;
+    const { api, calls } = fakeApi({ "GET /sources/search": () => json(200, n++ === 0 ? bilingual() : edited) });
+    render(<Sources api={api} />);
+    await searchFor("gestión calidad de la educación Colombia");
+    await screen.findAllByRole("article");
+    const field = screen.getByLabelText("Versión en inglés");
+    await userEvent.clear(field);
+    await userEvent.type(field, "school management quality");
+    await userEvent.click(screen.getByRole("button", { name: "Buscar con esta versión" }));
+    await screen.findByText(/corregida por ti/);
+    expect(calls[1].url.searchParams.get("q")).toBe("gestión calidad de la educación Colombia");
+    expect(calls[1].url.searchParams.get("q_en")).toBe("school management quality");
+    // la búsqueda normal vuelve a usar el glosario
+    await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
+    await screen.findAllByRole("article");
+    expect(calls[2].url.searchParams.get("q_en")).toBeNull();
+  });
+
+  it("una palabra fuera del glosario se dice y se puede agregar desde ahí", async () => {
+    let posted: unknown = null;
+    const entry = { id: 90, term_es: "gestión", term_en: "management", note: null, status: "confirmed" };
+    const { api, calls } = fakeApi({
+      "GET /sources/search": () => json(200, bilingual()),
+      "POST /glossary": (_url, init) => {
+        posted = JSON.parse(String(init.body));
+        return json(200, entry);
+      },
+    });
+    render(<Sources api={api} />);
+    await searchFor("gestión calidad de la educación Colombia");
+    await screen.findAllByRole("article");
+    expect(screen.getByText("No se incluyó «gestión» en la búsqueda en inglés: no está en el glosario.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Agregar «gestión» al glosario" }));
+    const form = screen.getByRole("form", { name: "Agregar «gestión» al glosario" });
+    expect(document.activeElement).toBe(within(form).getByLabelText("En inglés"));
+    await userEvent.click(within(form).getByRole("button", { name: "Guardar en el glosario" }));
+    expect(within(form).getByRole("alert").textContent).toBe("Escribe la traducción al inglés.");
+    await userEvent.type(within(form).getByLabelText("En inglés"), "management");
+    await userEvent.click(within(form).getByRole("button", { name: "Guardar en el glosario" }));
+    expect(await screen.findByText("Se agregó «gestión» → «management» al glosario.", { exact: false })).toBeTruthy();
+    expect(posted).toEqual({ term_es: "gestión", term_en: "management", note: null });
+    await userEvent.click(screen.getByRole("button", { name: "Buscar de nuevo" }));
+    await screen.findAllByRole("article");
+    const searches = calls.filter((c) => c.url.pathname === "/sources/search");
+    expect(searches).toHaveLength(2);
+    expect(searches[1].url.searchParams.get("q")).toBe("gestión calidad de la educación Colombia");
+    expect(searches[1].url.searchParams.get("q_en")).toBeNull();
+    // la búsqueda nueva empieza con el recuadro limpio
+    expect(screen.queryByText(/Se agregó «gestión»/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Buscar de nuevo" })).toBeNull();
+  });
+
+  it("sin búsqueda en inglés se dice por qué, sin filtro de idioma ni marca en las tarjetas", async () => {
+    const { api } = fakeApi({ "GET /sources/search": () => json(200, response()) });
+    render(<Sources api={api} />);
+    await searchFor("calidad");
+    const cards = await screen.findAllByRole("article");
+    expect(screen.getByText("No se hizo la búsqueda en inglés: ninguna palabra de la consulta está en el glosario.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Encontrados en español/ })).toBeNull();
+    expect(within(cards[0]).queryByText(/encontrado en/)).toBeNull();
+    // se puede escribir la versión en inglés aunque el glosario no dé ninguna
+    expect((screen.getByLabelText("Versión en inglés") as HTMLInputElement).value).toBe("");
   });
 });
