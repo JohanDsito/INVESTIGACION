@@ -1144,7 +1144,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 2. ~~Ruta, pantalla y enlaces para buscar a mano.~~ Hecha (27 dic. 2026), en local.
    - **Ruta:** `GET /sources/search` consulta las cuatro fuentes a la vez (todas por defecto; `source` acepta `eric` y `lareferencia`), con el tope de 10 s por fuente.
      - Estado de cada fuente: `ok`, `error`, `blocked` o `disabled`. Con `blocked`, el registro anota «consulta bloqueada por la fuente (no se esquiva)», sin la búsqueda.
-     - `manual_links`: «Buscar en el repositorio de la CEPAL» siempre (`repositorio.cepal.org/search?query=…`; **dirección no comprobada**: el `robots.txt` de la CEPAL prohíbe todo el sitio a ClaudeBot. Que la abra el desarrollador) y «Buscar en LA Referencia» si está bloqueada o desactivada.
+     - `manual_links`: «Buscar en el repositorio de la CEPAL» siempre (`repositorio.cepal.org/search?query=…`; el `robots.txt` de la CEPAL prohíbe todo el sitio a ClaudeBot, así que Claude no la abre. **Verificada por el desarrollador el 28 dic. 2026** desde «Buscar fuentes» en Render: abre el repositorio de la CEPAL con la misma búsqueda y muestra los documentos; la página tarda unos segundos en cargar) y «Buscar en LA Referencia» si está bloqueada o desactivada.
      - `publisher_url` en cada resultado. Atribución con las cuatro fuentes.
    - **`SOURCES_DISABLED`** (configuración, opcional): fuentes que no se consultan, separadas por comas. Un nombre que no existe impide arrancar, con un mensaje en español. En `.env.example`, sin valor.
    - **Pantalla:**
@@ -1169,7 +1169,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **19 búsquedas** con resultado completo visible (las otras dos se cortaron en la salida): **0,38–0,9 s**. La primera tardó 3,5 s, con el servidor dormido;
    - **LA Referencia no bloquea** desde Render: respondió en todas;
    - **ERIC respondió siempre a tiempo**, así que su tope no se cambia. Si vuelve a tardar seguido, se propone un tope menor solo para ERIC antes de cambiarlo;
-   - pendiente: el desarrollador abre el enlace de la CEPAL desde la pantalla.
+   - **enlace de la CEPAL verificado** (28 dic. 2026, el desarrollador desde «Buscar fuentes» en Render): abre el repositorio de la CEPAL con la misma palabra o frase y muestra los documentos. La página de la CEPAL tarda unos segundos en abrir.
 
 ## 19. Fase 2, tercer paso — Español e inglés a la vez (plan aprobado el 27 dic. 2026)
 
@@ -1253,14 +1253,20 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 4. ~~Rutas del glosario y de los sinónimos, con registro de acciones.~~ Hecha (28 dic. 2026), en local. Detalle en `docs/api.md` («Pestaña Vocabulario»).
    - `api.glossary`: `list_entries`, `add_entry`, `edit_entry`, `confirm_entry`, `delete_entry`. `api.synonyms` (nuevo): grupos (añadir con sus términos, cambiar nombre o nota, borrar) y términos (añadir, editar término, época y nota, confirmar, borrar). Rutas en `api.web.vocabulary` (13), solo sesión web.
    - Registro de acciones: `glossary_*` y `synonym_*` con quién, el número y los nombres de los campos cambiados, sin los valores (como en las evidencias). Un error no deja nada a medias.
-   - **Decisiones de detalle (28 dic. 2026, a revisar con el desarrollador):**
-     - lo que el investigador **agrega o edita** queda **confirmado** a su nombre (lo escribió él o ella); solo el vocabulario inicial entra «propuesto»;
-     - agregar un par del glosario que estaba borrado lo recupera, en vez de dar «ya existe»;
-     - borrar en el glosario marca la entrada (`deleted_at`); borrar un grupo o un término de sinónimos lo quita de la base (sus tablas, de 0005, no tienen borrado marcado). La interfaz pedirá confirmarlo (tarea 5).
-   - La búsqueda en la biblioteca usa todos los sinónimos, también los «propuestos» (hoy no hay ninguno: todos los que agrega el investigador quedan confirmados).
+   - **Decisiones de detalle (revisadas por el desarrollador el 28 dic. 2026):**
+     - aprobada: lo que el investigador **agrega o edita** queda **confirmado** a su nombre; solo el vocabulario inicial entra «propuesto»;
+     - aprobada: agregar un par del glosario que estaba borrado lo recupera, y en el registro queda como **«recuperado»** (`glossary_restored`), no como «añadido»;
+     - **cambio:** los grupos y términos de sinónimos también se borran **con marca** (`deleted_at` y quién), como el glosario, porque son decisiones metodológicas que cambian los resultados de la búsqueda y deben poder reconstruirse. La búsqueda en la biblioteca ignora un término borrado y todos los de un grupo borrado; agregar de nuevo un grupo o un término borrado lo recupera (`synonym_restored`). Al recuperar un grupo vuelven sus términos, salvo los que se habían borrado uno por uno. Un grupo no puede tomar el nombre de uno borrado (ni un término el de uno borrado en su grupo): el mensaje dice que se recupera agregándolo de nuevo.
+   - **Migración `0019_vocabulary_deletions.sql`** (**no aplicada en Supabase**; espera la confirmación del desarrollador):
+     - `synonym_groups` y `synonym_terms`: `deleted_at`, `deleted_by` (→ `admin.users`) y `deleted_username`; `glossary_terms`: `deleted_by` y `deleted_username`. Regla en las tres: quién borró solo con fecha de borrado;
+     - las entradas del glosario ya borradas toman quién de su última acción `glossary_deleted` del registro;
+     - `audit_log_action_check` se borra y se vuelve a crear con la lista de 0018 más `glossary_restored` y `synonym_restored`.
+     - **Comparación con Supabase (solo lectura, 28 dic. 2026):** última migración 0018; la lista actual (23 acciones) es exactamente el comienzo de la nueva (25), en el mismo orden; se agregan las 2; no se quita ni se repite ninguna; las acciones ya usadas en el registro siguen permitidas. La única fila que cambia es «Saber» (n.º 73), que toma «borrada por `usernormal`» de su registro. 0 grupos y 0 términos de sinónimos.
+   - La búsqueda en la biblioteca usa los sinónimos no borrados, también los «propuestos» (hoy no hay ninguno: todos los que agrega el investigador quedan confirmados).
    - **«Saber»** (decisión del 28 dic. 2026): la entrada suelta «Saber» se cambió por expresiones completas, todas propuestas: «pruebas Saber» → «Saber tests» (ya estaba), «Saber 11» → «Saber 11», «Saber Pro» → «Saber Pro», y «saber pedagógico» → «pedagogical knowledge». El vocabulario inicial queda en 81 pares. Pruebas: «saber pedagógico de los maestros» → «pedagogical knowledge teachers»; «el saber del docente» → «teacher», con «saber» quitado.
      - **En Supabase (28 dic. 2026):** `cargar-glosario` agregó los 3 pares nuevos como propuestos. «Saber» (n.º 73) seguía «propuesto», sin editar ni confirmar: se borró con `delete_entry`, a nombre de la cuenta del desarrollador (`usernormal`) y con origen `command`; el registro tiene `glossary_deleted` con `{"id": 73}`. Repetir `cargar-glosario` no la trae de vuelta. Quedan 81 entradas activas, todas propuestas.
-   - **Pruebas:** 16 del glosario, 5 de los sinónimos y 18 de las rutas (las 13 dan 401 sin sesión y 403 con el token del procesador). Suite completa sola: 1.213 pasan, 4 omitidas.
+   - **Pruebas:** 16 del glosario, 9 de los sinónimos, 20 de las rutas (las 13 dan 401 sin sesión y 403 con el token del procesador), 3 de la migración 0019 y 3 de la búsqueda en la biblioteca (un término borrado no expande, un grupo borrado tampoco, y un término borrado no se reconoce en la consulta).
+   - Suite completa del backend sola, sin otras pruebas a la vez (28 dic. 2026, con 0019 y el borrado con marca): 1.225 pasan, 4 omitidas (las opcionales).
 5. Pantalla: campo «En inglés», aviso de lo quitado con «Agregar al glosario», filtro por idioma; pestaña «Vocabulario».
 6. Prueba real en local y en Render; guía de uso. 0018 y el vocabulario inicial en Supabase **solo con confirmación del desarrollador**, mostrando antes la comparación de la lista de acciones.
    - **0018 y el vocabulario inicial, aplicados en Supabase (28 dic. 2026, con confirmación del desarrollador):** comparación aprobada (15 acciones iguales y 8 nuevas). `migrar` aplicó 0018 sin errores y repetirlo no cambia nada; `cargar-glosario`: 79 pares nuevos, todos «propuesto, por revisar». Comprobado en solo lectura: `glossary_terms` con RLS y sin políticas, `anon` y `authenticated` sin permisos; `synonym_terms.status` NOT NULL, «confirmed» por defecto; la regla de acciones con 23 y validada; 18 filas en el registro; 12,7 MB (2,5 %).

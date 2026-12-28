@@ -90,7 +90,10 @@ def test_adding_a_deleted_pair_brings_it_back(db):
         back = add_entry(conn, actor, "Docente", "teacher", "otra nota")
         assert back.id == old.id
         assert (back.term_es, back.deleted_at, back.status, back.note) == ("Docente", None, "confirmed", "otra nota")
-        assert [a[0] for a in actions(conn)] == ["glossary_deleted", "glossary_added"]
+        assert back.deleted_username is None
+        # en el registro queda como «recuperado», no como «añadido» (decisión del 28 dic. 2026)
+        assert [a[0] for a in actions(conn)] == ["glossary_deleted", "glossary_restored"]
+        assert actions(conn)[1][3] == {"id": old.id}
 
 
 @pytest.mark.parametrize(
@@ -150,7 +153,8 @@ def test_delete_hides_it_and_the_seed_does_not_bring_it_back(db):
         delete_entry(conn, actor, e.id)
         assert "calidad" not in {x.term_es for x in active_entries(conn)}
         assert "calidad" not in {x.term_es for x in list_entries(conn)}
-        assert "calidad" in {x.term_es for x in list_entries(conn, include_deleted=True)}
+        gone = next(x for x in list_entries(conn, include_deleted=True) if x.term_es == "calidad")
+        assert gone.deleted_at is not None and gone.deleted_username == "investigador"
         assert load_seed(conn, [SeedEntry("calidad", "quality", None)]).added == 0
         assert actions(conn) == [("glossary_deleted", "investigador", "api", {"id": e.id})]
         with pytest.raises(GlossaryNotFound):

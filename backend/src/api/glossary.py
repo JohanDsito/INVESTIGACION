@@ -14,8 +14,8 @@ acción en el registro (``glossary_added`` / ``_edited`` / ``_confirmed`` / ``_d
 guarda el número de la entrada y los nombres de los campos cambiados, sin los valores.
 - Lo que el investigador agrega o edita queda **confirmado** a su nombre (lo escribió él o ella); solo el
   vocabulario inicial entra «propuesto».
-- Borrar marca la entrada (``deleted_at``): deja de traducir y el vocabulario inicial no la vuelve a
-  proponer. Agregar de nuevo un par borrado lo recupera.
+- Borrar marca la entrada (``deleted_at`` y quién, 0019): deja de traducir y el vocabulario inicial no la
+  vuelve a proponer. Agregar de nuevo un par borrado lo recupera, con la acción ``glossary_restored``.
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ class Entry:
     edited_at: datetime | None
     deleted_at: datetime | None
     created_at: datetime
+    deleted_username: str | None = None  # quién la borró (0019)
 
 
 @dataclass(frozen=True)
@@ -152,7 +153,8 @@ def load_seed(conn: psycopg.Connection, entries: list[SeedEntry]) -> SeedResult:
 # --- Mantenimiento (tarea 4) ------------------------------------------------------------------------
 
 _COLUMNS = (
-    "id, term_es, term_en, note, status, origin, confirmed_at, confirmed_username, edited_at, deleted_at, created_at"
+    "id, term_es, term_en, note, status, origin, confirmed_at, confirmed_username, edited_at, deleted_at, created_at, "
+    "deleted_username"
 )
 
 
@@ -211,16 +213,19 @@ def add_entry(
     if existing is not None:  # estaba borrada: se recupera
         entry_id = existing[0]
         conn.execute(
-            "UPDATE glossary_terms SET term_es = %s, term_en = %s, note = %s, deleted_at = NULL, edited_at = now(), "
-            "status = 'confirmed', confirmed_at = now(), confirmed_by = %s, confirmed_username = %s WHERE id = %s",
+            "UPDATE glossary_terms SET term_es = %s, term_en = %s, note = %s, deleted_at = NULL, deleted_by = NULL, "
+            "deleted_username = NULL, edited_at = now(), status = 'confirmed', confirmed_at = now(), "
+            "confirmed_by = %s, confirmed_username = %s WHERE id = %s",
             (es, en, clean_note, actor.user_id, actor.username, entry_id),
         )
-    else:
-        entry_id = conn.execute(
-            "INSERT INTO glossary_terms (term_es, term_en, note, status, origin, confirmed_at, confirmed_by, "
-            "confirmed_username) VALUES (%s, %s, %s, 'confirmed', 'user', now(), %s, %s) RETURNING id",
-            (es, en, clean_note, actor.user_id, actor.username),
-        ).fetchone()[0]
+        record(conn, "glossary_restored", actor.username, user_id=actor.user_id, origin=origin,
+               detail={"id": entry_id})  # fmt: skip
+        return _get(conn, entry_id, lock=False)
+    entry_id = conn.execute(
+        "INSERT INTO glossary_terms (term_es, term_en, note, status, origin, confirmed_at, confirmed_by, "
+        "confirmed_username) VALUES (%s, %s, %s, 'confirmed', 'user', now(), %s, %s) RETURNING id",
+        (es, en, clean_note, actor.user_id, actor.username),
+    ).fetchone()[0]
     record(conn, "glossary_added", actor.username, user_id=actor.user_id, origin=origin, detail={"id": entry_id})
     return _get(conn, entry_id, lock=False)
 
@@ -269,6 +274,9 @@ def confirm_entry(conn: psycopg.Connection, actor: _Actor, entry_id: int, *, ori
 
 def delete_entry(conn: psycopg.Connection, actor: _Actor, entry_id: int, *, origin: str = "api") -> Entry:
     _get(conn, entry_id)
-    conn.execute("UPDATE glossary_terms SET deleted_at = now() WHERE id = %s", (entry_id,))
+    conn.execute(
+        "UPDATE glossary_terms SET deleted_at = now(), deleted_by = %s, deleted_username = %s WHERE id = %s",
+        (actor.user_id, actor.username, entry_id),
+    )
     record(conn, "glossary_deleted", actor.username, user_id=actor.user_id, origin=origin, detail={"id": entry_id})
     return _get(conn, entry_id, lock=False, deleted_ok=True)

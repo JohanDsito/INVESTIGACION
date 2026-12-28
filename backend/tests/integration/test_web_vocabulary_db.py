@@ -110,7 +110,7 @@ def test_glossary_changes_reach_the_translation(setup):
 
 def test_synonyms_groups_and_terms(setup):
     client, db, _ = setup
-    assert client.get("/synonyms").json() == {"count": 0, "groups": []}
+    assert client.get("/synonyms").json() == {"count": 0, "include_deleted": False, "groups": []}
     g = client.post("/synonyms", json={"label": "Idea inventada", "terms": [{"term": "uno"}, {"term": "dos", "period": "1970"}]}).json()
     assert [(t["term"], t["period"], t["status"]) for t in g["terms"]] == [("uno", None, "confirmed"), ("dos", "1970", "confirmed")]
     t = client.post(f"/synonyms/{g['id']}/terms", json={"term": "tres"}).json()
@@ -122,8 +122,13 @@ def test_synonyms_groups_and_terms(setup):
     assert client.patch(f"/synonyms/{g['id']}", json={"label": "Idea"}).json()["label"] == "Idea"
     listed = client.get("/synonyms").json()
     assert listed["count"] == 1 and [x["term"] for x in listed["groups"][0]["terms"]] == ["uno", "dos"]
-    assert client.delete(f"/synonyms/{g['id']}").json() == {"deleted": True, "id": g["id"]}
+    gone = client.delete(f"/synonyms/{g['id']}").json()
+    assert gone["deleted_at"] and gone["deleted_by"] == "investigador"
     assert client.get("/synonyms").json()["count"] == 0
+    with_deleted = client.get("/synonyms", params={"deleted": True}).json()
+    assert [(x["label"], x["deleted_by"]) for x in with_deleted["groups"]] == [("Idea", "investigador")]
+    assert [(x["term"], x["deleted_by"]) for x in with_deleted["groups"][0]["terms"]] == [
+        ("uno", None), ("dos", None), ("tres", "investigador")]  # fmt: skip
     assert [a[0] for a in actions(db)] == ["synonym_added", "synonym_added", "synonym_edited", "synonym_deleted",
                                            "synonym_edited", "synonym_deleted"]  # fmt: skip
     r = client.delete(f"/synonyms/{g['id']}")
@@ -136,3 +141,24 @@ def test_a_failed_change_leaves_nothing_half_done(setup):
     assert r.status_code == 400
     assert client.get("/synonyms").json()["count"] == 0
     assert actions(db) == []
+
+
+def test_a_deleted_group_comes_back_when_added_again(setup):
+    client, db, _ = setup
+    g = client.post("/synonyms", json={"label": "Idea", "terms": [{"term": "uno"}, {"term": "dos"}]}).json()
+    client.delete(f"/synonyms/{g['id']}")
+    back = client.post("/synonyms", json={"label": "idea"}).json()
+    assert back["id"] == g["id"] and back["deleted_at"] is None
+    assert [t["term"] for t in back["terms"]] == ["uno", "dos"]
+    assert [a[0] for a in actions(db)][-1] == "synonym_restored"
+    r = client.patch(f"/synonyms/terms/{g['terms'][0]['id']}", json={"term": "dos"})
+    assert r.status_code == 400 and "ya está en este grupo" in r.json()["error"]
+
+
+def test_a_restored_glossary_pair_is_logged_as_restored(setup):
+    client, db, _ = setup
+    added = client.post("/glossary", json={"term_es": "gestión", "term_en": "management"}).json()
+    assert client.delete(f"/glossary/{added['id']}").json()["deleted_by"] == "investigador"
+    back = client.post("/glossary", json={"term_es": "Gestión", "term_en": "management"}).json()
+    assert back["id"] == added["id"] and back["deleted_at"] is None and back["deleted_by"] is None
+    assert [a[0] for a in actions(db)] == ["glossary_added", "glossary_deleted", "glossary_restored"]

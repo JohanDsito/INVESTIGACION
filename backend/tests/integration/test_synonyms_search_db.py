@@ -300,3 +300,31 @@ def test_groups_rank_applies_the_alternative_factor(db):
     written = _groups_rank(db, "La calidad del sistema", *args, factor)
     synonym = _groups_rank(db, "La escuela del sistema", *args, factor)
     assert synonym == pytest.approx(0.7 * written)
+
+
+# --- Sinónimos borrados con marca (0019, decisión del 28 dic. 2026) -------------------------------
+
+
+def test_a_deleted_synonym_does_not_expand_the_search(db):
+    db.execute("UPDATE synonym_terms SET deleted_at = now() WHERE term = 'eficiencia interna'")
+    result = search(db, "calidad", approximate=False)
+    assert sorted(_pages(result)) == [1, 4]  # sin la página 2 («eficiencia interna»)
+    assert _expansions(result) == [("calidad", ("calidad de la educación", "rendimiento escolar"))]
+
+
+def test_a_deleted_group_does_not_expand_the_search(db):
+    db.execute("UPDATE synonym_groups SET deleted_at = now() WHERE label = 'calidad'")
+    result = search(db, "calidad", approximate=False)
+    assert _pages(result) == [1]
+    assert result.query.expansions == () and result.notes == ()
+    # «rendimiento escolar» sigue en el grupo «evaluación», que no se borró
+    assert _expansions(search(db, "rendimiento escolar", approximate=False)) == [
+        ("rendimiento escolar", ("resultados de las pruebas",))
+    ]
+
+
+def test_a_deleted_term_is_not_recognized_in_the_query(db):
+    """Un término borrado no se reconoce: no tapa a uno más corto que sí tiene sinónimos."""
+    db.execute("UPDATE synonym_terms SET deleted_at = now() WHERE term = 'calidad de la educación'")
+    result = search(db, "calidad de la educación", approximate=False)
+    assert [e.written for e in result.query.expansions] == ["calidad", "educación"]

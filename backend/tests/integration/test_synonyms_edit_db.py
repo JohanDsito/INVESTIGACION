@@ -110,7 +110,7 @@ def test_editing_a_proposed_term_confirms_it(db):
         assert edit_term(conn, actor, g.terms[0].id, {"note": "mía"}).status == "confirmed"
 
 
-def test_groups_can_be_renamed_and_deleted_with_their_terms(db):
+def test_groups_can_be_renamed_and_deleted_with_a_mark(db):
     url, actor = db
     with psycopg.connect(url) as conn:
         g = add_group(conn, actor, "Idea", None, [{"term": "uno"}, {"term": "dos"}])
@@ -121,7 +121,11 @@ def test_groups_can_be_renamed_and_deleted_with_their_terms(db):
         assert (renamed.label, renamed.note) == ("Idea nueva", "x")
         delete_group(conn, actor, g.id)
         assert [x.label for x in list_groups(conn)] == ["Otra"]
-        assert conn.execute("SELECT count(*) FROM synonym_terms").fetchone()[0] == 0
+        # nada se quita de la base: el grupo queda marcado, con quién, y sus términos siguen ahí
+        gone = next(x for x in list_groups(conn, include_deleted=True) if x.id == g.id)
+        assert gone.deleted_at is not None and gone.deleted_username == "investigador"
+        assert [x.term for x in gone.terms] == ["uno", "dos"]
+        assert conn.execute("SELECT count(*) FROM synonym_terms").fetchone()[0] == 2
         assert actions(conn)[-2:] == [
             ("synonym_edited", "investigador", "api", {"group_id": g.id, "fields": ["label", "note"]}),
             ("synonym_deleted", "investigador", "api", {"group_id": g.id, "terms": 2}),
@@ -130,3 +134,64 @@ def test_groups_can_be_renamed_and_deleted_with_their_terms(db):
             edit_group(conn, actor, g.id, {"label": "z"})
         with pytest.raises(SynonymNotFound):
             add_term(conn, actor, g.id, "tres")
+        with pytest.raises(SynonymNotFound):
+            delete_group(conn, actor, g.id)
+        with pytest.raises(SynonymNotFound):
+            edit_term(conn, actor, g.terms[0].id, {"note": "x"})  # término de un grupo borrado
+        # otro grupo no puede tomar el nombre de uno borrado: se recupera agregándolo de nuevo
+        with pytest.raises(SynonymError, match="borrado"):
+            edit_group(conn, actor, list_groups(conn)[0].id, {"label": "idea nueva"})
+
+
+def test_a_deleted_term_does_not_expand_the_library_search(db):
+    url, actor = db
+    with psycopg.connect(url) as conn:
+        g = add_group(conn, actor, "Idea", None, [{"term": "palabra uno"}, {"term": "palabra dos"}])
+        assert [e.added for e in find_synonyms(conn, "palabra uno", ()).expansions] == [("palabra dos",)]
+        delete_term(conn, actor, g.terms[1].id)
+        assert find_synonyms(conn, "palabra uno", ()).expansions == ()
+        assert find_synonyms(conn, "palabra dos", ()).expansions == ()
+        gone = list_groups(conn, include_deleted=True)[0].terms[1]
+        assert gone.deleted_at is not None and gone.deleted_username == "investigador"
+        assert [t.term for t in list_groups(conn)[0].terms] == ["palabra uno"]
+
+
+def test_a_deleted_group_does_not_expand_the_library_search(db):
+    url, actor = db
+    with psycopg.connect(url) as conn:
+        g = add_group(conn, actor, "Idea", None, [{"term": "palabra uno"}, {"term": "palabra dos"}])
+        add_group(conn, actor, "Otra", None, [{"term": "palabra uno"}, {"term": "palabra tres"}])
+        delete_group(conn, actor, g.id)
+        [expansion] = find_synonyms(conn, "palabra uno", ()).expansions
+        assert expansion.added == ("palabra tres",)
+
+
+def test_adding_a_deleted_term_again_recovers_it(db):
+    url, actor = db
+    with psycopg.connect(url) as conn:
+        g = add_group(conn, actor, "Idea", None, [{"term": "palabra uno"}, {"term": "palabra dos", "period": "1970"}])
+        delete_term(conn, actor, g.terms[1].id)
+        back = add_term(conn, actor, g.id, "Palabra Dos", note="vuelve")
+        assert back.id == g.terms[1].id
+        assert (back.term, back.period, back.note, back.deleted_at, back.status) == (
+            "Palabra Dos", "1970", "vuelve", None, "confirmed")  # fmt: skip
+        assert find_synonyms(conn, "palabra uno", ()).expansions
+        assert actions(conn)[-1] == ("synonym_restored", "investigador", "api",
+                                     {"group_id": g.id, "term_ids": [back.id]})  # fmt: skip
+        with pytest.raises(SynonymError, match="ya está en este grupo"):
+            add_term(conn, actor, g.id, "palabra dos")
+
+
+def test_adding_a_deleted_group_again_recovers_it_with_its_terms(db):
+    url, actor = db
+    with psycopg.connect(url) as conn:
+        g = add_group(conn, actor, "Idea", "nota", [{"term": "palabra uno"}, {"term": "palabra dos"}, {"term": "tres"}])
+        delete_term(conn, actor, g.terms[2].id)  # borrado por su cuenta: no vuelve con el grupo
+        delete_group(conn, actor, g.id)
+        back = add_group(conn, actor, "IDEA", None, [{"term": "cuatro"}])
+        assert back.id == g.id and back.label == "IDEA" and back.note == "nota"
+        assert [t.term for t in back.terms] == ["palabra uno", "palabra dos", "cuatro"]
+        assert find_synonyms(conn, "palabra uno", ()).expansions
+        last = actions(conn)[-1]
+        assert last[0] == "synonym_restored" and last[3]["group_id"] == g.id
+        assert len(last[3]["term_ids"]) == 1  # el término nuevo

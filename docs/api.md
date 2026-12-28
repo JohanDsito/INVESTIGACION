@@ -295,15 +295,18 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
     (los campos que cambian), `POST /glossary/{id}/confirm` y `DELETE /glossary/{id}`.
     - Lo que el investigador agrega o edita queda **confirmado** a su nombre; solo el vocabulario
       inicial entra «propuesto».
-    - Borrar marca la entrada: deja de traducir y `cargar-glosario` no la vuelve a proponer. Agregar
-      de nuevo un par borrado lo recupera.
+    - Borrar marca la entrada, con quién (`deleted_by`): deja de traducir y `cargar-glosario` no la
+      vuelve a proponer. Agregar de nuevo un par borrado lo recupera (acción `glossary_restored`).
     - Un mismo par (sin tildes ni mayúsculas) no se repite; un término puede tener varias traducciones.
-  - Sinónimos (`api.synonyms`): `GET /synonyms` (grupos con sus términos), `POST /synonyms`
+  - Sinónimos (`api.synonyms`): `GET /synonyms` (grupos con sus términos; `deleted=true` incluye los
+    borrados), `POST /synonyms`
     (`{label, note, terms: [{term, period, note}]}`), `PATCH /synonyms/{group_id}`,
     `DELETE /synonyms/{group_id}` (con sus términos), `POST /synonyms/{group_id}/terms`,
     `PATCH /synonyms/terms/{term_id}`, `POST /synonyms/terms/{term_id}/confirm` y
     `DELETE /synonyms/terms/{term_id}`.
-    - Borrar un grupo o un término lo quita de la base (las tablas no tienen borrado marcado).
+    - Borrar marca el grupo o el término, con quién (migración 0019): la búsqueda en la biblioteca
+      lo ignora (un grupo borrado, con todos sus términos). Agregar de nuevo un grupo o un término
+      borrado lo recupera (`synonym_restored`).
     - La búsqueda en la biblioteca usa los cambios en seguida.
 
 ## Configuración

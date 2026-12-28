@@ -114,8 +114,11 @@ def _terms(conn: psycopg.Connection) -> dict[tuple[str, ...], str]:
         for (norm,) in conn.execute(
             """
             SELECT DISTINCT f_norm_term(t.term) FROM synonym_terms t
-            WHERE EXISTS (SELECT 1 FROM synonym_terms o
-                          WHERE o.group_id = t.group_id AND f_norm_term(o.term) <> f_norm_term(t.term))
+            JOIN synonym_groups g ON g.id = t.group_id AND g.deleted_at IS NULL
+            WHERE t.deleted_at IS NULL
+              AND EXISTS (SELECT 1 FROM synonym_terms o
+                          WHERE o.group_id = t.group_id AND o.deleted_at IS NULL
+                            AND f_norm_term(o.term) <> f_norm_term(t.term))
             """
         )
     }
@@ -129,8 +132,9 @@ def _synonyms_of(conn: psycopg.Connection, candidates: list[str]) -> dict[str, t
         """
         SELECT f_norm_term(t1.term), t2.term, f_norm_term(t2.term)
         FROM synonym_terms t1
-        JOIN synonym_terms t2 ON t2.group_id = t1.group_id
-        WHERE f_norm_term(t1.term) = ANY(%s)
+        JOIN synonym_groups g ON g.id = t1.group_id AND g.deleted_at IS NULL
+        JOIN synonym_terms t2 ON t2.group_id = t1.group_id AND t2.deleted_at IS NULL
+        WHERE f_norm_term(t1.term) = ANY(%s) AND t1.deleted_at IS NULL
         ORDER BY t1.group_id, t2.id
         """,
         (candidates,),

@@ -6,7 +6,8 @@ forma al JSON. Cada cambio queda en el registro de acciones con quién lo hizo.
 
 Glosario: ``GET /glossary`` (``deleted=true`` incluye las borradas), ``POST /glossary``,
 ``PATCH /glossary/{id}``, ``POST /glossary/{id}/confirm`` y ``DELETE /glossary/{id}``.
-Sinónimos: ``GET /synonyms``, ``POST /synonyms`` (grupo con sus primeros términos),
+Sinónimos: ``GET /synonyms`` (``deleted=true`` incluye los borrados), ``POST /synonyms`` (grupo con sus
+primeros términos; si había uno borrado con ese nombre, lo recupera),
 ``PATCH /synonyms/{group_id}``, ``DELETE /synonyms/{group_id}``, ``POST /synonyms/{group_id}/terms``,
 ``PATCH /synonyms/terms/{term_id}``, ``POST /synonyms/terms/{term_id}/confirm`` y
 ``DELETE /synonyms/terms/{term_id}``.
@@ -45,18 +46,21 @@ def _entry(e: gl.Entry) -> dict:
     return {
         "id": e.id, "term_es": e.term_es, "term_en": e.term_en, "note": e.note, "status": e.status,
         "origin": e.origin, "confirmed_at": _iso(e.confirmed_at), "confirmed_by": e.confirmed_username,
-        "edited_at": _iso(e.edited_at), "deleted_at": _iso(e.deleted_at), "created_at": _iso(e.created_at),
+        "edited_at": _iso(e.edited_at), "deleted_at": _iso(e.deleted_at), "deleted_by": e.deleted_username,
+        "created_at": _iso(e.created_at),
     }  # fmt: skip
 
 
 def _term(t: sy.Term) -> dict:
     return {"id": t.id, "group_id": t.group_id, "term": t.term, "period": t.period, "note": t.note,
-            "status": t.status, "created_at": _iso(t.created_at)}  # fmt: skip
+            "status": t.status, "created_at": _iso(t.created_at), "deleted_at": _iso(t.deleted_at),
+            "deleted_by": t.deleted_username}  # fmt: skip
 
 
 def _group(g: sy.Group) -> dict:
     return {"id": g.id, "label": g.label, "note": g.note, "terms": [_term(t) for t in g.terms],
-            "created_at": _iso(g.created_at), "updated_at": _iso(g.updated_at)}  # fmt: skip
+            "created_at": _iso(g.created_at), "updated_at": _iso(g.updated_at), "deleted_at": _iso(g.deleted_at),
+            "deleted_by": g.deleted_username}  # fmt: skip
 
 
 # --- Glosario -----------------------------------------------------------------------------------------
@@ -138,9 +142,10 @@ class GroupIn(BaseModel):
 
 
 @router.get("/synonyms")
-def synonyms_list(conn: psycopg.Connection = Depends(get_conn)) -> dict:
-    groups = sy.list_groups(conn)
-    return {"count": len(groups), "groups": [_group(g) for g in groups]}
+def synonyms_list(deleted: bool = False, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    """``deleted=true`` incluye los grupos y términos borrados (con quién y cuándo)."""
+    groups = sy.list_groups(conn, include_deleted=deleted)
+    return {"count": len(groups), "include_deleted": deleted, "groups": [_group(g) for g in groups]}
 
 
 @router.post("/synonyms")
@@ -205,10 +210,9 @@ def synonyms_delete_group(
     group_id: int, principal: Principal = Depends(require_web), conn: psycopg.Connection = Depends(get_conn)
 ) -> dict[str, Any]:
     try:
-        sy.delete_group(conn, principal, group_id)
+        return _group(sy.delete_group(conn, principal, group_id))
     except sy.SynonymError as exc:
         raise _http(exc) from None
-    return {"deleted": True, "id": group_id}
 
 
 @router.post("/synonyms/{group_id}/terms")
