@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from api import __version__
 from api.storage import ObjectStore, make_store
 
-from . import auth, evidences, health, library, sources, uploads
+from . import auth, evidences, health, library, sources, uploads, vocabulary
 from .database import Database
 from .errors import install_error_handlers
 from .settings import Settings, load_settings
@@ -118,6 +118,7 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
     app.include_router(uploads.router)
     app.include_router(evidences.router)
     app.include_router(sources.router)
+    app.include_router(vocabulary.router)
 
     if settings.frontend_dir is not None:
         index = settings.frontend_dir / "index.html"

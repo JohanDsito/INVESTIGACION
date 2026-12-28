@@ -124,9 +124,29 @@ def test_translation_with_the_repository_seed(migrated_db):
         "Colombia calidad de la educación": "Colombia education quality",
         "Colombia evaluación docente": "Colombia teacher evaluation",
         "OCDE Banco Mundial calidad": "OECD World Bank quality",
+        # «Saber» solo en expresiones completas (28 dic. 2026)
+        "saber pedagógico": "pedagogical knowledge",
+        "Saber 11 Colombia": "Saber 11 Colombia",
+        "Saber Pro": "Saber Pro",
     }
     for spanish, english in expected.items():
         t = translate(spanish, entries)
         assert t.query == english, spanish
         assert t.dropped == () and t.kept == ()
         assert t.used and all(u.status == "proposed" for u in t.used)
+
+
+def test_saber_alone_is_not_the_name_of_the_tests(migrated_db):
+    """«saber» suelto no es el nombre de las pruebas: se quita (no está en el glosario)."""
+    from api.glossary import SEED_FILE, active_entries, read_seed
+    from api.sources.translate import translate
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[3]
+    seed = read_seed(root / SEED_FILE)
+    assert "saber" not in {e.term_es.lower() for e in seed}
+    with psycopg.connect(migrated_db) as conn:
+        load_seed(conn, seed)
+        entries = active_entries(conn)
+    t = translate("el saber del docente", entries)
+    assert t.query == "teacher" and t.dropped == ("saber",)
+    assert translate("saber pedagógico de los maestros", entries).query == "pedagogical knowledge teachers"

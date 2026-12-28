@@ -286,6 +286,25 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
       sale una sola vez (`api.sources.bilingual`).
     - Una fuente que bloquea con cualquiera de las dos versiones tiene su enlace manual.
     - Ni la versión en inglés llega a los registros.
+- **Pestaña «Vocabulario»** (§19 de `CLAUDE.md`, tarea 4), solo con sesión web (el token del
+  procesador recibe 403). Errores en español: 400 dato o acción no válidos, 404 no existe, 422 cuerpo
+  mal formado. Cada cambio va al registro de acciones con quién lo hizo, el número y los nombres de
+  los campos cambiados, sin los valores.
+  - Glosario (`api.glossary`): `GET /glossary` (`deleted=true` incluye las borradas; `proposed` cuenta
+    las que faltan por revisar), `POST /glossary` (`{term_es, term_en, note}`), `PATCH /glossary/{id}`
+    (los campos que cambian), `POST /glossary/{id}/confirm` y `DELETE /glossary/{id}`.
+    - Lo que el investigador agrega o edita queda **confirmado** a su nombre; solo el vocabulario
+      inicial entra «propuesto».
+    - Borrar marca la entrada: deja de traducir y `cargar-glosario` no la vuelve a proponer. Agregar
+      de nuevo un par borrado lo recupera.
+    - Un mismo par (sin tildes ni mayúsculas) no se repite; un término puede tener varias traducciones.
+  - Sinónimos (`api.synonyms`): `GET /synonyms` (grupos con sus términos), `POST /synonyms`
+    (`{label, note, terms: [{term, period, note}]}`), `PATCH /synonyms/{group_id}`,
+    `DELETE /synonyms/{group_id}` (con sus términos), `POST /synonyms/{group_id}/terms`,
+    `PATCH /synonyms/terms/{term_id}`, `POST /synonyms/terms/{term_id}/confirm` y
+    `DELETE /synonyms/terms/{term_id}`.
+    - Borrar un grupo o un término lo quita de la base (las tablas no tienen borrado marcado).
+    - La búsqueda en la biblioteca usa los cambios en seguida.
 
 ## Configuración
 
