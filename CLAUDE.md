@@ -1309,7 +1309,17 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **A cargo del desarrollador:** crear la cuenta `luis.caicedo`, cambiar la clave de B2 antes de armar el instalador y subir `1e07b34` y `bfaa7aa`.
 
 **Tareas**
-0. Licencias de lo que va en el instalador y Tesseract sin `libjbig`. **En curso.**
+0. Licencias de lo que va en el instalador y Tesseract sin `libjbig`. **Hecha (29 dic. 2026), salvo dos decisiones pendientes (abajo).**
+   - **Descargas aprobadas por el desarrollador:** `micromamba` 2.10.0-1 (BSD-3-Clause, 11,9 MB; huella SHA-256 igual a la publicada) y los paquetes de conda-forge de Tesseract 5.5.6, en una carpeta aislada del área temporal. Nada se instaló en el sistema ni en el repositorio.
+   - **Tesseract 5.5.6 de conda-forge, sin `libjbig` (verificado):** `tesseract.exe` carga **42 archivos, 59,0 MB** (la de UB Mannheim, 27 y 121,4 MB). Ninguno es `libjbig`; `tiff.dll` no la carga. `libarchive` se fija a su variante `lgpl` (3.8.12 `lgpl_heeb689f_0`): la variante `gpl`, que micromamba eligió primero, trae `lzo` (GPL).
+   - **Cada paquete trae su archivo de licencia** (`info/licenses`), que irá en la carpeta de licencias. Licencias declaradas: Apache-2.0 (Tesseract, LERC, OpenSSL), BSD (Leptonica, libarchive, lz4, OpenJPEG, libssh2, libwebp, zstd), MIT (giflib, ICU, libdeflate, libpsl, libxml2), curl, Zlib, 0BSD, HPND (libtiff), libpng, bzip2-1.0.6, IJG + BSD-3 + Zlib (libjpeg-turbo) y **LGPL-2.1 (libiconv, `iconv.dll` y `charset.dll`)**.
+   - **Funciona igual (verificado):**
+     - las **327 pruebas del procesador pasan** con esta Tesseract;
+     - **OCR de 22 páginas escaneadas** (`sample-scanned.pdf` 1–2, *Biblioteca* PDF 95–104, *History* PDF 290–299) con la 5.4.0 de UB Mannheim y con la 5.5.6: mismo número de palabras (±8), misma confianza media (±0,6) y las mismas marcas de «OCR por verificar», salvo una (*Biblioteca* PDF 102: 1 frente a 0). El texto no es idéntico: parecido mediano 98,3 %, mínimo 88,3 % (*Biblioteca* PDF 98). Las diferencias van en los dos sentidos: en PDF 98 la 5.5.6 acierta «destinado», «conservaban» y «Antonio» donde la 5.4 leía «deetinedo», «censervaban» y «Awroni0», y falla «asistente» y «Soltero». No se midió con una transcripción a mano;
+     - **es 1,6 veces más rápida** en este PC (28,2 s frente a 46,4 s las 22 páginas).
+   - **Hallazgo: el runtime de Visual C++ de Microsoft** (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, que necesita la compilación de conda-forge, compilada con MSVC). La licencia que trae el paquete (convertida del RTF, «no autoritativa») **no permite** entregarlo «combined with any of your applications for others to use». Lo mismo vale para el `vcruntime140.dll` que PyInstaller copia junto a Python.
+   - **UCRT** (`api-ms-win-*.dll`): viene con Windows 10 y 11; no se incluye.
+   - **Decisiones pendientes:** (1) cómo llega el runtime de Visual C++ al PC del cliente; (2) incluir el código fuente de `libiconv` (LGPL-2.1), como se pidió para `libjbig`.
 1. API (pruebas primero): entrada del programa con token propio que vence, versión mínima, ficha en la subida y edición de la ficha desde la web; migración con las acciones nuevas del registro (con la comparación de la lista antes de aplicarla en Supabase).
 2. Interfaz web: editar la ficha en «Mi biblioteca».
 3. Procesador: «procesar y subir» con avance, aviso de PDF ya subido antes de procesar, el mismo DOC_ID al reintentar, borrar la carpeta de trabajo al terminar y registro local.
@@ -1350,7 +1360,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
   | datos `spa`, `eng`, `fra`, `osd` | tessdata_fast | Apache-2.0 | copia de la licencia |
 
 - **`libjbig` está de verdad entre los 27 (verificado):** la carga `libtiff-6.dll` al arrancar, así que sin ella Tesseract no abre. Viene de MSYS2: su `libtiff` 4.7.2 depende de `jbigkit` 2.2 (GPL-2.0). JBIG-KIT ofrece además una licencia comercial; sus patentes vencieron en 2012.
-- **Compilación sin `libjbig` (candidata, no probada):** conda-forge tiene Tesseract 5.5.6 para Windows de 64 bits (compilado con MSVC). En sus metadatos (`api.anaconda.org`), ni `tesseract` (Apache-2.0, 179 MB) ni `leptonica` 1.87.0, `libtiff` 4.7.2 (HPND) o `libarchive` 3.8.12 dependen de `jbig`. Falta: revisar las 19 dependencias restantes (curl, libxml2, openssl…), comprobar las DLL que de verdad carga y que el OCR dé lo mismo que la versión 5.4.0 actual.
+- **Compilación sin `libjbig` (candidata; probada en la tarea 0):** conda-forge tiene Tesseract 5.5.6 para Windows de 64 bits (compilado con MSVC). En sus metadatos (`api.anaconda.org`), ni `tesseract` (Apache-2.0, 179 MB) ni `leptonica` 1.87.0, `libtiff` 4.7.2 (HPND) o `libarchive` 3.8.12 dependen de `jbig`. Falta: revisar las 19 dependencias restantes (curl, libxml2, openssl…), comprobar las DLL que de verdad carga y que el OCR dé lo mismo que la versión 5.4.0 actual.
 
 **Contexto (28–29 dic. 2026):**
 - El cliente pidió con urgencia poder subir él mismo sus documentos.
