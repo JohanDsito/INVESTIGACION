@@ -1347,7 +1347,41 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - después, en solo lectura: `audit_log_action_check` (26), `sessions_kind_check` (con `desktop`) y `sessions_expiry_check` validadas; 17 sesiones y 45 filas del registro sin cambios; RLS activo en las dos tablas; `anon` y `authenticated` sin USAGE en `admin`; 22 MB.
    - **Push de los 7 commits hasta `a92ead2` (29 dic. 2026).** Render sirve el paquete `index-Cy9ojjBG.js`, el mismo de la compilación local. En solo lectura: `/health` 200; `POST /auth/desktop/login` sin versión o con una versión inválida, 426 «Hay una versión nueva del programa. Pide el instalador nuevo al desarrollador.» (`DESKTOP_GUIDE_URL` no está puesta en Render), sin escribir en el registro; `PATCH /documents/DOC-064`, `GET /uploads/{sha256}` y `/documents` sin sesión, 401.
    - **No verificado en Render:** editar la ficha con sesión (sería un cambio real en DOC-064) y la entrada del programa con una cuenta real.
-3. Procesador: «procesar y subir» con avance, aviso de PDF ya subido antes de procesar, el mismo DOC_ID al reintentar, borrar la carpeta de trabajo al terminar y registro local.
+3. ~~Procesador: «procesar y subir» con avance, aviso de PDF ya subido antes de procesar, el mismo DOC_ID al reintentar, borrar la carpeta de trabajo al terminar y registro local.~~ Hecha (29 dic. 2026), en local. Procesador **0.5.0** (plan aprobado el 29 dic. 2026). Detalle en el README («Procesar y subir en un paso»).
+   - **`processor.send.send`** (la usará la ventana) y comando **`enviar`**, con estos pasos:
+     1. huella del PDF;
+     2. `GET /uploads/{sha256}`: si ya está, «ya está en tu biblioteca como DOC-…» **sin procesar**;
+     3. procesa en `%LOCALAPPDATA%\processor\envios\<sha256[:16]>\`;
+     4. sube con la ficha (`metadata`, comprobada antes de conectar con los límites de la API) y `X-App-Version`;
+     5. si sale bien o ya estaba, borra la carpeta (solo si está dentro de `envios`).
+     - Si falla o se cancela, la carpeta queda y el reintento sigue donde quedó: «Vuelve a intentarlo: lo ya procesado se conserva…», salvo cuando reintentar no sirve (401, 403, 426).
+   - **Cancelar:** `process_pdf(should_stop=…)` para entre páginas (`ProcessCancelled`); la subida para entre partes del archivo (`UploadCancelled`). Fuera, `SendCancelled`.
+   - **Avance** (`SendEvent`): huella, comprobación, página n de N (reutilizada o con OCR), bytes del PDF y de los datos, carga en la base, listo.
+   - **`processor.upload`:**
+     - `upload_status`;
+     - `upload(…, metadata, app_version, on_bytes, should_stop)`;
+     - `UploadError.retry`;
+     - con el token del programa, 401 → «La sesión de este PC venció o se cerró: vuelve a entrar…»; 426 → el mensaje del servidor, con el enlace a la guía.
+     - Con el token del procesador, `subir` no cambia.
+   - **Registro local** `%LOCALAPPDATA%\processor\registro\envios.log`:
+     - una línea por paso: fecha, versión, evento y campos de una **lista cerrada** (`LOG_FIELDS`; otro campo es un error);
+     - guarda el nombre del archivo, el comienzo de la huella, páginas, OCR, reutilizadas, fallidas, fragmentos, segundos, estado, DOC_ID, la etapa y el mensaje de error (o solo el tipo, si es inesperado);
+     - sin ficha, texto, token ni enlaces; recortado a 1 MB con lo más reciente.
+   - **Pruebas:** 12 del procesador (`test_send.py`: cancelar y reanudar, carpetas, registro, comprobaciones antes de conectar; PDF de texto inventado hecho a mano, `tests/textpdf.py`) y 9 de extremo a extremo (`test_send_e2e_db.py`, API real con uvicorn, almacén en memoria por HTTP, token del programa y `DESKTOP_MIN_VERSION`):
+     - PDF nuevo: ficha, archivos y carpeta borrada;
+     - ya subido: aviso sin procesar y borra una carpeta vieja;
+     - falla la subida del JSON: carpeta conservada, contador DOC en 63, el reintento reanuda las 5 páginas y da DOC-064;
+     - respuesta perdida tras cargar: mismo DOC_ID;
+     - cancelar entre páginas;
+     - versión 0.4.9: 426 con el enlace, sin procesar;
+     - sesión revocada;
+     - el token del programa no reemplaza;
+     - comando `enviar`.
+     - Procesador completo: 339 pasan. Backend de la subida (`test_upload_e2e_db`, `test_web_uploads_db`, `test_desktop_app_db`, `test_boundaries`): 40 pasan.
+   - **Pendiente:**
+     - el `version` de `procesador/pyproject.toml` sigue en 0.1.0 desde el Paso 1: el programa usa `processor.__version__`. Conviene unificarlas antes del instalador (tarea 5);
+     - el aviso «DOC-… lo asignó el sistema… usa --doc-id» de la API es para la línea de comandos: la ventana necesitará otro texto (tarea 4);
+     - para que el programa del PC funcione en Render, `DESKTOP_MIN_VERSION` puede quedar en 0.0.0 hasta publicar el instalador.
 4. Ventana (tkinter, de la biblioteca estándar): entrar, elegir el PDF, ficha, avance, reanudar, resultado, cerrar sesión en este PC.
 5. Instalador: PyInstaller `--onedir`, Tesseract y sus datos (spa, eng, fra, osd), carpeta de licencias, Inno Setup instalado solo para el usuario (sin administrador).
 6. Prueba en un Windows sin Python ni Tesseract; guía para el cliente con capturas (incluido el aviso «Windows protegió su PC»).

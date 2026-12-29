@@ -60,6 +60,22 @@ $env:PROCESSOR_API_URL = "https://…"   # o en el .env de la carpeta actual
   (conserva el DOC_ID); `--doc-id DOC-NNN` fija el DOC_ID de la matriz.
 - Necesita que la API tenga almacenamiento configurado (`STORAGE_*`); el proveedor está por decidir (CLAUDE.md §15).
 
+**Procesar y subir en un paso** (programa del PC del cliente, CLAUDE.md §20, tarea 3):
+
+```powershell
+.venv\Scripts\python -m processor enviar "ruta\al\libro.pdf" --titulo "…" --autores "…" --anio "1995" --institucion "…"
+```
+
+- Antes de procesar pregunta a la API si el PDF ya está en la biblioteca (por su `sha256`); si está, avisa con su
+  DOC_ID y termina.
+- Procesa en `%LOCALAPPDATA%\processor\envios\<huella>\`, sube con la ficha y borra esa carpeta al terminar. Si
+  falla o se interrumpe, repetir el comando sigue donde quedó; el DOC_ID solo se asigna cuando la carga termina.
+- Envía la versión del procesador (`X-App-Version`); con el token del programa del PC, una versión más vieja que
+  `DESKTOP_MIN_VERSION` se rechaza antes de procesar. Ese token no puede reemplazar documentos.
+- Registro para soporte en `%LOCALAPPDATA%\processor\registro\envios.log` (1 MB como máximo): pasos, páginas, tiempos,
+  DOC_ID y errores, sin texto de los documentos, la ficha, el token ni los enlaces firmados.
+- Token como en `subir`. La ventana para el cliente (tarea 4) usa la misma función (`processor.send.send`).
+
 ## Base de datos: migraciones (backend)
 
 Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_datos.md](docs/modelo_datos.md).

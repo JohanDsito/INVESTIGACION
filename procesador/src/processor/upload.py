@@ -15,6 +15,9 @@ conecta nunca a la base de datos. Repetir el comando no duplica nada.
 - Token: ``PROCESSOR_TOKEN`` (entorno o ``.env`` de la carpeta actual) o se pide sin mostrarlo.
   Nunca como argumento: quedaría en el historial.
 - Los mensajes nunca muestran el token ni los enlaces firmados.
+
+El programa del PC del cliente (``processor.send``, CLAUDE.md §20) usa estas mismas funciones con su
+token (tipo ``desktop``): envía su versión en ``X-App-Version`` y la ficha en ``metadata``.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+APP_VERSION_HEADER = "X-App-Version"
 API_ENV = "PROCESSOR_API_URL"
 TOKEN_ENV = "PROCESSOR_TOKEN"
 DROPPED_PAGE_FIELDS = ("lines",)  # no van a la base: quedan en el JSON completo
@@ -43,7 +47,19 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class UploadError(Exception):
-    """La subida no se pudo hacer. El mensaje está en español y no lleva secretos."""
+    """La subida no se pudo hacer. El mensaje está en español y no lleva secretos.
+
+    ``retry`` dice si volver a intentarlo puede servir (red, almacenamiento) o no (token rechazado,
+    sin permiso, versión vieja del programa).
+    """
+
+    def __init__(self, message: str, *, retry: bool = True) -> None:
+        super().__init__(message)
+        self.retry = retry
+
+
+class UploadCancelled(Exception):
+    """Se pidió parar durante la subida de un archivo (``should_stop``)."""
 
 
 @dataclass(frozen=True)
@@ -152,11 +168,16 @@ def _error_message(exc: urllib.error.HTTPError) -> str:
         return ""
 
 
-def _api(method: str, url: str, token: str, body: dict | None = None, *, timeout: float = API_TIMEOUT) -> dict:
+def _api(
+    method: str, url: str, token: str, body: dict | None = None, *, timeout: float = API_TIMEOUT,
+    app_version: str | None = None,
+) -> dict:
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
     request.add_header("Authorization", f"Bearer {token}")
     request.add_header("Accept", "application/json")
+    if app_version:
+        request.add_header(APP_VERSION_HEADER, app_version)
     if data is not None:
         request.add_header("Content-Type", "application/json; charset=utf-8")
     try:
@@ -165,18 +186,47 @@ def _api(method: str, url: str, token: str, body: dict | None = None, *, timeout
     except urllib.error.HTTPError as exc:
         message = _error_message(exc)
         if exc.code == 401:
-            raise UploadError("El token del procesador no es válido o fue revocado.") from None
+            if app_version:  # el programa del PC: su sesión vence a los 90 días o se cerró
+                raise UploadError(
+                    "La sesión de este PC venció o se cerró: vuelve a entrar con tu usuario y contraseña.",
+                    retry=False,
+                ) from None
+            raise UploadError("El token del procesador no es válido o fue revocado.", retry=False) from None
+        if exc.code == 426:  # versión del programa demasiado vieja: el mensaje del servidor trae el enlace
+            raise UploadError(message or "Hay una versión nueva del programa: instálala antes de subir.",
+                              retry=False) from None
         if exc.code == 403:
-            raise UploadError(message or "El token no tiene permiso para subir documentos.") from None
+            raise UploadError(message or "El token no tiene permiso para subir documentos.", retry=False) from None
         raise UploadError(f"La API respondió {exc.code}: {message or exc.reason}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         raise UploadError(f"No se pudo conectar con la API ({_host(url)}): {reason}") from None
 
 
-def _put_file(url: str, path: Path, content_type: str, label: str) -> None:
+class _CountingReader:
+    """Lee el archivo por partes, avisa cuántos bytes van y permite parar entre partes."""
+
+    def __init__(self, handle, size: int, on_bytes, should_stop) -> None:
+        self._handle, self._size, self._sent = handle, size, 0
+        self._on_bytes, self._should_stop = on_bytes, should_stop
+
+    def read(self, n: int = -1) -> bytes:
+        if self._should_stop is not None and self._should_stop():
+            raise UploadCancelled("Se canceló durante la subida.")
+        block = self._handle.read(n if n and n > 0 else 1 << 20)
+        self._sent += len(block)
+        if self._on_bytes is not None and block:
+            self._on_bytes(self._sent, self._size)
+        return block
+
+
+def _put_file(
+    url: str, path: Path, content_type: str, label: str, *,
+    on_bytes: Callable[[int, int], None] | None = None, should_stop: Callable[[], bool] | None = None,
+) -> None:
     size = path.stat().st_size
-    with path.open("rb") as f:
+    with path.open("rb") as handle:
+        f = _CountingReader(handle, size, on_bytes, should_stop) if (on_bytes or should_stop) else handle
         request = urllib.request.Request(url, data=f, method="PUT")  # se envía por partes, sin cargarlo entero
         request.add_header("Content-Type", content_type)
         request.add_header("Content-Length", str(size))
@@ -188,11 +238,18 @@ def _put_file(url: str, path: Path, content_type: str, label: str) -> None:
                 f"El almacenamiento rechazó {label} (código {exc.code}). Vuelve a ejecutar la subida."
             ) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if isinstance(getattr(exc, "reason", None), UploadCancelled):
+                raise exc.reason from None
             reason = getattr(exc, "reason", exc)
             raise UploadError(f"No se pudo subir {label} ({_host(url)}): {reason}") from None
 
 
 # --- Subida ------------------------------------------------------------------------------------
+
+
+def upload_status(api_url: str, token: str, sha256: str, *, app_version: str | None = None) -> dict:
+    """``{"status": "new"}`` o ``already_loaded`` con el DOC_ID: se pregunta antes de procesar."""
+    return _api("GET", f"{check_api_url(api_url)}/uploads/{sha256}", token, app_version=app_version)
 
 
 def upload(
@@ -204,7 +261,17 @@ def upload(
     replace: bool = False,
     doc_id: str | None = None,
     on_step: Callable[[str], None] = lambda _: None,
+    metadata: Mapping[str, str] | None = None,
+    app_version: str | None = None,
+    on_bytes: Callable[[str, int, int], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> UploadResult:
+    """Sube un documento ya procesado.
+
+    ``metadata`` (la ficha) y ``app_version`` los usa el programa del PC; ``on_bytes(archivo, enviados,
+    total)`` avisa del avance de cada archivo (``"pdf"`` o ``"json"``) y ``should_stop`` permite parar
+    entre partes (``UploadCancelled``). Nada de eso cambia la subida con el token del procesador.
+    """
     json_path, pdf_path = Path(json_path), Path(pdf_path)
     api_url = check_api_url(api_url)
     for path in (json_path, pdf_path):
@@ -232,14 +299,18 @@ def upload(
         started = _api("POST", f"{api_url}/uploads", token, {
             "sha256": sha256, "source_file": source_file, "pdf_size": pdf_size,
             "json_size": gz_size, "replace": replace,
-        })  # fmt: skip
+        }, app_version=app_version)  # fmt: skip
         if started.get("status") == "already_loaded":
             return UploadResult("already_loaded", started.get("doc_id"), message=started.get("message"))
         files = started["files"]
         on_step(f"Subiendo el PDF ({_mb(pdf_size)})…")
-        _put_file(files["pdf"]["url"], pdf_path, files["pdf"]["content_type"], "el PDF")
+        _put_file(files["pdf"]["url"], pdf_path, files["pdf"]["content_type"], "el PDF",
+                  on_bytes=(lambda sent, total: on_bytes("pdf", sent, total)) if on_bytes else None,
+                  should_stop=should_stop)  # fmt: skip
         on_step(f"Subiendo el JSON completo comprimido ({_mb(gz_size)})…")
-        _put_file(files["json"]["url"], gz_path, files["json"]["content_type"], "el JSON completo")
+        _put_file(files["json"]["url"], gz_path, files["json"]["content_type"], "el JSON completo",
+                  on_bytes=(lambda sent, total: on_bytes("json", sent, total)) if on_bytes else None,
+                  should_stop=should_stop)  # fmt: skip
     finally:
         gz_path.unlink(missing_ok=True)
 
@@ -247,8 +318,13 @@ def upload(
     query = {"pdf_size": pdf_size, "json_size": gz_size, "replace": "true" if replace else "false"}
     if doc_id:
         query["doc_id"] = doc_id
+    if should_stop is not None and should_stop():
+        raise UploadCancelled("Se canceló antes de cargar la base de datos.")
+    body = trim_document(data)
+    if metadata:
+        body["metadata"] = dict(metadata)
     done = _api("POST", f"{api_url}/uploads/{sha256}/complete?{urllib.parse.urlencode(query)}",
-                token, trim_document(data))  # fmt: skip
+                token, body, app_version=app_version)  # fmt: skip
     return UploadResult(
         status=done["status"],
         doc_id=done.get("doc_id"),

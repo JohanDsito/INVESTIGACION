@@ -2,6 +2,7 @@
 
     python -m processor procesar ARCHIVO.pdf --salida CARPETA [opciones]
     python -m processor subir SALIDA.json --pdf ARCHIVO.pdf [--reemplazar] [--doc-id DOC-NNN] [--api URL]
+    python -m processor enviar ARCHIVO.pdf [--titulo …] [--autores …] [--anio …] [--institucion …] [--api URL]
 
 Códigos de salida: 0 = bien, 1 = error, 130 = interrumpido (Ctrl+C; se puede reanudar).
 """
@@ -18,6 +19,7 @@ from processor.chunking import ChunkConfig
 from processor.ocr import DEFAULT_DPI, DEFAULT_LANG, OcrUnavailableError
 from processor.page_ranges import PageRangeError, parse_page_ranges
 from processor.pipeline import InvalidPdfError, ProcessConfig, ProgressEvent, process_pdf
+from processor.send import SendCancelled, SendError, SendEvent, send
 from processor.upload import TOKEN_ENV, UploadError, settings, upload
 
 
@@ -52,12 +54,31 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--reemplazar", action="store_true", help="Vuelve a cargar un documento ya subido (p. ej., tras reprocesarlo).")
     s.add_argument("--doc-id", default=None, help="DOC_ID de la matriz (ej.: DOC-001). Opcional.")
     s.add_argument("--api", default=None, help="Dirección de la API (https://…). Por defecto, PROCESSOR_API_URL.")
+    e = sub.add_parser(
+        "enviar",
+        help="Procesa un PDF y lo sube a la biblioteca en un solo paso (programa del PC del cliente).",
+        description=(
+            "Comprueba primero si el PDF ya está en la biblioteca; si no, lo procesa en la carpeta de "
+            "datos del programa, lo sube con su ficha y borra esa carpeta al terminar. Si falla o se "
+            "interrumpe, volver a ejecutarlo sigue donde quedó. "
+            f"El token se lee de {TOKEN_ENV} (entorno o .env de esta carpeta) o se pide sin mostrarlo."
+        ),
+    )
+    e.add_argument("archivo", help="Ruta del PDF.")
+    e.add_argument("--titulo", default=None, help="Título del documento (ficha).")
+    e.add_argument("--autores", default=None, help="Autor(es) o institución autora (ficha).")
+    e.add_argument("--anio", default=None, help="Año o período (ficha).")
+    e.add_argument("--institucion", default=None, help="Organismo, institución o revista (ficha).")
+    e.add_argument("--doc-id", default=None, help="DOC_ID de la matriz (ej.: DOC-001). Opcional.")
+    e.add_argument("--idiomas", default=DEFAULT_LANG, help=f"Idiomas del OCR (por defecto {DEFAULT_LANG}).")
+    e.add_argument("--api", default=None, help="Dirección de la API (https://…). Por defecto, PROCESSOR_API_URL.")
     return parser
 
 
-def _cmd_subir(args: argparse.Namespace) -> int:
+def _token(args_api: str | None) -> tuple[str, str] | int:
+    """Dirección de la API y token (del entorno, del .env o pedido sin mostrarlo); o un código de error."""
     try:
-        api_url, token = settings(os.environ, Path.cwd() / ".env", args.api)
+        api_url, token = settings(os.environ, Path.cwd() / ".env", args_api)
     except UploadError as exc:
         return _fail(str(exc))
     if token is None:
@@ -66,6 +87,49 @@ def _cmd_subir(args: argparse.Namespace) -> int:
         token = getpass.getpass("Token del procesador (no se muestra): ").strip()
         if not token:
             return _fail("No se escribió el token.")
+    return api_url, token
+
+
+def _cmd_enviar(args: argparse.Namespace) -> int:
+    got = _token(args.api)
+    if isinstance(got, int):
+        return got
+    api_url, token = got
+    metadata = {"title": args.titulo, "authors": args.autores, "year_period": args.anio,
+                "institution": args.institucion}  # fmt: skip
+    last_line = [""]
+
+    def show(event: SendEvent) -> None:
+        if event.stage == "process":
+            _print_progress(ProgressEvent(event.done, event.total, event.done, bool(event.reused), bool(event.ocr)))
+        elif event.stage.startswith("upload_") and event.done is not None:
+            if event.done == event.total:
+                print(event.message, flush=True)
+        elif event.stage != "done" and event.message != last_line[0]:
+            print(event.message, flush=True)
+            last_line[0] = event.message
+
+    try:
+        result = send(
+            args.archivo, api_url=api_url, token=token, metadata=metadata, doc_id=args.doc_id,
+            config=ProcessConfig(ocr_lang=args.idiomas), on_event=show,
+        )  # fmt: skip
+    except SendError as exc:
+        return _fail(str(exc))
+    except SendCancelled as exc:
+        print(f"\n{exc}", file=sys.stderr)
+        return 130
+    print(result.message)
+    for warning in result.warnings:
+        print(f"Aviso: {warning}")
+    return 0
+
+
+def _cmd_subir(args: argparse.Namespace) -> int:
+    got = _token(args.api)
+    if isinstance(got, int):
+        return got
+    api_url, token = got
     try:
         result = upload(
             args.json, args.pdf, api_url=api_url, token=token, replace=args.reemplazar,
@@ -110,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "subir":
         return _cmd_subir(args)
+    if args.command == "enviar":
+        return _cmd_enviar(args)
 
     if args.tamano <= 0:
         return _fail("El tamaño del fragmento debe ser positivo.")

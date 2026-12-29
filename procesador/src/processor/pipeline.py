@@ -74,6 +74,10 @@ class InvalidPdfError(RuntimeError):
     """El archivo no se puede abrir como PDF."""
 
 
+class ProcessCancelled(Exception):
+    """Se pidió parar (``should_stop``). Las páginas terminadas quedan en la carpeta de trabajo."""
+
+
 @dataclass(frozen=True)
 class ProcessConfig:
     ocr_lang: str = DEFAULT_LANG
@@ -234,6 +238,7 @@ def process_pdf(
     doc_id: str | None = None,
     manual_rules_path: str | Path | None = None,
     on_progress: Callable[[ProgressEvent], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> ProcessResult:
     pdf_path, out_dir = Path(pdf_path), Path(out_dir)
     config = config or ProcessConfig()
@@ -263,6 +268,8 @@ def process_pdf(
     try:
         total = len(pdf)
         for n in range(1, total + 1):
+            if should_stop is not None and should_stop():  # entre páginas: nunca una a medias
+                raise ProcessCancelled(f"Se canceló antes de la página {n} de {total}.")
             cache_file = work / f"pagina_{n:05d}.json"
             forced = n in forced_set
             record = _load_cached(cache_file, n, forced)
