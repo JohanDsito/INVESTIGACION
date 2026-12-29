@@ -63,7 +63,14 @@ RETRY_HINT = "Vuelve a intentarlo: lo ya procesado se conserva y se sigue donde 
 
 
 class SendError(Exception):
-    """El envío no se pudo terminar. Mensaje en español, sin secretos ni texto del documento."""
+    """El envío no se pudo terminar. Mensaje en español, sin secretos ni texto del documento.
+
+    ``status`` es el código HTTP de la API, si lo hubo (401: la sesión de este PC venció o se cerró).
+    """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class SendCancelled(Exception):
@@ -263,7 +270,8 @@ def send(
                   fragmentos=result.chunks, segundos=elapsed())  # fmt: skip
         if _remove_work_dir(base, work):
             log.write("carpeta_borrada", huella=sha[:12])
-        message = f"Subido: {result.doc_id} · {result.pages} páginas · {result.chunks} fragmentos."
+        message = (f"Subido: {result.doc_id} · {spanish_number(result.pages)} páginas · "
+                   f"{spanish_number(result.chunks)} fragmentos.")
         emit(SendEvent("done", message))
         return SendResult(result.status, result.doc_id, message, result.pages, result.chunks,
                           result.warnings, process)  # fmt: skip
@@ -275,7 +283,7 @@ def send(
         if exc.retry and stage in ("process", "upload"):
             text = f"{text} {RETRY_HINT}"
         log.write("error", etapa=stage, error=str(exc), segundos=elapsed())
-        raise SendError(text) from None
+        raise SendError(text, status=exc.status) from None
     except InvalidPdfError:
         log.write("error", etapa=stage, error="El archivo no se puede abrir como PDF.", segundos=elapsed())
         raise SendError(f"No se pudo abrir el archivo como PDF: {pdf_path.name}.") from None
@@ -302,8 +310,13 @@ def _already(status: Mapping, base: Path, work: Path, log: SendLog, elapsed, emi
 
 def _page_event(event: ProgressEvent) -> SendEvent:
     note = " (ya procesada)" if event.reused else (" (con OCR)" if event.ocr else "")
-    return SendEvent("process", f"Procesando la página {event.done} de {event.total}{note}", event.done,
+    return SendEvent("process", f"Procesando la página {spanish_number(event.done)} de {spanish_number(event.total)}{note}", event.done,
                      event.total, event.reused, event.ocr)  # fmt: skip
+
+
+def spanish_number(value: int) -> str:
+    """Un número entero con el punto de los miles, como en español (1.968)."""
+    return f"{value:,}".replace(",", ".")
 
 
 def _mb(size: int) -> str:

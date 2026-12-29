@@ -76,6 +76,19 @@ $env:PROCESSOR_API_URL = "https://…"   # o en el .env de la carpeta actual
   DOC_ID y errores, sin texto de los documentos, la ficha, el token ni los enlaces firmados.
 - Token como en `subir`. La ventana para el cliente (tarea 4) usa la misma función (`processor.send.send`).
 
+**Ventana para el cliente** (CLAUDE.md §20, tarea 4):
+
+```powershell
+.venv\Scripts\python -m processor.desktop
+```
+
+- Entra con el usuario y la contraseña de la página web y recibe un token que solo sirve para subir y vence a los
+  90 días. La sesión se guarda cifrada con la protección de Windows en `%LOCALAPPDATA%\processor\sesion.bin`; la
+  contraseña nunca se guarda. «Cerrar sesión en este PC» revoca el token.
+- Elegir el PDF, ficha opcional (y su DOC_ID si ya está en la matriz), «Enviar»; avance con «Cancelar». Un envío
+  interrumpido queda en `pendiente.json` y la ventana ofrece «Continuar» o «Descartar».
+- Usa la API publicada en Render, salvo que `PROCESSOR_API_URL` diga otra (p. ej. `http://127.0.0.1:8000` en pruebas).
+
 ## Base de datos: migraciones (backend)
 
 Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_datos.md](docs/modelo_datos.md).

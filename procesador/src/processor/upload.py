@@ -53,9 +53,10 @@ class UploadError(Exception):
     sin permiso, versión vieja del programa).
     """
 
-    def __init__(self, message: str, *, retry: bool = True) -> None:
+    def __init__(self, message: str, *, retry: bool = True, status: int | None = None) -> None:
         super().__init__(message)
         self.retry = retry
+        self.status = status  # código HTTP de la API, si lo hubo
 
 
 class UploadCancelled(Exception):
@@ -189,15 +190,15 @@ def _api(
             if app_version:  # el programa del PC: su sesión vence a los 90 días o se cerró
                 raise UploadError(
                     "La sesión de este PC venció o se cerró: vuelve a entrar con tu usuario y contraseña.",
-                    retry=False,
+                    retry=False, status=401,
                 ) from None
-            raise UploadError("El token del procesador no es válido o fue revocado.", retry=False) from None
+            raise UploadError("El token del procesador no es válido o fue revocado.", retry=False, status=401) from None
         if exc.code == 426:  # versión del programa demasiado vieja: el mensaje del servidor trae el enlace
             raise UploadError(message or "Hay una versión nueva del programa: instálala antes de subir.",
-                              retry=False) from None
+                              retry=False, status=426) from None
         if exc.code == 403:
-            raise UploadError(message or "El token no tiene permiso para subir documentos.", retry=False) from None
-        raise UploadError(f"La API respondió {exc.code}: {message or exc.reason}") from None
+            raise UploadError(message or "El token no tiene permiso para subir documentos.", retry=False, status=403) from None
+        raise UploadError(f"La API respondió {exc.code}: {message or exc.reason}", status=exc.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         raise UploadError(f"No se pudo conectar con la API ({_host(url)}): {reason}") from None

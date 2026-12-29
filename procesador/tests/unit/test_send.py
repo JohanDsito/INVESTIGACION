@@ -17,6 +17,7 @@ from processor.send import (
     SendError,
     SendLog,
     default_base_dir,
+    spanish_number,
     send,
     work_dir_for,
 )
@@ -31,11 +32,16 @@ def pdf(tmp_path) -> Path:
     return path
 
 
-def test_version_is_0_5_0():
-    assert __version__ == "0.5.0"
+def test_version_is_0_6_0():
+    assert __version__ == "0.6.0"
 
 
 # --- Cancelar entre páginas -----------------------------------------------------------------------
+
+
+def test_numbers_use_the_spanish_thousands_separator():
+    assert [spanish_number(n) for n in (7, 604, 1968, 1051, 66969, 1234567)] == [
+        "7", "604", "1.968", "1.051", "66.969", "1.234.567"]
 
 
 def test_cancel_stops_between_pages_and_the_next_run_resumes(pdf, tmp_path):
@@ -83,7 +89,7 @@ def test_log_line_has_time_version_event_and_fields(tmp_path):
     log.write("subido", doc_id="DOC-064", estado="loaded", paginas=4, segundos=1.5)
     lines = (tmp_path / "registro" / "envios.log").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2
-    assert re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d \| 0\.5\.0 \| inicio \| ", lines[0])
+    assert re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d \| 0\.6\.0 \| inicio \| ", lines[0])
     assert 'archivo="Informe «final».pdf"' in lines[0] and f"huella={SHA[:12]}" in lines[0]
     assert lines[1].endswith('| subido | doc_id=DOC-064 estado=loaded paginas=4 segundos=1.5')
 
