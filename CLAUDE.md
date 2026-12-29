@@ -1287,9 +1287,23 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - **0019 aplicada en Supabase (28 dic. 2026, con confirmación del desarrollador):** antes, en solo lectura, igual que en la comparación (última 0018, 23 acciones, solo «Saber» n.º 73 borrada, sin las columnas nuevas). `migrar` aplicó 0019 sin errores y repetirlo no cambia nada. Después, en solo lectura: regla de acciones con 25 (incluidas `glossary_restored` y `synonym_restored`) y validada; las tres reglas «quién borró» validadas; «Saber» borrada por `usernormal`; 81 entradas activas; 0 grupos y 0 términos de sinónimos; RLS en las tres tablas y `anon` y `authenticated` sin permisos sobre ellas ni sobre sus columnas; 20 filas en el registro; 12,7 MB.
    - **Push de `6250ebc`, `c4c2d50`, `507760a` y `ae868f4` (28 dic. 2026):** Render publicó en ~1 min. `/health` 200; `/glossary`, `/synonyms`, `/search`, `/sources/search` y `/documents` sin sesión, 401. **Con sesión** (pestaña de Claude con la sesión del desarrollador, solo lecturas): `/glossary` 200 (81 pares, 81 propuestos, 185 ms), `/synonyms` 200 (0 grupos), búsqueda en la biblioteca 200 (0 resultados, 614 ms), «calidad de la educación Colombia» en fuentes → versión en inglés «education quality Colombia», 140 resultados, las cuatro fuentes «ok» en los dos idiomas (OpenAlex 361.719 / 264.763, Banco Mundial 76 / 882, ERIC 0 / 149, LA Referencia 7.299 / 3.981), 25 posibles duplicados, 3,9 s. **No verificado en Render:** la pantalla nueva en el navegador (la pestaña tenía cargada la versión anterior) ni las escrituras del vocabulario.
 
-## 20. Subir documentos desde la web (plan aprobado el 29 dic. 2026)
+## 20. Subir documentos desde el PC del cliente (plan cambiado el 29 dic. 2026)
 
 Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Cambio de plan (29 dic. 2026, decisión del desarrollador):** el cliente procesa y sube los documentos **desde su propio PC**, con un programa instalado (instalador y ventana sencilla) que usa el procesador y `processor subir`. **Reemplaza la subida desde la web** (más abajo, «Plan anterior»).
+- **Motivo:** es la única opción con la que los escaneos salen completos (OCR en su PC). Los documentos que pidió (actas del Congreso, Archivo General de la Nación) probablemente son escaneos. Además reutiliza la subida ya probada (DOC-064), no necesita CORS en B2 y deja el servidor liviano.
+- **Costo para el cliente:** instalar un programa en Windows; subir solo desde ese PC; reinstalar con cada versión nueva. Un libro escaneado de 800 páginas tarda unos 40 min (estimación con 2–3 s por página, medidos en el PC del desarrollador), con reanudación.
+- La subida desde la web queda como posible comodidad futura, con su propio plan. Los resultados de la tarea 0 se conservan.
+- **Tareas del plan nuevo: pendientes de aprobación** (se escriben aquí cuando el desarrollador las apruebe).
+
+**Licencias del instalador (verificadas el 29 dic. 2026, páginas oficiales):**
+- **PyInstaller:** GPL-2.0 con una excepción que permite distribuir el programa empaquetado con cualquier licencia, cumpliendo las de sus dependencias. No obliga a incluir su licencia ni a darle crédito. Algunos archivos son Apache-2.0.
+- **Inno Setup** (para hacer el instalador): uso gratis, también comercial. Sus condiciones son para quien redistribuye Inno Setup, no para el instalador que se hace con él.
+- **Tesseract** y **tessdata_fast:** Apache-2.0. Al distribuirlos hay que entregar una copia de la licencia y conservar los avisos.
+- **No leídas** (la página no cargó): Leptonica y Nuitka. La página de UB Mannheim no dice la licencia de su instalador, qué incluye ni si se instala sin administrador; remite a `github.com/stweil/tesseract/wiki`.
+- **Qué necesita Tesseract para ir dentro del instalador (medido en este PC, tabla de importaciones de `tesseract.exe` y sus DLL, versión 5.4.0 de UB Mannheim):** 27 archivos, 121,4 MB (101,5 MB son `libtesseract-5.dll`). Las herramientas de entrenamiento y sus DLL (pango, cairo, glib…) no hacen falta. La carpeta instalada solo trae la licencia de Tesseract, no las de las 26 DLL.
+- **Por verificar antes de redistribuir esas DLL** (de memoria, no comprobado hoy): casi todas son permisivas (zlib, libpng, libtiff, libjpeg, libwebp, openjp2, zstd, lz4, xz, expat, libarchive, OpenSSL 3 con Apache-2.0); `libiconv` sería LGPL (se cumple con la DLL aparte y su licencia), `libgcc` y `libstdc++` tendrían la excepción de GCC, y **`libjbig` (JBIG-KIT) sería GPL-2.0 o posterior**: distribuirla obligaría a ofrecer su código fuente. El programa del cliente no queda afectado porque llama a `tesseract.exe` como un programa aparte.
 
 **Contexto (28–29 dic. 2026):**
 - El cliente pidió con urgencia poder subir él mismo sus documentos.
@@ -1301,7 +1315,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
   - La contraseña la escoge el desarrollador y la crea con `crear-usuario`; no debe salir del nombre.
   - `investigador` queda con las pruebas del desarrollador.
 
-**Plan:**
+**Plan anterior (subida desde la web; aprobado el 29 dic. 2026 y reemplazado el mismo día):**
 - Ficha corta: título, autores, año, institución y DOC_ID si ya está en la matriz.
 - El navegador sube el PDF directo a B2 con un enlace firmado.
 - El servidor procesa en segundo plano, con el código del procesador, uno por vez y en un proceso aparte.
