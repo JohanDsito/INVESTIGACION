@@ -1341,7 +1341,12 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - Al guardar: «Ficha guardada: …», la lista de documentos se actualiza (`onDocumentChanged`) y el foco vuelve al título de la ficha (también con «Cancelar»).
    - **Pruebas:** 5 nuevas de Vitest (212 en total). Guía de uso, apartado 2.
    - **Comprobado en el navegador** (Brave, API y base locales desechables con 0020): con el teclado, el año de DOC-902 → «1968»; el mensaje, la lista y el foco; `document_edited` en el registro con `campos: ["year_period"]`, sin el valor; consola sin errores.
-   - **No verificado:** en Render (0020 no está aplicada en Supabase).
+   - **0020 aplicada en Supabase (29 dic. 2026, con confirmación del desarrollador):**
+     - antes, en solo lectura: última migración 0019; la lista de acciones actual (25) es exactamente el comienzo de la nueva (26), en el mismo orden, más `document_edited`; no se quita ni se repite ninguna; las acciones en uso siguen permitidas; las 17 sesiones (3 del procesador sin vencimiento, 14 web con vencimiento) cumplen la regla nueva;
+     - `migrar` la aplicó sin errores; repetirlo no cambia nada;
+     - después, en solo lectura: `audit_log_action_check` (26), `sessions_kind_check` (con `desktop`) y `sessions_expiry_check` validadas; 17 sesiones y 45 filas del registro sin cambios; RLS activo en las dos tablas; `anon` y `authenticated` sin USAGE en `admin`; 22 MB.
+   - **Push de los 7 commits hasta `a92ead2` (29 dic. 2026).** Render sirve el paquete `index-Cy9ojjBG.js`, el mismo de la compilación local. En solo lectura: `/health` 200; `POST /auth/desktop/login` sin versión o con una versión inválida, 426 «Hay una versión nueva del programa. Pide el instalador nuevo al desarrollador.» (`DESKTOP_GUIDE_URL` no está puesta en Render), sin escribir en el registro; `PATCH /documents/DOC-064`, `GET /uploads/{sha256}` y `/documents` sin sesión, 401.
+   - **No verificado en Render:** editar la ficha con sesión (sería un cambio real en DOC-064) y la entrada del programa con una cuenta real.
 3. Procesador: «procesar y subir» con avance, aviso de PDF ya subido antes de procesar, el mismo DOC_ID al reintentar, borrar la carpeta de trabajo al terminar y registro local.
 4. Ventana (tkinter, de la biblioteca estándar): entrar, elegir el PDF, ficha, avance, reanudar, resultado, cerrar sesión en este PC.
 5. Instalador: PyInstaller `--onedir`, Tesseract y sus datos (spa, eng, fra, osd), carpeta de licencias, Inno Setup instalado solo para el usuario (sin administrador).
