@@ -1295,7 +1295,27 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Motivo:** es la única opción con la que los escaneos salen completos (OCR en su PC). Los documentos que pidió (actas del Congreso, Archivo General de la Nación) probablemente son escaneos. Además reutiliza la subida ya probada (DOC-064), no necesita CORS en B2 y deja el servidor liviano.
 - **Costo para el cliente:** instalar un programa en Windows; subir solo desde ese PC; reinstalar con cada versión nueva. Un libro escaneado de 800 páginas tarda unos 40 min (estimación con 2–3 s por página, medidos en el PC del desarrollador), con reanudación.
 - La subida desde la web queda como posible comodidad futura, con su propio plan. Los resultados de la tarea 0 se conservan.
-- **Tareas del plan nuevo: pendientes de aprobación** (se escriben aquí cuando el desarrollador las apruebe).
+- **Plan aprobado el 29 dic. 2026, con estas condiciones del desarrollador:**
+  - **Tesseract va dentro del instalador.** Antes, se comprueban las licencias de todos sus archivos con las páginas oficiales o los avisos de cada paquete; lo que no se pueda leer se marca «no verificado». Si `libjbig` (GPL) está entre ellos, primero se busca una compilación sin `libjbig` que funcione igual; si no se puede quitar, el instalador incluye **su código fuente y su licencia** (no solo una oferta escrita), además de la carpeta de licencias.
+  - **PyInstaller en modo carpeta (`--onedir`)**, no en un solo .exe. Nuitka queda descartado.
+  - **El programa entra con el usuario y la contraseña del cliente** y recibe un token que **solo sirve para procesar y subir** (no borra, no lee la biblioteca ni las evidencias), **vence** y se puede revocar; «Cerrar sesión en este PC» lo revoca. La ruta de entrada limita los intentos fallidos y todo queda en el registro de acciones. La contraseña no se guarda; el token se guarda cifrado con la protección de Windows (DPAPI).
+  - **Reanudar no gasta otro DOC_ID:** se asigna una sola vez por envío y el reintento usa el mismo. Si el PDF ya está subido (misma huella), se avisa **antes de procesar**.
+  - **El programa envía su versión;** si es demasiado vieja, el servidor la rechaza con «hay una versión nueva» y un enlace a la guía.
+  - **Al terminar bien se borra la carpeta de trabajo.** Queda un registro local para soporte, sin texto de documentos, contraseñas ni tokens.
+  - **Editar la ficha de un documento ya subido desde la web** (para DOC-064). Hoy no existe: no hay ninguna ruta que cambie `documents` (verificado el 29 dic. 2026).
+  - **Prueba en un Windows sin Python ni Tesseract** (Windows Sandbox si se puede).
+  - Pruebas primero.
+- **PC del cliente** (dato del desarrollador, 29 dic. 2026): portátil Dell, Core i7, gráficos Intel, espacio suficiente; RAM sin confirmar (se supone 16 GB o más).
+- **A cargo del desarrollador:** crear la cuenta `luis.caicedo`, cambiar la clave de B2 antes de armar el instalador y subir `1e07b34` y `bfaa7aa`.
+
+**Tareas**
+0. Licencias de lo que va en el instalador y Tesseract sin `libjbig`. **En curso.**
+1. API (pruebas primero): entrada del programa con token propio que vence, versión mínima, ficha en la subida y edición de la ficha desde la web; migración con las acciones nuevas del registro (con la comparación de la lista antes de aplicarla en Supabase).
+2. Interfaz web: editar la ficha en «Mi biblioteca».
+3. Procesador: «procesar y subir» con avance, aviso de PDF ya subido antes de procesar, el mismo DOC_ID al reintentar, borrar la carpeta de trabajo al terminar y registro local.
+4. Ventana (tkinter, de la biblioteca estándar): entrar, elegir el PDF, ficha, avance, reanudar, resultado, cerrar sesión en este PC.
+5. Instalador: PyInstaller `--onedir`, Tesseract y sus datos (spa, eng, fra, osd), carpeta de licencias, Inno Setup instalado solo para el usuario (sin administrador).
+6. Prueba en un Windows sin Python ni Tesseract; guía para el cliente con capturas (incluido el aviso «Windows protegió su PC»).
 
 **Licencias del instalador (verificadas el 29 dic. 2026, páginas oficiales):**
 - **PyInstaller:** GPL-2.0 con una excepción que permite distribuir el programa empaquetado con cualquier licencia, cumpliendo las de sus dependencias. No obliga a incluir su licencia ni a darle crédito. Algunos archivos son Apache-2.0.
@@ -1303,7 +1323,34 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Tesseract** y **tessdata_fast:** Apache-2.0. Al distribuirlos hay que entregar una copia de la licencia y conservar los avisos.
 - **No leídas** (la página no cargó): Leptonica y Nuitka. La página de UB Mannheim no dice la licencia de su instalador, qué incluye ni si se instala sin administrador; remite a `github.com/stweil/tesseract/wiki`.
 - **Qué necesita Tesseract para ir dentro del instalador (medido en este PC, tabla de importaciones de `tesseract.exe` y sus DLL, versión 5.4.0 de UB Mannheim):** 27 archivos, 121,4 MB (101,5 MB son `libtesseract-5.dll`). Las herramientas de entrenamiento y sus DLL (pango, cairo, glib…) no hacen falta. La carpeta instalada solo trae la licencia de Tesseract, no las de las 26 DLL.
-- **Por verificar antes de redistribuir esas DLL** (de memoria, no comprobado hoy): casi todas son permisivas (zlib, libpng, libtiff, libjpeg, libwebp, openjp2, zstd, lz4, xz, expat, libarchive, OpenSSL 3 con Apache-2.0); `libiconv` sería LGPL (se cumple con la DLL aparte y su licencia), `libgcc` y `libstdc++` tendrían la excepción de GCC, y **`libjbig` (JBIG-KIT) sería GPL-2.0 o posterior**: distribuirla obligaría a ofrecer su código fuente. El programa del cliente no queda afectado porque llama a `tesseract.exe` como un programa aparte.
+- **Licencias de los 27 archivos (verificadas el 29 dic. 2026 en el archivo de licencia de cada proyecto, salvo lo marcado):**
+
+  | Archivo(s) | Proyecto | Licencia | Al distribuir el binario |
+  |---|---|---|---|
+  | `tesseract.exe`, `libtesseract-5.dll` | Tesseract | Apache-2.0 | copia de la licencia y avisos |
+  | `libleptonica-6.dll` | Leptonica | BSD de 2 cláusulas | reproducir el aviso |
+  | `libarchive-13.dll` | libarchive | BSD de 2 cláusulas (algunos archivos con otras permisivas) | reproducir el aviso |
+  | `libb2-1.dll` | BLAKE2 libb2 | CC0-1.0 | nada |
+  | `libbz2-1.dll` | bzip2 | «BSD-style» según su página; **texto de la licencia no leído** | no verificado |
+  | `libcrypto-3-x64.dll` | OpenSSL 3 | Apache-2.0 | copia de la licencia |
+  | `libdeflate.dll`, `libexpat-1.dll`, `libgif-7.dll` | libdeflate, Expat, giflib | MIT | incluir el aviso |
+  | `libgcc_s_seh-1.dll`, `libstdc++-6.dll` | GCC | GPL-3.0 con la excepción de bibliotecas de GCC 3.1 (permite programas no GPL) | nada; **no verificado que esas DLL lleven el aviso de la excepción** |
+  | `libiconv-2.dll` | GNU libiconv | LGPL (versión no dicha en su página) | licencia y DLL reemplazable |
+  | **`libjbig-0.dll`** | **JBIG-KIT** | **GPL (2.0 según MSYS2)** | **código fuente** |
+  | `libjpeg-8.dll` | libjpeg-turbo | IJG + BSD de 3 cláusulas + zlib | decir en la documentación que se basa en el trabajo del Independent JPEG Group |
+  | `libLerc.dll` | LERC | Apache-2.0 | copia de la licencia |
+  | `liblz4.dll`, `libopenjp2-7.dll` | lz4, OpenJPEG | BSD de 2 cláusulas | reproducir el aviso |
+  | `liblzma-5.dll` | xz | 0BSD | nada |
+  | `libpng16-16.dll` | libpng | libpng-2.0 | nada |
+  | `libwebp-7.dll`, `libwebpmux-3.dll`, `libsharpyuv-0.dll` | libwebp | BSD de 3 cláusulas (archivo del repositorio; no dice nada aparte de sharpyuv ni webpmux) | reproducir el aviso |
+  | `libtiff-6.dll` | libtiff | **no leído** (la página no cargó); MSYS2 la declara MIT y conda-forge HPND | no verificado |
+  | `libwinpthread-1.dll` | mingw-w64 winpthreads | MIT + BSD de 3 cláusulas | incluir los avisos |
+  | `libzstd.dll` | zstd | BSD de 3 cláusulas | reproducir el aviso |
+  | `zlib1.dll` | zlib | zlib | nada |
+  | datos `spa`, `eng`, `fra`, `osd` | tessdata_fast | Apache-2.0 | copia de la licencia |
+
+- **`libjbig` está de verdad entre los 27 (verificado):** la carga `libtiff-6.dll` al arrancar, así que sin ella Tesseract no abre. Viene de MSYS2: su `libtiff` 4.7.2 depende de `jbigkit` 2.2 (GPL-2.0). JBIG-KIT ofrece además una licencia comercial; sus patentes vencieron en 2012.
+- **Compilación sin `libjbig` (candidata, no probada):** conda-forge tiene Tesseract 5.5.6 para Windows de 64 bits (compilado con MSVC). En sus metadatos (`api.anaconda.org`), ni `tesseract` (Apache-2.0, 179 MB) ni `leptonica` 1.87.0, `libtiff` 4.7.2 (HPND) o `libarchive` 3.8.12 dependen de `jbig`. Falta: revisar las 19 dependencias restantes (curl, libxml2, openssl…), comprobar las DLL que de verdad carga y que el OCR dé lo mismo que la versión 5.4.0 actual.
 
 **Contexto (28–29 dic. 2026):**
 - El cliente pidió con urgencia poder subir él mismo sus documentos.
