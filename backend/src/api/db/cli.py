@@ -566,8 +566,14 @@ def _cmd_tokens(args: argparse.Namespace) -> int:
     if not rows:
         print("No hay tokens ni sesiones activas.")
     for token_id, username, kind, label, created, used, expires in rows:
-        what = f"procesador{f' «{label}»' if label else ''}" if kind == "processor" else "sesión web"
-        until = "no vence" if expires is None else f"vence {_when(expires)} (o a las 12 h sin uso)"
+        named = f" «{label}»" if label else ""
+        what = {"processor": f"procesador{named}", "desktop": f"programa del PC{named}"}.get(kind, "sesión web")
+        if expires is None:
+            until = "no vence"
+        elif kind == "desktop":
+            until = f"vence {_when(expires)}"
+        else:
+            until = f"vence {_when(expires)} (o a las 12 h sin uso)"
         print(f"  n.º {token_id} · {username} · {what} · creado {_when(created)} · último uso {_when(used)} · {until}")
     return 0
 

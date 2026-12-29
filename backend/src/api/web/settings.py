@@ -21,6 +21,9 @@
 - ``SOURCES_DISABLED`` (opcional): fuentes externas que no se consultan, separadas por comas
   (``openalex``, ``worldbank``, ``eric``, ``lareferencia``). Para apagar una fuente que bloquea al
   servidor sin tocar el código (CLAUDE.md §18); la pantalla lo dice y ofrece buscar a mano.
+- ``DESKTOP_MIN_VERSION`` (por defecto ``0.0.0``): versión más vieja del programa del PC del cliente
+  que se acepta (CLAUDE.md §20). Una más vieja, o sin versión, recibe 426 «hay una versión nueva».
+- ``DESKTOP_GUIDE_URL`` (opcional, ``https://``): enlace a la guía del programa, que va en ese aviso.
 - ``API_DOCS`` (``1`` para activarla): documentación interactiva en ``/docs``. Apagada por
   defecto: toda ruta salvo ``/health`` exige sesión, y ``/docs`` no la exige.
 """
@@ -28,6 +31,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +60,20 @@ class Settings:
     openalex_api_key: str | None = field(default=None, repr=False)  # None: sin clave (presupuesto compartido)
     sources_timeout: float = SOURCES_TIMEOUT_DEFAULT  # segundos por fuente externa
     sources_disabled: tuple[str, ...] = ()  # fuentes externas apagadas (SOURCES_DISABLED)
+    desktop_min_version: str = "0.0.0"  # versión mínima del programa del PC del cliente
+    desktop_guide_url: str | None = None  # guía del programa, para el aviso de versión nueva
+
+
+_VERSION = re.compile(r"^\d{1,4}(\.\d{1,4}){1,3}$")
+
+
+def parse_version(raw: str | None) -> tuple[int, ...] | None:
+    """``"0.5.0"`` → ``(0, 5, 0)``; ``None`` si no es una versión (de 2 a 4 números)."""
+    raw = (raw or "").strip()
+    if not _VERSION.match(raw):
+        return None
+    parts = tuple(int(x) for x in raw.split("."))
+    return parts + (0,) * (4 - len(parts))
 
 
 def _int(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
@@ -113,7 +131,27 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
         openalex_api_key=(environ.get("OPENALEX_API_KEY") or file_values.get("OPENALEX_API_KEY") or "").strip() or None,
         sources_timeout=_int(environ, "SOURCES_TIMEOUT_S", SOURCES_TIMEOUT_DEFAULT, 1, 30),
         sources_disabled=_disabled_sources(environ.get("SOURCES_DISABLED", "")),
+        desktop_min_version=_min_version(environ.get("DESKTOP_MIN_VERSION", "")),
+        desktop_guide_url=_guide_url(environ.get("DESKTOP_GUIDE_URL", "")),
     )
+
+
+def _min_version(raw: str) -> str:
+    raw = raw.strip()
+    if not raw:
+        return "0.0.0"
+    if parse_version(raw) is None:
+        raise ConfigError(f"DESKTOP_MIN_VERSION debe ser una versión como 0.5.0 (se recibió «{raw}»).")
+    return raw
+
+
+def _guide_url(raw: str) -> str | None:
+    raw = raw.strip()
+    if not raw:
+        return None
+    if not raw.startswith("https://") or any(c.isspace() for c in raw):
+        raise ConfigError("DESKTOP_GUIDE_URL debe ser una dirección https:// sin espacios.")
+    return raw
 
 
 def _disabled_sources(raw: str) -> tuple[str, ...]:

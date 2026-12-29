@@ -6,6 +6,8 @@ Valores aprobados el 23 dic. 2026:
 - Bloqueo: 5 intentos fallidos en 15 minutos para un mismo nombre de usuario lo bloquean 15
   minutos. La respuesta no dice si la cuenta existe.
 - Token del procesador: no vence; vale hasta que se revoca y queda asociado a su cuenta.
+- Token del programa del PC del cliente (CLAUDE.md §20, 29 dic. 2026): se recibe entrando con
+  usuario y contraseña, solo sirve para subir, vence a los 90 días y se revoca al cerrar sesión.
 - Contraseñas: mínimo 12 caracteres, guardadas con argon2id.
 """
 

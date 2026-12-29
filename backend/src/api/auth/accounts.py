@@ -19,6 +19,7 @@ from .passwords import burn_time, hash_password, verify_password
 
 SESSION_IDLE = timedelta(hours=12)
 SESSION_MAX = timedelta(days=30)
+DESKTOP_TOKEN_MAX = timedelta(days=90)  # token del programa del PC del cliente (CLAUDE.md §20)
 MAX_FAILURES = 5
 FAILURE_WINDOW = timedelta(minutes=15)
 LOCK_TIME = timedelta(minutes=15)
@@ -50,7 +51,7 @@ class Principal:
     username: str
     display_name: str | None
     session_id: int
-    kind: str  # web o processor
+    kind: str  # web, processor o desktop
     expires_at: datetime | None = None
 
 
@@ -128,14 +129,15 @@ def _user_id(conn: psycopg.Connection, username: str) -> tuple[int, str]:
 
 
 def change_password(conn: psycopg.Connection, username: str, password: str, *, origin: str = "command") -> int:
-    """Cambia la contraseña y cierra todas las sesiones web de la cuenta. Devuelve cuántas cerró."""
+    """Cambia la contraseña y cierra las sesiones web y del programa de la cuenta. Devuelve cuántas cerró."""
     user_id, name = _user_id(conn, username)
     conn.execute(
         "UPDATE admin.users SET password_hash = %s, password_changed_at = now() WHERE id = %s",
         (hash_password(password), user_id),
     )
     closed = conn.execute(
-        "UPDATE admin.sessions SET revoked_at = now() WHERE user_id = %s AND kind = 'web' AND revoked_at IS NULL",
+        "UPDATE admin.sessions SET revoked_at = now() "
+        "WHERE user_id = %s AND kind IN ('web', 'desktop') AND revoked_at IS NULL",
         (user_id,),
     ).rowcount
     conn.execute("DELETE FROM admin.login_locks WHERE username = %s", (name,))
@@ -152,8 +154,10 @@ def list_users(conn: psycopg.Connection) -> list[tuple]:
 # --- Inicio de sesión ----------------------------------------------------------------------------
 
 
-def login(conn: psycopg.Connection, username: str, password: str) -> LoginResult:
-    """Comprueba usuario y contraseña y abre una sesión web.
+def login(conn: psycopg.Connection, username: str, password: str, *, kind: str = "web",
+          label: str | None = None) -> LoginResult:  # fmt: skip
+    """Comprueba usuario y contraseña y abre una sesión web o, con ``kind="desktop"``, da el token
+    del programa del PC del cliente (vence a los 90 días; ``label`` es el nombre del equipo).
 
     Lanza ``LoginFailed`` o ``LoginBlocked``. En los dos casos el intento ya quedó registrado,
     pero **quien llama debe confirmar la transacción** antes de responder, o se pierde.
@@ -195,14 +199,18 @@ def login(conn: psycopg.Connection, username: str, password: str) -> LoginResult
     if rehash:
         conn.execute("UPDATE admin.users SET password_hash = %s WHERE id = %s", (hash_password(password), user_id))
     conn.execute("UPDATE admin.login_locks SET count_from = %s, locked_until = NULL WHERE username = %s", (now, name))
+    if kind not in ("web", "desktop"):
+        raise ValueError(f"tipo de sesión no válido: {kind}")
+    label = label.strip()[:_AUDIT_NAME_MAX] if kind == "desktop" and label and label.strip() else None
     token, digest = _new_token()
     session_id, expires_at = conn.execute(
-        "INSERT INTO admin.sessions (user_id, token_hash, kind, expires_at) "
-        "VALUES (%s, %s, 'web', now() + %s) RETURNING id, expires_at",
-        (user_id, digest, SESSION_MAX),
+        "INSERT INTO admin.sessions (user_id, token_hash, kind, label, expires_at) "
+        "VALUES (%s, %s, %s, %s, now() + %s) RETURNING id, expires_at",
+        (user_id, digest, kind, label, SESSION_MAX if kind == "web" else DESKTOP_TOKEN_MAX),
     ).fetchone()
-    record(conn, "login", name, user_id=user_id, detail={"sesion": session_id})
-    principal = Principal(user_id, name, display_name, session_id, "web", expires_at)
+    detail = {"sesion": session_id} if kind == "web" else {"sesion": session_id, "tipo": kind, "equipo": label}
+    record(conn, "login", name, user_id=user_id, detail=detail)
+    principal = Principal(user_id, name, display_name, session_id, kind, expires_at)
     return LoginResult(token, principal, expires_at)
 
 
@@ -210,7 +218,7 @@ def authenticate(conn: psycopg.Connection, token: str) -> Principal | None:
     """La sesión o el token del procesador de ``token``, si es válido; si no, ``None``.
 
     Una sesión web vale si no está revocada, no pasó de ``expires_at`` (30 días) y se usó hace
-    menos de 12 horas. Al usarla se renueva ``last_used_at`` (como mucho una vez por minuto).
+    menos de 12 horas. El token del programa vale hasta ``expires_at`` (90 días), se use o no. Al usarla se renueva ``last_used_at`` (como mucho una vez por minuto).
     """
     if not token or len(token) > 200:
         return None
@@ -222,7 +230,9 @@ def authenticate(conn: psycopg.Connection, token: str) -> Principal | None:
         WHERE s.token_hash = %(hash)s
           AND s.revoked_at IS NULL
           AND u.disabled_at IS NULL
-          AND (s.kind = 'processor' OR (now() < s.expires_at AND now() < s.last_used_at + %(idle)s))
+          AND (s.kind = 'processor'
+               OR (s.kind = 'desktop' AND now() < s.expires_at)
+               OR (now() < s.expires_at AND now() < s.last_used_at + %(idle)s))
         """,
         {"hash": hash_token(token), "touch": TOUCH_EVERY, "idle": SESSION_IDLE},
     ).fetchone()
@@ -237,7 +247,10 @@ def authenticate(conn: psycopg.Connection, token: str) -> Principal | None:
 def logout(conn: psycopg.Connection, principal: Principal) -> None:
     conn.execute("UPDATE admin.sessions SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL",
                  (principal.session_id,))  # fmt: skip
-    record(conn, "logout", principal.username, user_id=principal.user_id, detail={"sesion": principal.session_id})
+    detail = {"sesion": principal.session_id}
+    if principal.kind != "web":
+        detail["tipo"] = principal.kind
+    record(conn, "logout", principal.username, user_id=principal.user_id, detail=detail)
 
 
 # --- Tokens del procesador -----------------------------------------------------------------------
@@ -258,13 +271,16 @@ def create_processor_token(conn: psycopg.Connection, username: str, label: str |
 
 
 def list_tokens(conn: psycopg.Connection, username: str | None = None) -> list[tuple]:
-    """Tokens del procesador y sesiones web activas: (id, usuario, tipo, nombre, creado, último uso, vence)."""
+    """Tokens del procesador y del programa y sesiones web activas: (id, usuario, tipo, nombre, creado,
+    último uso, vence)."""
     return conn.execute(
         """
         SELECT s.id, u.username, s.kind, s.label, s.created_at, s.last_used_at, s.expires_at
         FROM admin.sessions s JOIN admin.users u ON u.id = s.user_id
         WHERE s.revoked_at IS NULL
-          AND (s.kind = 'processor' OR (now() < s.expires_at AND now() < s.last_used_at + %(idle)s))
+          AND (s.kind = 'processor'
+               OR (s.kind = 'desktop' AND now() < s.expires_at)
+               OR (now() < s.expires_at AND now() < s.last_used_at + %(idle)s))
           AND (%(name)s::text IS NULL OR u.username = %(name)s)
         ORDER BY s.id
         """,

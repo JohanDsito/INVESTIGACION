@@ -42,7 +42,7 @@ def test_action_list_is_0018_plus_the_two_restored(migrated_db):
         with pytest.raises(psycopg.errors.CheckViolation):
             record(conn, "synonym_recovered", "investigador", user_id=uid)
     found = [part.split("'")[1] for part in definition.split("ARRAY[")[1].split(",")]
-    assert found == BEFORE_0019 + NEW_0019
+    assert found[: len(BEFORE_0019 + NEW_0019)] == BEFORE_0019 + NEW_0019  # migraciones posteriores agregan al final
 
 
 def test_who_deleted_only_with_a_deletion(migrated_db):

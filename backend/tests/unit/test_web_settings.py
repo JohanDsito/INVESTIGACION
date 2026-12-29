@@ -3,7 +3,7 @@
 import pytest
 
 from api.db.config import ConfigError
-from api.web.settings import POOL_MAX_DEFAULT, load_settings
+from api.web.settings import POOL_MAX_DEFAULT, load_settings, parse_version
 
 URL = "postgresql://usuario:clave-secreta@db.example.org:5432/postgres"
 
@@ -133,3 +133,40 @@ def test_sources_can_be_disabled_without_touching_the_code(tmp_path, value, expe
 def test_an_unknown_source_to_disable_is_an_error_in_spanish(tmp_path):
     with pytest.raises(ConfigError, match="SOURCES_DISABLED.*google.*openalex, worldbank, eric, lareferencia"):
         load_settings({"DATABASE_URL": URL, "SOURCES_DISABLED": "eric, google"}, env_file=tmp_path / "n")
+
+
+# --- Programa del PC del cliente (CLAUDE.md §20) ---------------------------------------------------
+
+
+def test_desktop_defaults(tmp_path):
+    s = load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "no.env")
+    assert s.desktop_min_version == "0.0.0" and s.desktop_guide_url is None
+
+
+def test_desktop_min_version_and_guide(tmp_path):
+    s = load_settings({"DATABASE_URL": URL, "DESKTOP_MIN_VERSION": " 0.5.0 ",
+                       "DESKTOP_GUIDE_URL": "https://ejemplo.test/guia"}, env_file=tmp_path / "no.env")  # fmt: skip
+    assert s.desktop_min_version == "0.5.0" and s.desktop_guide_url == "https://ejemplo.test/guia"
+
+
+@pytest.mark.parametrize("name, value, message", [
+    ("DESKTOP_MIN_VERSION", "cinco", "DESKTOP_MIN_VERSION debe ser una versión"),
+    ("DESKTOP_GUIDE_URL", "http://ejemplo.test/guia", "https://"),
+    ("DESKTOP_GUIDE_URL", "https://ejemplo.test/una guia", "sin espacios"),
+])  # fmt: skip
+def test_desktop_settings_errors(tmp_path, name, value, message):
+    with pytest.raises(ConfigError, match=message):
+        load_settings({"DATABASE_URL": URL, name: value}, env_file=tmp_path / "no.env")
+
+
+@pytest.mark.parametrize("raw, parsed", [
+    ("0.5.0", (0, 5, 0, 0)), ("1.2", (1, 2, 0, 0)), ("0.10.0", (0, 10, 0, 0)), ("1.2.3.4", (1, 2, 3, 4)),
+    ("", None), (None, None), ("1", None), ("v1.2", None), ("1.2.3.4.5", None), ("1.2-beta", None),
+])  # fmt: skip
+def test_parse_version(raw, parsed):
+    assert parse_version(raw) == parsed
+
+
+def test_versions_compare_as_numbers():
+    assert parse_version("0.10.0") > parse_version("0.9.9")
+    assert parse_version("1.0") == parse_version("1.0.0")

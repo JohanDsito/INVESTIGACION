@@ -15,7 +15,15 @@ con mucho tráfico de salida):
 Repetir la subida no duplica nada: el mismo ``sha256`` da los mismos nombres de archivo, y un
 documento ya cargado no se vuelve a cargar salvo que se pida reemplazar.
 
-Aceptan la sesión web y el token del procesador (:func:`api.web.auth.require_any`).
+Aceptan la sesión web, el token del procesador y el del programa del PC del cliente
+(:func:`api.web.auth.require_any`). Con el del programa (CLAUDE.md §20):
+
+- ``GET /uploads/{sha256}`` dice, antes de procesar, si el PDF ya está subido;
+- no se puede reemplazar un documento (eso queda para la herramienta del desarrollador);
+- ``complete`` acepta la ficha (``metadata``: título, autores, año o período, institución).
+
+El DOC_ID lo asigna la base al cargar, dentro de la misma transacción: si algo falla no se gasta,
+y un reintento después de una carga que sí terminó recibe «ya subido» con el mismo DOC_ID.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from pydantic import BaseModel, Field
 from api.auth import Principal, record
 from api.db.load_json import DOC_ID_PATTERN, LoadError, load_document
 from api.db.storage import storage_usage
+from api.library import FormError, clean_form, update_form
 from api.storage import JSON_TYPE, PDF_TYPE, json_key, pdf_key
 
 from .auth import require_any
@@ -55,15 +64,26 @@ def _loaded(conn: psycopg.Connection, sha256: str) -> str | None:
     return row[0] if row else None
 
 
-def _already_loaded(doc_id: str) -> dict:
-    return {
-        "status": "already_loaded",
-        "doc_id": doc_id,
-        "message": (
+def _already_loaded(doc_id: str, principal: Principal) -> dict:
+    if principal.kind == "desktop":
+        message = f"Este PDF ya está en tu biblioteca como {doc_id}: no hace falta subirlo de nuevo."
+    else:
+        message = (
             f"Este PDF ya está cargado como {doc_id}: no se sube de nuevo. Para volver a "
             "cargarlo (por ejemplo, tras reprocesarlo) usa --reemplazar."
-        ),
-    }
+        )
+    return {"status": "already_loaded", "doc_id": doc_id, "message": message}
+
+
+NO_REPLACE = (
+    "El programa no puede reemplazar un documento ya subido. Si hay que volver a cargarlo, "
+    "avisa al desarrollador."
+)
+
+
+def _check_replace(principal: Principal, replace: bool) -> None:
+    if replace and principal.kind == "desktop":
+        raise HTTPException(403, NO_REPLACE)
 
 
 class UploadIn(BaseModel):
@@ -74,12 +94,29 @@ class UploadIn(BaseModel):
     replace: bool = False
 
 
+@router.get("/{sha256}")
+def upload_status(
+    sha256: Annotated[str, Path(pattern=SHA256)],
+    principal: Principal = Depends(require_any),
+    conn: psycopg.Connection = Depends(get_conn),
+) -> dict:
+    """Antes de procesar: ¿el PDF con esta huella ya está subido?"""
+    existing = _loaded(conn, sha256)
+    return {"status": "new"} if existing is None else _already_loaded(existing, principal)
+
+
 @router.post("")
-def start_upload(body: UploadIn, request: Request, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+def start_upload(
+    body: UploadIn,
+    request: Request,
+    principal: Principal = Depends(require_any),
+    conn: psycopg.Connection = Depends(get_conn),
+) -> dict:
+    _check_replace(principal, body.replace)
     store = _store(request)
     existing = _loaded(conn, body.sha256)
     if existing is not None and not body.replace:
-        return _already_loaded(existing)
+        return _already_loaded(existing, principal)
     files = {
         name: {
             "key": key(body.sha256),
@@ -141,7 +178,12 @@ def complete_upload(
     principal: Principal = Depends(require_any),
     conn: psycopg.Connection = Depends(get_conn),
 ) -> dict:
+    _check_replace(principal, replace)
     store = _store(request)
+    try:
+        form = clean_form(data["metadata"]) if "metadata" in data else {}
+    except FormError as exc:
+        raise HTTPException(400, str(exc)) from None
     document = data.get("document") if isinstance(data.get("document"), dict) else {}
     if document.get("sha256") != sha256:
         raise HTTPException(400, "El JSON no corresponde a este PDF (su sha256 es distinto).")
@@ -151,7 +193,7 @@ def complete_upload(
             raise HTTPException(400, f"DOC_ID mal formado: {doc_id}. Debe ser DOC- seguido de 3 o más dígitos.")
     existing = _loaded(conn, sha256)
     if existing is not None and not replace:
-        return _already_loaded(existing)
+        return _already_loaded(existing, principal)
     _check_files(store, sha256, {"pdf": pdf_size, "json": json_size})
 
     try:
@@ -162,11 +204,14 @@ def complete_upload(
         "UPDATE documents SET r2_pdf_key = %s, r2_json_key = %s WHERE id = %s",
         (pdf_key(sha256), json_key(sha256), result.document_id),
     )
+    update_form(conn, result.doc_id, form)
+    detail_form = [f for f, v in form.items() if v is not None]
     record(
         conn, "document_replaced" if result.replaced else "document_uploaded", principal.username,
         user_id=principal.user_id,
         detail={"doc_id": result.doc_id, "sha256": sha256, "source_file": result.source_file,
-                "pages": result.pages, "chunks": result.chunks, "via": principal.kind},
+                "pages": result.pages, "chunks": result.chunks, "via": principal.kind,
+                **({"ficha": detail_form} if detail_form else {})},
     )  # fmt: skip
     storage, warnings = _usage(conn)
     if result.doc_id_assigned:

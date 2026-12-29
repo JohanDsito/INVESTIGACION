@@ -69,3 +69,60 @@ def get_document(conn: psycopg.Connection, doc_id: str) -> dict | None:
             (internal_id,),
         ).fetchall()
     return doc
+
+
+# --- Ficha del documento (CLAUDE.md §20) -----------------------------------------------------------
+
+# Campos de la ficha que se llenan al subir y se editan desde la web, con su nombre y su largo máximo.
+FORM_FIELDS: dict[str, tuple[str, int]] = {
+    "title": ("título", 1000),
+    "authors": ("autores", 500),
+    "year_period": ("año o período", 100),
+    "institution": ("institución", 500),
+}
+
+
+class FormError(ValueError):
+    """Ficha con un campo desconocido, de otro tipo o demasiado largo (mensaje en español)."""
+
+
+def clean_form(raw: object) -> dict[str, str | None]:
+    """Valida la ficha: solo los campos de ``FORM_FIELDS``, como texto, sin espacios en los bordes.
+    Un texto vacío queda como ``None`` (borra el campo)."""
+    if not isinstance(raw, dict):
+        raise FormError("La ficha debe ser un objeto con los campos del documento.")
+    unknown = sorted(set(raw) - set(FORM_FIELDS))
+    if unknown:
+        raise FormError(f"La ficha tiene campos que no existen: {', '.join(unknown)}.")
+    clean: dict[str, str | None] = {}
+    for field, (label, limit) in FORM_FIELDS.items():
+        if field not in raw:
+            continue
+        value = raw[field]
+        if value is not None and not isinstance(value, str):
+            raise FormError(f"El campo {label} debe ser texto.")
+        value = (value or "").strip()
+        if len(value) > limit:
+            raise FormError(f"El campo {label} tiene {len(value)} caracteres; el máximo es {limit}.")
+        clean[field] = value or None
+    return clean
+
+
+def update_form(conn: psycopg.Connection, doc_id: str, values: dict[str, str | None]) -> list[str] | None:
+    """Guarda la ficha ya validada. Devuelve los campos que cambiaron (en el orden de ``FORM_FIELDS``),
+    o ``None`` si el documento no existe."""
+    columns = [f for f in FORM_FIELDS if f in values]
+    with conn.cursor(row_factory=dict_row) as cur:
+        current = cur.execute(
+            f"SELECT {', '.join(['id', *FORM_FIELDS])} FROM documents WHERE doc_id = %s FOR UPDATE",
+            (normalize_doc_id(doc_id),),
+        ).fetchone()
+        if current is None:
+            return None
+        changed = [f for f in columns if current[f] != values[f]]
+        if changed:
+            cur.execute(
+                f"UPDATE documents SET {', '.join(f'{f} = %({f})s' for f in changed)} WHERE id = %(id)s",
+                {**{f: values[f] for f in changed}, "id": current["id"]},
+            )
+    return changed

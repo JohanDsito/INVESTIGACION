@@ -12,10 +12,10 @@ from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.auth import Principal, record
-from api.library import UnknownDocuments, check_doc_ids, get_document, list_documents
+from api.library import FORM_FIELDS, UnknownDocuments, check_doc_ids, clean_form, get_document, list_documents, update_form
 from api.search.compile import QueryError
 from api.search.engine import APPROXIMATE, DEFAULT_LIMIT, UNRANKED, UNRANKED_ORDER, Hit, search
 from api.search.pages import PageRef, page_label
@@ -175,6 +175,38 @@ def document_route(doc_id: str, conn: psycopg.Connection = Depends(get_conn)) ->
     if doc is None:
         raise HTTPException(404, f"No existe el documento {doc_id.strip().upper()}.")
     return _jsonable(doc)
+
+
+class FormIn(BaseModel):
+    """Ficha editable de un documento (CLAUDE.md §20). Un texto vacío borra el campo."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(default=None, max_length=FORM_FIELDS["title"][1])
+    authors: str | None = Field(default=None, max_length=FORM_FIELDS["authors"][1])
+    year_period: str | None = Field(default=None, max_length=FORM_FIELDS["year_period"][1])
+    institution: str | None = Field(default=None, max_length=FORM_FIELDS["institution"][1])
+
+
+@router.patch("/documents/{doc_id}")
+def edit_document_route(
+    doc_id: str,
+    body: FormIn,
+    principal: Principal = Depends(require_web),
+    conn: psycopg.Connection = Depends(get_conn),
+) -> dict:
+    """Edita la ficha (título, autores, año o período, institución). El registro de acciones guarda
+    quién, el DOC_ID y los nombres de los campos cambiados, sin sus valores."""
+    sent = body.model_dump(exclude_unset=True)
+    if not sent:
+        raise HTTPException(400, "Indica al menos un campo de la ficha para cambiar.")
+    changed = update_form(conn, doc_id, clean_form(sent))
+    wanted = doc_id.strip().upper()
+    if changed is None:
+        raise HTTPException(404, f"No existe el documento {wanted}.")
+    if changed:
+        record(conn, "document_edited", principal.username, user_id=principal.user_id,
+               detail={"doc_id": wanted, "campos": changed})  # fmt: skip
+    return {"document": _jsonable(get_document(conn, wanted)), "changed": changed}
 
 
 @router.get("/documents/{doc_id}/pdf")

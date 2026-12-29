@@ -1,14 +1,19 @@
 """Inicio de sesión de la API y dependencias que exigen sesión (CLAUDE.md §15).
 
 - ``POST /auth/login``: usuario y contraseña → token de sesión web (``Authorization: Bearer``).
-- ``POST /auth/logout``: invalida la sesión actual.
+- ``POST /auth/desktop/login``: lo mismo para el programa del PC del cliente (CLAUDE.md §20): da un
+  token que solo sirve para subir y vence a los 90 días. Exige la cabecera ``X-App-Version``.
+- ``POST /auth/logout``: invalida la sesión actual (web o del programa).
 - ``GET /auth/me``: quién eres y cuándo vence la sesión.
 
 Dependencias para las demás rutas:
 
 - :func:`require_web`: sesión web (la usan búsqueda, verificador, documentos…).
-- :func:`require_any`: sesión web o token del procesador (solo para las rutas de subida y
-  ``/auth/me``). El token del procesador no sirve para leer la biblioteca.
+- :func:`require_any`: sesión web, token del procesador o del programa (solo para las rutas de
+  subida y ``/auth/me``). Esos dos tokens no sirven para leer la biblioteca.
+
+Con el token del programa, toda petición debe traer ``X-App-Version`` igual o mayor que
+``DESKTOP_MIN_VERSION``; si no, 426 «hay una versión nueva» con el enlace a la guía.
 
 Toda ruta salvo ``/health`` y ``/auth/login`` debe usar una de las dos: una prueba recorre todas
 las rutas y exige 401 sin sesión.
@@ -27,6 +32,7 @@ from api.auth import LoginBlocked, LoginFailed, Principal, authenticate, login, 
 from api.auth.accounts import SESSION_IDLE
 
 from .database import get_conn
+from .settings import parse_version
 
 router = APIRouter(prefix="/auth")
 
@@ -41,6 +47,21 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip()
 
 
+APP_VERSION_HEADER = "X-App-Version"
+
+
+def check_app_version(request: Request) -> None:
+    """426 si el programa del PC no dice su versión o es más vieja que la mínima."""
+    settings = request.app.state.settings
+    version = parse_version(request.headers.get(APP_VERSION_HEADER))
+    minimum = parse_version(settings.desktop_min_version) or (0, 0, 0, 0)
+    if version is not None and version >= minimum:
+        return
+    guide = settings.desktop_guide_url
+    where = f"Descárgala e instálala desde {guide}" if guide else "Pide el instalador nuevo al desarrollador"
+    raise HTTPException(426, f"Hay una versión nueva del programa. {where}.")
+
+
 def require_any(request: Request, conn: psycopg.Connection = Depends(get_conn)) -> Principal:
     token = _bearer_token(request)
     if token is None:
@@ -48,12 +69,27 @@ def require_any(request: Request, conn: psycopg.Connection = Depends(get_conn)) 
     principal = authenticate(conn, token)
     if principal is None:
         raise HTTPException(401, "La sesión venció o no es válida. Inicia sesión de nuevo.", headers=_CHALLENGE)
+    if principal.kind == "desktop":
+        check_app_version(request)
     return principal
+
+
+_ONLY_UPLOADS = {
+    "processor": "El token del procesador solo sirve para subir documentos.",
+    "desktop": "El acceso del programa del PC solo sirve para subir documentos.",
+}
 
 
 def require_web(principal: Principal = Depends(require_any)) -> Principal:
     if principal.kind != "web":
-        raise HTTPException(403, "El token del procesador solo sirve para subir documentos.")
+        raise HTTPException(403, _ONLY_UPLOADS.get(principal.kind, "Este acceso no sirve para esta acción."))
+    return principal
+
+
+def require_session(principal: Principal = Depends(require_any)) -> Principal:
+    """Sesión web o del programa (las que se cierran con «Cerrar sesión»); no el token del procesador."""
+    if principal.kind not in ("web", "desktop"):
+        raise HTTPException(403, "El token del procesador se revoca con el comando revocar.")
     return principal
 
 
@@ -62,14 +98,17 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class DesktopLoginIn(LoginIn):
+    device_name: str = Field(min_length=1, max_length=100)
+
+
 def _user(principal: Principal) -> dict:
     return {"username": principal.username, "display_name": principal.display_name}
 
 
-@router.post("/login")
-def login_route(body: LoginIn, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+def _login(conn: psycopg.Connection, body: LoginIn, **kwargs):
     try:
-        result = login(conn, body.username, body.password)
+        return login(conn, body.username, body.password, **kwargs)
     except LoginFailed:
         conn.commit()  # el intento fallido queda registrado aunque la respuesta sea un error
         raise HTTPException(401, "Usuario o contraseña incorrectos.") from None
@@ -83,6 +122,11 @@ def login_route(body: LoginIn, conn: psycopg.Connection = Depends(get_conn)) -> 
             "y vuelve a intentarlo.",
             headers={"Retry-After": str(seconds)},
         ) from None
+
+
+@router.post("/login")
+def login_route(body: LoginIn, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    result = _login(conn, body)
     return {
         "token": result.token,
         "token_type": "Bearer",
@@ -92,8 +136,20 @@ def login_route(body: LoginIn, conn: psycopg.Connection = Depends(get_conn)) -> 
     }
 
 
+@router.post("/desktop/login")
+def desktop_login_route(body: DesktopLoginIn, request: Request, conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    check_app_version(request)  # antes de abrir nada
+    result = _login(conn, body, kind="desktop", label=body.device_name)
+    return {
+        "token": result.token,
+        "token_type": "Bearer",
+        "expires_at": result.expires_at.isoformat(),
+        "user": _user(result.principal),
+    }
+
+
 @router.post("/logout", status_code=204)
-def logout_route(principal: Principal = Depends(require_web), conn: psycopg.Connection = Depends(get_conn)) -> Response:
+def logout_route(principal: Principal = Depends(require_session), conn: psycopg.Connection = Depends(get_conn)) -> Response:
     logout(conn, principal)
     return Response(status_code=204)
 

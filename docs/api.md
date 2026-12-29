@@ -218,7 +218,34 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
   - Los archivos van del PC al almacenamiento sin pasar por Render, con enlaces de subida que
     vencen en 1 hora.
   - Antes de cargar, la API comprueba que los dos archivos existan y midan lo declarado.
-  - El registro anota `document_uploaded` o `document_replaced`, con `via: processor` o `web`.
+  - El registro anota `document_uploaded` o `document_replaced`, con `via: processor`, `web` o
+    `desktop`.
+- **Programa del PC del cliente** (§20 de `CLAUDE.md`, tarea 1):
+  - `POST /auth/desktop/login` (`{username, password, device_name}`): da un token de tipo `desktop`
+    que **vence a los 90 días** (se use o no) y **solo sirve para subir**: cualquier otra ruta responde
+    403. Mismo bloqueo por intentos fallidos que la entrada web (5 en 15 min, por nombre de usuario,
+    compartido con ella). El registro anota `login` con `{"tipo": "desktop", "equipo": …}`; los
+    fallidos, `login_failed`.
+  - `POST /auth/logout` con ese token lo revoca («Cerrar sesión en este PC»; `logout` con
+    `{"tipo": "desktop"}`). El token del procesador no se cierra así (403): se revoca con `revocar`.
+    Cambiar la contraseña revoca también los tokens del programa.
+  - **Versión:** toda petición con el token del programa, y la entrada, deben traer
+    `X-App-Version` igual o mayor que `DESKTOP_MIN_VERSION`. Si falta o es más vieja: 426 «Hay una
+    versión nueva del programa. Descárgala e instálala desde <`DESKTOP_GUIDE_URL`>».
+  - `GET /uploads/{sha256}`, antes de procesar: `{"status": "new"}` o `already_loaded` con el DOC_ID.
+  - **No puede reemplazar** (`replace=true` → 403): reemplazar borra páginas y fragmentos; queda para la
+    herramienta del desarrollador.
+  - `POST /uploads/{sha256}/complete` acepta la ficha en `metadata` (`title` hasta 1.000 caracteres,
+    `authors` 500, `year_period` 100, `institution` 500; texto vacío = sin dato). Un campo que no existe
+    o demasiado largo da 400 sin cargar nada. El registro anota los nombres de los campos (`ficha`),
+    sin sus valores.
+  - **DOC_ID una sola vez:** lo asigna la base al cargar, en la misma transacción. Si la carga falla,
+    no se gasta (probado); un reintento después de una carga que sí terminó recibe `already_loaded`
+    con el mismo DOC_ID.
+- `PATCH /documents/{doc_id}` (solo sesión web): edita la ficha (`title`, `authors`, `year_period`,
+  `institution`; texto vacío borra el campo; otro campo → 422). Devuelve `{document, changed}`. El
+  registro anota `document_edited` con el DOC_ID y los nombres de los campos cambiados (migración
+  0020), y nada si no cambió ninguno.
 - `GET /sources/search?q=…&limit=20&source=openalex&source=worldbank&source=eric&source=lareferencia&wb_scope=all`,
   solo con sesión web (Fase 2, «Buscar fuentes»; ERIC y LA Referencia desde el §18 de `CLAUDE.md`).
   - Consulta las fuentes elegidas a la vez (todas por defecto), con un tope común de
