@@ -233,7 +233,14 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             )}
             <div hidden={saving !== null || section !== "biblioteca"}>
               <h1>Mi biblioteca</h1>
-              <Library api={api} documents={documents} documentsError={documentsError} />
+              <Library
+                api={api}
+                documents={documents}
+                documentsError={documentsError}
+                onDocumentChanged={(changed) =>
+                  setDocuments((docs) => docs?.map((d) => (d.doc_id === changed.doc_id ? { ...d, ...changed } : d)) ?? docs)
+                }
+              />
             </div>
             <div hidden={saving !== null || section !== "buscar"}>
               <Search api={api} documents={documents} onSaveEvidence={startSaving} />

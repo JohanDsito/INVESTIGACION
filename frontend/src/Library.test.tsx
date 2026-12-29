@@ -110,4 +110,78 @@ describe("Mi biblioteca", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("El almacenamiento de archivos no está configurado.");
     expect(t.close).toHaveBeenCalled();
   });
+
+  describe("editar la ficha", () => {
+    async function openCard(routes: Parameters<typeof fakeApi>[0], onDocumentChanged = vi.fn()) {
+      const fake = fakeApi({ "GET /documents/DOC-901": () => json(200, documentDetail()), ...routes });
+      render(<Library api={fake.api} documents={[documentSummary()]} onDocumentChanged={onDocumentChanged} />);
+      await userEvent.click(screen.getByRole("button", { name: /Respuestas/ }));
+      await userEvent.click(await screen.findByRole("button", { name: "Editar ficha" }));
+      return { ...fake, onDocumentChanged };
+    }
+
+    it("abre el formulario con los datos actuales y el foco en el título; «Cancelar» vuelve sin guardar", async () => {
+      const { calls } = await openCard({});
+      const title = screen.getByLabelText("Título") as HTMLInputElement;
+      expect(document.activeElement).toBe(title);
+      expect(title.value).toBe("Respuestas. Por una antropología reflexiva");
+      expect((screen.getByLabelText("Autor(es) / institución") as HTMLInputElement).value).toBe("Bourdieu y Wacquant");
+      expect((screen.getByLabelText("Año / período") as HTMLInputElement).value).toBe("1995");
+      expect(title.maxLength).toBe(1000);
+      expect(screen.getByText(/tu matriz de Excel no cambia/)).toBeTruthy();
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(screen.queryByLabelText("Título")).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: /Respuestas/ }));
+      expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    });
+
+    it("guarda solo los campos cambiados, muestra la ficha nueva y avisa a la lista", async () => {
+      let sent: unknown = null;
+      const updated = documentDetail({ title: "Respuestas (edición de 1995)", institution: null });
+      const { onDocumentChanged } = await openCard({
+        "PATCH /documents/DOC-901": (_url, init) => {
+          sent = JSON.parse(String(init.body));
+          return json(200, { document: updated, changed: ["title"] });
+        },
+      });
+      const title = screen.getByLabelText("Título");
+      await userEvent.clear(title);
+      await userEvent.type(title, "Respuestas (edición de 1995)");
+      await userEvent.click(screen.getByRole("button", { name: "Guardar ficha" }));
+      expect(sent).toEqual({ title: "Respuestas (edición de 1995)" });
+      expect((await screen.findByRole("status")).textContent).toContain("Ficha guardada: título.");
+      expect(screen.getByRole("heading", { name: /edición de 1995/ })).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: /edición de 1995/ }));
+      expect(onDocumentChanged).toHaveBeenCalledWith(updated);
+    });
+
+    it("vaciar un campo lo envía vacío (el servidor lo borra)", async () => {
+      let sent: unknown = null;
+      await openCard({
+        "PATCH /documents/DOC-901": (_url, init) => {
+          sent = JSON.parse(String(init.body));
+          return json(200, { document: documentDetail({ year_period: null }), changed: ["year_period"] });
+        },
+      });
+      await userEvent.clear(screen.getByLabelText("Año / período"));
+      await userEvent.click(screen.getByRole("button", { name: "Guardar ficha" }));
+      await screen.findByRole("status");
+      expect(sent).toEqual({ year_period: "" });
+    });
+
+    it("sin cambios no llama al servidor y lo dice", async () => {
+      const { calls } = await openCard({});
+      await userEvent.click(screen.getByRole("button", { name: "Guardar ficha" }));
+      expect(screen.getByRole("alert").textContent).toBe("No cambiaste nada.");
+      expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    });
+
+    it("un error del servidor se muestra en español y el formulario sigue abierto", async () => {
+      await openCard({ "PATCH /documents/DOC-901": () => json(400, { error: "Indica al menos un campo de la ficha para cambiar." }) });
+      await userEvent.type(screen.getByLabelText("Año / período"), "-1996");
+      await userEvent.click(screen.getByRole("button", { name: "Guardar ficha" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("Indica al menos un campo de la ficha para cambiar.");
+      expect(screen.getByLabelText("Título")).toBeTruthy();
+    });
+  });
 });

@@ -1,5 +1,5 @@
 // Mi biblioteca: lista de documentos, ficha y apertura del PDF.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { confidenceText, documentName, plural, thousands } from "./logic";
 import type { OpenWindow } from "./openPdf";
@@ -12,13 +12,15 @@ interface Props {
   documents: DocumentSummary[] | null;
   documentsError?: string | null;
   openWindow?: OpenWindow;
+  /** Avisa de una ficha cambiada, para que la lista muestre el título nuevo. */
+  onDocumentChanged?: (doc: DocumentSummary) => void;
 }
 
 function toReview(summary: PrintedSummary | null): number {
   return summary?.needs_review ?? 0;
 }
 
-export function Library({ api, documents, documentsError, openWindow }: Props) {
+export function Library({ api, documents, documentsError, openWindow, onDocumentChanged }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
@@ -67,7 +69,7 @@ export function Library({ api, documents, documentsError, openWindow }: Props) {
         )}
       </section>
       {selected ? (
-        <DocumentCard key={selected} api={api} docId={selected} openWindow={openWindow} />
+        <DocumentCard key={selected} api={api} docId={selected} openWindow={openWindow} onDocumentChanged={onDocumentChanged} />
       ) : (
         documents !== null &&
         documents.length > 0 && <p className="panel hint">Elige un documento para ver su ficha y abrir el PDF.</p>
@@ -76,9 +78,33 @@ export function Library({ api, documents, documentsError, openWindow }: Props) {
   );
 }
 
-function DocumentCard({ api, docId, openWindow }: { api: Api; docId: string; openWindow?: OpenWindow }) {
+function DocumentCard({
+  api, docId, openWindow, onDocumentChanged,
+}: {
+  api: Api;
+  docId: string;
+  openWindow?: OpenWindow;
+  onDocumentChanged?: (doc: DocumentSummary) => void;
+}) {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
+
+  // Al cerrar el formulario, el botón que tenía el foco ya no existe: el foco va al título de la ficha.
+  useEffect(() => {
+    if (!editing && focusHeading.current) {
+      focusHeading.current = false;
+      headingRef.current?.focus();
+    }
+  }, [editing]);
+
+  function closeForm() {
+    focusHeading.current = true;
+    setEditing(false);
+  }
 
   useEffect(() => {
     let active = true;
@@ -113,26 +139,59 @@ function DocumentCard({ api, docId, openWindow }: { api: Api; docId: string; ope
   return (
     <section className="panel doc-card enter" aria-labelledby="card-heading">
       <div className="card-head">
-        <h2 id="card-heading">{documentName(doc)}</h2>
+        <h2 id="card-heading" ref={headingRef} tabIndex={-1}>
+          {documentName(doc)}
+        </h2>
         <span className="doc-id">{doc.doc_id}</span>
       </div>
       <p className="muted">
         {plural(doc.page_count, "página", "páginas")} · {plural(doc.chunk_count, "fragmento", "fragmentos")}
       </p>
-      <dl className="fields">
-        {fields
-          .filter(([, value]) => value)
-          .map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
+      {editing ? (
+        <FormEditor
+          api={api}
+          doc={doc}
+          onCancel={closeForm}
+          onSaved={(updated, text) => {
+            setDoc(updated);
+            setSaved(text);
+            onDocumentChanged?.(updated);
+            closeForm();
+          }}
+        />
+      ) : (
+        <>
+          <dl className="fields">
+            {fields
+              .filter(([, value]) => value)
+              .map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+          </dl>
+          <div className="actions">
+            <PdfButton api={api} docId={doc.doc_id} pdfPage={null} label="Abrir PDF" openWindow={openWindow} disabled={!doc.has_pdf} className="primary" />
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setSaved(null);
+                setEditing(true);
+              }}
+            >
+              Editar ficha
+            </button>
+            {!doc.has_pdf && <span className="muted">El PDF de este documento no está guardado en el almacenamiento.</span>}
+          </div>
+          {saved && (
+            <div className="done" role="status">
+              <p>{saved}</p>
             </div>
-          ))}
-      </dl>
-      <div className="actions">
-        <PdfButton api={api} docId={doc.doc_id} pdfPage={null} label="Abrir PDF" openWindow={openWindow} disabled={!doc.has_pdf} className="primary" />
-        {!doc.has_pdf && <span className="muted">El PDF de este documento no está guardado en el almacenamiento.</span>}
-      </div>
+          )}
+        </>
+      )}
       <h3>Páginas impresas</h3>
       <p className="muted">
         {thousands(summary.high ?? 0)} con confianza alta · {thousands(summary.inferred ?? 0)} inferidas · {thousands(summary.none ?? 0)} sin
@@ -166,5 +225,115 @@ function DocumentCard({ api, docId, openWindow }: { api: Api; docId: string; ope
         </div>
       )}
     </section>
+  );
+}
+
+/** Campos de la ficha que se editan desde la web, con su nombre y su largo máximo (los del servidor). */
+const FORM_FIELDS = [
+  { name: "title", label: "Título", maxLength: 1000, help: "Si queda vacío, se muestra el nombre del archivo." },
+  { name: "authors", label: "Autor(es) / institución", maxLength: 500 },
+  { name: "year_period", label: "Año / período", maxLength: 100 },
+  { name: "institution", label: "Organismo / institución / revista", maxLength: 500 },
+] as const;
+
+type FormName = (typeof FORM_FIELDS)[number]["name"];
+
+const SAVED_NAMES: Record<string, string> = {
+  title: "título",
+  authors: "autores",
+  year_period: "año o período",
+  institution: "institución",
+};
+
+function FormEditor({
+  api, doc, onCancel, onSaved,
+}: {
+  api: Api;
+  doc: DocumentDetail;
+  onCancel: () => void;
+  onSaved: (doc: DocumentDetail, text: string) => void;
+}) {
+  const original = Object.fromEntries(FORM_FIELDS.map((f) => [f.name, doc[f.name] ?? ""])) as Record<FormName, string>;
+  const [values, setValues] = useState(original);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // «Editar ficha» desaparece al abrir el formulario: el foco pasa al primer campo.
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>("input")?.focus();
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy.current) return;
+    // Solo se envían los campos cambiados; uno vaciado va como "" y el servidor lo borra.
+    const changes: Partial<Record<FormName, string>> = {};
+    for (const f of FORM_FIELDS) {
+      if (values[f.name].trim() !== original[f.name].trim()) changes[f.name] = values[f.name].trim();
+    }
+    if (Object.keys(changes).length === 0) {
+      setError("No cambiaste nada.");
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await api.patch<{ document: DocumentDetail; changed: string[] }>(
+        `/documents/${encodeURIComponent(doc.doc_id)}`,
+        changes,
+      );
+      const names = result.changed.map((n) => SAVED_NAMES[n] ?? n).join(", ");
+      onSaved(result.document, names ? `Ficha guardada: ${names}.` : "La ficha no cambió.");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form ref={formRef} className="edit-form" onSubmit={submit} noValidate aria-label={`Editar la ficha de ${doc.doc_id}`}>
+      <p className="help muted">Cambia solo la ficha de este sistema: tu matriz de Excel no cambia.</p>
+      <div className="form-grid">
+        {FORM_FIELDS.map((f) => {
+          const id = `form-${f.name}`;
+          const help = "help" in f ? f.help : null;
+          return (
+            <div key={f.name} className={f.name === "title" ? "field field-wide" : "field"}>
+              <label htmlFor={id}>{f.label}</label>
+              <input
+                id={id}
+                type="text"
+                maxLength={f.maxLength}
+                value={values[f.name]}
+                aria-describedby={help ? `${id}-help` : undefined}
+                onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
+              />
+              {help && (
+                <p className="help muted" id={`${id}-help`}>
+                  {help}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" className="primary" aria-disabled={saving || undefined}>
+          Guardar ficha
+        </button>
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }

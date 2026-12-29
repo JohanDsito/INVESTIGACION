@@ -22,6 +22,10 @@ Lista tus documentos. Al elegir uno ves su ficha (autor, año, número de págin
 tienen el número impreso **por verificar** (ver el punto 4). **Abrir PDF** abre el documento en otra
 pestaña. El enlace dura 5 minutos: si caduca, vuelve a pulsar el botón.
 
+**Editar ficha** cambia el título, los autores, el año o período y el organismo, institución o revista.
+Si dejas el título vacío, se muestra el nombre del archivo. El cambio solo afecta a este sistema: tu
+matriz de Excel no cambia. Cada cambio queda en el registro, con quién lo hizo y qué campos cambió.
+
 ## 3. Buscar en mi biblioteca
 
 Escribe lo que buscas y pulsa **Buscar**.
