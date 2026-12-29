@@ -1286,3 +1286,58 @@ Si algo aquí contradice una sección anterior, manda esta sección.
    - Suite completa sola, sin otras pruebas a la vez: 1.153 pasan, 4 omitidas, también `test_medicion_tool_db.py` (había fallado una vez con otras pruebas corriendo en paralelo).
    - **0019 aplicada en Supabase (28 dic. 2026, con confirmación del desarrollador):** antes, en solo lectura, igual que en la comparación (última 0018, 23 acciones, solo «Saber» n.º 73 borrada, sin las columnas nuevas). `migrar` aplicó 0019 sin errores y repetirlo no cambia nada. Después, en solo lectura: regla de acciones con 25 (incluidas `glossary_restored` y `synonym_restored`) y validada; las tres reglas «quién borró» validadas; «Saber» borrada por `usernormal`; 81 entradas activas; 0 grupos y 0 términos de sinónimos; RLS en las tres tablas y `anon` y `authenticated` sin permisos sobre ellas ni sobre sus columnas; 20 filas en el registro; 12,7 MB.
    - **Push de `6250ebc`, `c4c2d50`, `507760a` y `ae868f4` (28 dic. 2026):** Render publicó en ~1 min. `/health` 200; `/glossary`, `/synonyms`, `/search`, `/sources/search` y `/documents` sin sesión, 401. **Con sesión** (pestaña de Claude con la sesión del desarrollador, solo lecturas): `/glossary` 200 (81 pares, 81 propuestos, 185 ms), `/synonyms` 200 (0 grupos), búsqueda en la biblioteca 200 (0 resultados, 614 ms), «calidad de la educación Colombia» en fuentes → versión en inglés «education quality Colombia», 140 resultados, las cuatro fuentes «ok» en los dos idiomas (OpenAlex 361.719 / 264.763, Banco Mundial 76 / 882, ERIC 0 / 149, LA Referencia 7.299 / 3.981), 25 posibles duplicados, 3,9 s. **No verificado en Render:** la pantalla nueva en el navegador (la pestaña tenía cargada la versión anterior) ni las escrituras del vocabulario.
+
+## 20. Subir documentos desde la web (plan aprobado el 29 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Contexto (28–29 dic. 2026):**
+- El cliente pidió con urgencia poder subir él mismo sus documentos.
+- **Eligió el «nivel básico» de la comparativa de costos (unos USD 14,50 al mes):**
+  - **Render Starter** (siempre encendido, 0,5 CPU, 512 MB);
+  - **Render Postgres Basic-256mb con 5 GB**, que supone **mudar la base de Supabase a Render**. Es un paso aparte, con su propio plan, **después de la carga**.
+  - El pago lo hacen el desarrollador o el cliente en el panel de Render.
+- **Cuenta propia del cliente**, decidida el 29 dic. 2026: usuario `luis.caicedo`.
+  - La contraseña la escoge el desarrollador y la crea con `crear-usuario`; no debe salir del nombre.
+  - `investigador` queda con las pruebas del desarrollador.
+
+**Plan:**
+- Ficha corta: título, autores, año, institución y DOC_ID si ya está en la matriz.
+- El navegador sube el PDF directo a B2 con un enlace firmado.
+- El servidor procesa en segundo plano, con el código del procesador, uno por vez y en un proceso aparte.
+- **Sin OCR en el servidor:** las páginas escaneadas quedan «pendiente de OCR», sin texto y con página impresa nula. Se completan en el PC con `procesar` y `subir --reemplazar`.
+- Fuera de este paso, cada uno con su plan:
+  - el OCR en el servidor;
+  - editar la ficha de los documentos ya cargados (DOC-064 no tiene título);
+  - la mudanza de la base;
+  - las fuentes institucionales y las redes sociales.
+
+**Tareas**
+0. ~~Verificar memoria, CORS de B2, Render y licencias.~~ Hecha (29 dic. 2026).
+   - **Memoria (medida en Windows; en Linux puede variar).** Cada documento en un proceso nuevo, sin caché:
+
+     | Documento | Páginas | Sin OCR: tiempo / memoria máx. | Con OCR de sus páginas en blanco: tiempo / memoria máx. |
+     |---|---|---|---|
+     | *Biblioteca* | 1.051 | 10,9 s / 118 MB | 27,1 s / 212 MB (21 OCR) |
+     | *History* | 604 | 9,6 s / 113 MB | 15,5 s / 143 MB (12 OCR) |
+     | *El oficio* | 373 | 3,8 s / 72 MB | 7,9 s / 95 MB (8 OCR) |
+     | Informe del MEN | 165 | — | 1,9 s / 56 MB (0 OCR) |
+
+     - La API sola, con boto3 y el procesador importados: unos 90 MB.
+     - **Sin OCR caben de sobra en 512 MB:** unos 90 MB de la API más unos 120 MB del proceso aparte.
+     - JSON comprimido: 0,6–3,2 MB.
+   - **OCR en el servidor (para decidir después; estimación, no medido en Render):**
+     - medido en este PC: 2–3 s por página, igual con un solo hilo (`OMP_THREAD_LIMIT=1`);
+     - Tesseract usa hasta unos 120 MB por página, aparte de Python;
+     - con 0,5 CPU calculo el doble, así que 800 páginas tardarían alrededor de 1 h;
+     - memoria total estimada de unos 400 MB de 512: justo.
+     - Además, el entorno nativo de Render no trae Tesseract. La documentación remite a Docker para «OS-level packages». Según la documentación, el entorno de un servicio existente se puede cambiar.
+   - **Render** (documentación oficial, 29 dic. 2026):
+     - «0.5c-512mb» a 7 USD al mes;
+     - no se dice el tamaño del disco temporal, ni si un servicio web puede lanzar procesos hijos, ni el tiempo máximo de una petición, ni qué pasa al pasarse de memoria.
+     - Hay que agregar `pip install ./procesador` a la compilación (pypdfium2 y pytesseract, ya revisados; **sin dependencias nuevas**).
+   - **B2:**
+     - el bucket **no tiene CORS** (`NoSuchCorsConfiguration`; una petición previa de prueba con PUT da 403 «CORS is not enabled»). El navegador no puede subir hasta que se agregue una regla.
+     - La documentación lista la operación «S3 Put Object» para CORS. No dice qué permite el panel web: su guía da 404, y la de la línea de comandos solo trae un ejemplo de descarga.
+     - **Hallazgo de seguridad:** la clave del `.env` local está limitada a `docs/`, pero **no a un bucket**, y tiene permisos de cuenta (`writeKeys`, `deleteKeys`, `deleteBuckets`, `writeBuckets`…), según `b2_authorize_account`. No es la clave maestra. No se sabe si la de Render es la misma. Recomendación: una clave nueva limitada al bucket `investigacion-docs` y a `docs/`, con solo `listFiles`, `readFiles`, `writeFiles` y `deleteFiles`, en el `.env` y en Render, y borrar la actual.
+     - Con los topes en 0 USD, cada PDF que el servidor descarga para procesarlo gasta del cupo diario de 1 GB.
