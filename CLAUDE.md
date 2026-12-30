@@ -1619,3 +1619,30 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Consultas:** cláusula 9.2, licencia «perpetua e irrevocable» para guardar y usar lo que se envía (consultas incluidas), para mejorar sus servicios e investigar mercados. Cláusula 6.5: lo que pasa por sus funciones de IA puede usarse para entrenar modelos. Cláusula 7: puede compartir las consultas con proveedores, incluidos índices web de terceros.
 - **Uso:** cláusula 3.2, solo para fines internos.
 
+
+**Cambio de plan (30 dic. 2026, decisión del desarrollador): Tavily entra.** El cliente acepta que las consultas puedan usarse para entrenar (lo confirma el desarrollador). Orden nuevo de tareas, que reemplaza el de arriba:
+1. **Búsqueda web en «Buscar fuentes» con Tavily** (prioridad), limitada a los sitios de la tarea 0 en tres grupos, con Brave de respaldo.
+2. **«Traer a mi biblioteca»:** descarga automática de las fuentes abiertas (respetando `robots.txt` y licencia); los sitios del camino C se abren en el navegador del investigador («Descárgalo en la carpeta Para mi biblioteca»); el programa del PC vigila `Descargas\Para mi biblioteca`. Cada una con su plan.
+3. Más adelante: resúmenes con IA (Groq → OpenRouter → Gemini, planes gratuitos).
+4. Más adelante, sin prisa: cosecha OAI-PMH (BID, SciELO Colombia, Redalyc, CLACSO, UNAL, UdeA, UPN) y Media Cloud para prensa.
+
+**Tarea 1 — búsqueda web (plan aprobado el 30 dic. 2026).** Una consulta por grupo (3 créditos por búsqueda); solo en español por defecto, con una casilla de inglés apagada; contador del mes en pantalla; Brave programado pero inactivo sin clave.
+- **Verificado en la documentación oficial (30 dic. 2026):**
+  - **Tavily:** `include_domains` hasta 300 sitios (las reglas de subdominios y comodines no están escritas); básica 1 crédito, avanzada 2; `auto_parameters` cuesta 2 y puede pasar a avanzada (por eso va apagado); `max_results` hasta 20; 100 peticiones por minuto en el plan gratis; errores 432 (límite del plan), 433 (límite de pago por uso) y 429 (con `Retry-After`).
+  - **Condiciones de Tavily:** no dan derecho expreso a guardar los resultados (cláusulas 2 y 6.4), así que **se muestran y no se guardan**; la cláusula 3.2 permite integrarlo en una aplicación para un cliente.
+  - **Uso oficial:** `GET https://api.tavily.com/usage` (con la clave) da `account.plan_usage` y `account.plan_limit`; límite de 10 consultas cada 10 minutos. **No verificado:** si gasta créditos y en qué día empieza el ciclo de facturación.
+  - **Brave Search API:** hasta 20 resultados; los sitios van como `site:` en la consulta (no está escrito cuántos admite); prohíbe guardar los resultados (3(b)(i)), entrenar con ellos y redistribuirlos; el precio no está claro (la página dice a la vez «hasta 20 USD gratis al mes» y «5 USD») y probablemente pide tarjeta.
+- **Hecho (30 dic. 2026), en local y sin red:**
+  - `api.sources.tavily`, `api.sources.brave`, `api.sources.web` (grupos, plataforma de cada resultado, Tavily con paso a Brave) y `api.sources.web_usage` (contador).
+  - Grupos: `web_gov` (13 sitios), `web_org` (11) y `web_press` (3); prioridad del cliente: MEN, ICFES, DNP, AGN, BID, FECODE, ASCUN, *El Espectador*, *El Tiempo* y *Semana*. *Semana Educación* y *Educación y Cultura* entran por los sitios de *Semana* y FECODE (**no verificado** que Tavily las encuentre).
+  - **La web solo se consulta si la petición nombra sus grupos en `source`** (gasta créditos); sin `source`, las cuatro fuentes académicas, como antes. La pantalla los envía marcados.
+  - Cada resultado: título, enlace, fragmento de 300 caracteres como mucho, fecha y plataforma; acceso «Acceso no indicado por la fuente». **Nunca `raw_content`, `extract` ni `include_answer`, en ningún sitio** (más estricto que lo pedido: así no hay que decidir sitio por sitio).
+  - Sin cupo (432/433) y sin Brave: «Se acabaron las búsquedas web de este mes; vuelven el 1.º», y las fuentes académicas siguen.
+  - **Contador:** migración `0021_web_search_usage.sql` (tabla `admin.web_search_usage`: mes, proveedor y créditos; nunca la consulta; RLS y sin permisos para `anon` ni `authenticated`; solo agrega una tabla, no toca la regla de acciones del registro). **No aplicada en Supabase.** Mes de Colombia; se reinicia el día 1. Se usa la consulta oficial de Tavily (como mucho cada 5 min) y, entre consultas, los créditos propios; sin ella, el conteo propio contra `TAVILY_MONTHLY_CREDITS` (1.000).
+  - Ruta `GET /sources/web` (grupos, sitios, uso y aviso de privacidad) y bloque `web` en `/sources/search`. Configuración: `TAVILY_API_KEY`, `BRAVE_API_KEY`, `TAVILY_MONTHLY_CREDITS` (en `.env.example`, sin valores).
+  - Pantalla: «Web: sitios institucionales y prensa» con los tres grupos, «Buscar también en inglés en la web (gasta el doble)», créditos por búsqueda, cuántas quedan, aviso de privacidad y «Ver los sitios incluidos»; fragmento y fecha en cada tarjeta.
+  - Pruebas: Tavily 33, Brave 14, grupos 17, contador 17, ruta web 13, configuración 3 nuevas, HTTP 2 nuevas y la de seguridad del almacenamiento con la tabla nueva; suite completa del backend 1.395 pasan, 4 omitidas (las opcionales); Vitest 227 en total; la interfaz compila. Guía de uso (apartado 8) y `docs/api.md`.
+- **Pendiente:**
+  - prueba real con la clave de Tavily (la pone el desarrollador en el `.env` y en Render): subdominios, *Semana Educación*, resultados por grupo con los temas de la tesis y créditos gastados;
+  - aplicar 0021 en Supabase (con confirmación), subir y probar en Render;
+  - **para cuando se active Brave:** su cláusula 4(c) exige que los usuarios finales acepten unas condiciones por escrito; la web tendrá que pedir aceptarlas la primera vez.

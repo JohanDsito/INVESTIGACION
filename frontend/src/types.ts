@@ -260,7 +260,10 @@ export type EvidenceSource = { kind: "chunk"; hit: Hit } | { kind: "quote"; quot
 
 // --- Buscar fuentes en internet (CLAUDE.md §17) ---------------------------------------------------
 
-export type SourceId = "openalex" | "worldbank" | "eric" | "lareferencia";
+export type AcademicSourceId = "openalex" | "worldbank" | "eric" | "lareferencia";
+// Búsqueda web (§21): un grupo de sitios por consulta a Tavily (o a Brave si se acaba su cupo).
+export type WebGroupId = "web_gov" | "web_org" | "web_press";
+export type SourceId = AcademicSourceId | WebGroupId;
 // «not_stated»: la fuente no dice nada del acceso (§18); nunca se muestra como «Gratis».
 export type AccessCode = "free" | "legal_free_copy" | "no_known_free_copy" | "not_stated" | "paid";
 // Banco Mundial: grupo de tipo de documento de cada resultado y qué tipos se piden (propuesta aprobada el 27 dic. 2026).
@@ -270,11 +273,13 @@ export type WorldBankScope = "all" | "studies" | "studies_evaluations";
 export interface SourceStatus {
   source: SourceId;
   name: string;
-  status: "ok" | "error" | "blocked" | "disabled"; // blocked: rechazó al programa (no se esquiva); disabled: apagada
+  // blocked: rechazó al programa (no se esquiva); disabled: apagada o sin configurar; quota: sin búsquedas web este mes
+  status: "ok" | "error" | "blocked" | "disabled" | "quota";
   total: number | null;
   returned: number;
   message: string | null;
   languages?: LanguageStatus[]; // estado de cada versión buscada (español e inglés, §19)
+  provider?: "tavily" | "brave" | null; // búsqueda web: buscador que respondió
 }
 
 // Español e inglés a la vez (CLAUDE.md §19).
@@ -283,7 +288,7 @@ export type SearchLanguage = "es" | "en";
 export interface LanguageStatus {
   language: SearchLanguage;
   query: string;
-  status: "ok" | "error" | "blocked";
+  status: "ok" | "error" | "blocked" | "quota";
   total: number | null;
   returned: number;
   message: string | null;
@@ -340,6 +345,8 @@ export interface SourceResult {
   other_copies: SourceCopy[];
   publisher_url: string | null; // página de la editorial, si la fuente la da aparte (ERIC)
   found_with: SearchLanguage[]; // con qué versión de la búsqueda se encontró
+  snippet?: string | null; // búsqueda web: fragmento corto de la página (nunca el texto completo)
+  published?: string | null; // búsqueda web: fecha «AAAA-MM-DD», si el buscador la da
 }
 
 /** Buscar a mano en el navegador: la CEPAL siempre, LA Referencia si está bloqueada o desactivada (§18). */
@@ -359,6 +366,45 @@ export interface SourcesResponse {
   english: EnglishBlock;
   notes: string[];
   attribution: string;
+  web?: WebBlock;
+}
+
+/** Cuántas búsquedas web quedan en el mes: según Tavily o contadas por el sistema (§21). */
+export interface WebUsage {
+  provider: "tavily";
+  origin: "tavily" | "system";
+  used: number;
+  limit: number;
+  remaining_credits: number;
+  credits_per_search: number;
+  remaining_searches: number;
+  month: string; // «AAAA-MM»
+  resets_on: string; // «AAAA-MM-01»
+}
+
+export interface WebBlock {
+  configured: boolean;
+  asked: boolean;
+  english: boolean;
+  provider: "tavily" | "brave" | null;
+  quota_exhausted: boolean;
+  notice: string | null;
+  usage: WebUsage | null;
+  privacy: string;
+}
+
+export interface WebSite {
+  domain: string;
+  name: string;
+  priority: boolean; // en la lista prioritaria del cliente
+}
+
+export interface WebInfo {
+  configured: boolean;
+  brave: boolean;
+  groups: { key: WebGroupId; label: string; sites: WebSite[] }[];
+  usage: WebUsage | null;
+  privacy: string;
 }
 
 // --- Vocabulario: glosario español–inglés y sinónimos históricos (CLAUDE.md §19) ----------------------

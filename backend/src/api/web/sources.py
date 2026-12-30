@@ -28,6 +28,15 @@
   encontró (``found_with``); el mismo registro en los dos idiomas sale una vez (``api.sources.bilingual``).
   No se busca en inglés si la versión queda vacía, es igual a la española o solo repite nombres propios que
   no cambian: el aviso dice por qué.
+- **Búsqueda web** (§21, tarea 1): tres fuentes más, ``web_gov``, ``web_org`` y ``web_press``, una consulta
+  a Tavily por grupo de sitios (``api.sources.web``). Solo en español salvo con ``web_english``. Cada resultado
+  trae título, enlace, fragmento corto (``snippet``), fecha (``published``) y plataforma (``venue``); nunca el
+  texto completo. Los resultados no se guardan: solo los créditos del mes (``admin.web_search_usage``), y el
+  bloque ``web`` dice cuántas búsquedas quedan. Sin cupo (y sin Brave), los grupos quedan con «quota» y un
+  solo aviso; las demás fuentes siguen. Sin ``TAVILY_API_KEY`` ni ``BRAVE_API_KEY``, quedan «disabled».
+  **Solo se busca en la web si sus grupos se nombran en ``source``** (gasta créditos); sin ``source``, las
+  cuatro fuentes académicas, como antes.
+  ``GET /sources/web``: grupos con sus sitios, uso del mes y aviso de privacidad.
 """
 
 from __future__ import annotations
@@ -38,13 +47,16 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from api.glossary import active_entries, norm_term
+from api.sources import tavily, web_usage
 from api.sources.bilingual import merge_languages
 from api.sources.federated import SOURCES, SourceStatus, search_languages
 from api.sources.http import fetch as default_fetch
+from api.sources.http import post_json as default_post
 from api.sources.manual import manual_links
 from api.sources.duplicates import Listed, duplicate_label, label_duplicates, normalize_title
 from api.sources.model import ACCESS_LABELS, SOURCE_NAMES
 from api.sources.translate import translate
+from api.sources.web import GROUP_KEYS, GROUPS, MONTH_EXHAUSTED, NOT_CONFIGURED, WebClients
 from api.sources.worldbank import GROUP_LABELS
 
 from .auth import require_web
@@ -64,6 +76,13 @@ ATTRIBUTION = (
     "del Instituto de Ciencias de la Educación de los EE. UU.; y de LA Referencia (lareferencia.info)."
 )
 DISABLED_MESSAGE = "{} está desactivada en este servidor: no se consultó. Puedes buscar a mano con su enlace."
+WEB_PRIVACY = (
+    "Las búsquedas web se envían a Tavily (o, si se acaba su cupo, a Brave), que puede guardarlas y usarlas "
+    "para entrenar sus modelos. Los resultados se muestran y no se guardan."
+)
+WEB_ATTRIBUTION = {"tavily": " Búsqueda web: Tavily (tavily.com).", "brave": " Búsqueda web: Brave Search."}
+USAGE_TIMEOUT_S = 5
+SourceKey = Literal["openalex", "worldbank", "eric", "lareferencia", "web_gov", "web_org", "web_press"]
 LANGUAGES = ("es", "en")
 NOT_SEARCHED = {
     "off": "La búsqueda en inglés está desactivada.",
@@ -86,7 +105,7 @@ def _library_titles(conn: psycopg.Connection) -> dict[str, list[str]]:
 
 
 def _status_word(s: SourceStatus) -> str:
-    return "ok" if s.ok else "blocked" if s.blocked else "error"
+    return "ok" if s.ok else "blocked" if s.blocked else "quota" if s.quota else "error"
 
 
 def _status(by_language: dict[str, SourceStatus], queries: dict[str, str], returned: int) -> dict:
@@ -95,10 +114,12 @@ def _status(by_language: dict[str, SourceStatus], queries: dict[str, str], retur
     first = next(by_language[lang] for lang in LANGUAGES if lang in by_language)
     any_ok = any(s.ok for s in by_language.values())
     all_blocked = all(s.blocked for s in by_language.values())
-    status = "ok" if any_ok else "blocked" if all_blocked else "error"
+    all_quota = all(s.quota for s in by_language.values())
+    status = "ok" if any_ok else "blocked" if all_blocked else "quota" if all_quota else "error"
+    provider = next((s.provider for s in by_language.values() if s.provider), None)
     return {
         "source": first.source, "name": first.name, "status": status, "total": first.total,
-        "returned": returned, "message": first.message,
+        "returned": returned, "message": first.message, "provider": provider,
         "languages": [
             {"language": lang, "query": queries[lang], "status": _status_word(s), "total": s.total,
              "returned": s.returned, "message": s.message}
@@ -166,7 +187,54 @@ def _result(item: Listed, library: dict[str, list[str]], found: dict[tuple[str, 
         "in_library": library.get(normalize_title(r.title), []) if r.title else [],
         "duplicate": {"of": d.of, "reason": d.reason, "label": duplicate_label(d)} if d else None,
         "found_with": list(found.get((r.source, r.source_id), ("es",))),
+        "snippet": r.snippet,
+        "published": r.published,
     }
+
+
+def _web_clients(request: Request) -> WebClients | None:
+    settings = request.app.state.settings
+    if not (settings.tavily_api_key or settings.brave_api_key):
+        return None
+    return WebClients(
+        tavily_key=settings.tavily_api_key, brave_key=settings.brave_api_key,
+        post=getattr(request.app.state, "web_post", None) or default_post,
+        fetch=getattr(request.app.state, "source_fetch", None) or default_fetch,
+        meter=tavily.CreditMeter(),
+    )  # fmt: skip
+
+
+def _usage(request: Request, conn: psycopg.Connection) -> dict | None:
+    """Cuántas búsquedas web quedan en el mes (``api.sources.web_usage``); ``None`` sin clave de Tavily."""
+    settings = request.app.state.settings
+    if not settings.tavily_api_key:
+        return None
+    fetch = getattr(request.app.state, "source_fetch", None) or default_fetch
+    month = web_usage.current_month(conn)
+    own = web_usage.month_credits(conn, "tavily")
+    official = request.app.state.web_usage_cache.get(
+        lambda: tavily.account_usage(fetch=fetch, api_key=settings.tavily_api_key, timeout=USAGE_TIMEOUT_S),
+        own=own, month=month,
+    )  # fmt: skip
+    return web_usage.compute(own=own, official=official, default_limit=settings.tavily_monthly_credits,
+                             per_search=len(GROUP_KEYS), month=month)  # fmt: skip
+
+
+@router.get("/sources/web")
+def web_info(request: Request, conn: Annotated[psycopg.Connection, Depends(get_conn)]) -> dict:
+    """Los grupos de sitios de la búsqueda web (prioridad del cliente primero), el uso del mes y la privacidad."""
+    settings = request.app.state.settings
+    return {
+        "configured": bool(settings.tavily_api_key or settings.brave_api_key),
+        "brave": bool(settings.brave_api_key),
+        "groups": [
+            {"key": key, "label": g.label,
+             "sites": [{"domain": s.domain, "name": s.name, "priority": s.priority} for s in g.sites]}
+            for key, g in GROUPS.items()
+        ],
+        "usage": _usage(request, conn),
+        "privacy": WEB_PRIVACY,
+    }  # fmt: skip
 
 
 @router.get("/sources/search")
@@ -175,10 +243,11 @@ def search_sources_route(
     q: Annotated[str, Query(min_length=1, max_length=MAX_QUERY)],
     conn: Annotated[psycopg.Connection, Depends(get_conn)],
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    source: Annotated[list[Literal["openalex", "worldbank", "eric", "lareferencia"]] | None, Query()] = None,
+    source: Annotated[list[SourceKey] | None, Query()] = None,
     wb_scope: Literal["all", "studies", "studies_evaluations"] = "all",
     english: bool = True,
     q_en: Annotated[str | None, Query(max_length=MAX_QUERY)] = None,
+    web_english: bool = False,
 ) -> dict:
     """Busca ``q`` en las fuentes (todas, o las de ``source``); ``limit`` resultados por fuente y por idioma.
 
@@ -188,20 +257,27 @@ def search_sources_route(
     if not text:
         raise HTTPException(400, "Escribe qué quieres buscar.")
     settings = request.app.state.settings
-    chosen = tuple(s for s in SOURCES if not source or s in source)
-    disabled = [s for s in chosen if s in settings.sources_disabled]
-    asked = tuple(s for s in chosen if s not in disabled)
+    web = _web_clients(request)
+    # La búsqueda web gasta créditos: solo si sus grupos se nombran en ``source``; sin ``source``, las académicas
+    chosen = tuple(s for s in SOURCES if (s in source if source else s not in GROUP_KEYS))
+    unconfigured = [s for s in chosen if s in GROUP_KEYS and web is None]
+    disabled = [s for s in chosen if s in settings.sources_disabled and s not in unconfigured]
+    asked = tuple(s for s in chosen if s not in disabled and s not in unconfigured)
     fetch = getattr(request.app.state, "source_fetch", None) or default_fetch
     english_block = _english(text, english, q_en, conn)
     queries = {"es": text}
     if english_block["searched"]:
         queries["en"] = english_block["query"]
+    by_language = {"es": asked, "en": tuple(s for s in asked if s not in GROUP_KEYS or web_english)}
     answers = {}
     if asked:
         answers = search_languages(
             queries, sources=asked, fetch=fetch, openalex_key=settings.openalex_api_key,
             limit=limit, timeout=settings.sources_timeout, worldbank_scope=wb_scope,
+            web=web, sources_by_language=by_language,
         )  # fmt: skip
+    if web is not None:
+        web_usage.record(conn, web.meter.close())  # solo el número de créditos, nunca la consulta
     pages, found = merge_languages({lang: a[0] for lang, a in answers.items()}, sources=asked)
     returned = {p.source: len(p.results) for p in pages}
     by_source = {}
@@ -210,7 +286,14 @@ def search_sources_route(
         by_source[s] = _status(by_language, queries, returned.get(s, 0))
     for s in disabled:
         by_source[s] = {"source": s, "name": SOURCE_NAMES[s], "status": "disabled", "total": None, "returned": 0,
-                        "message": DISABLED_MESSAGE.format(SOURCE_NAMES[s]), "languages": []}  # fmt: skip
+                        "message": DISABLED_MESSAGE.format(SOURCE_NAMES[s]), "languages": [], "provider": None}  # fmt: skip
+    for s in unconfigured:
+        by_source[s] = {"source": s, "name": SOURCE_NAMES[s], "status": "disabled", "total": None, "returned": 0,
+                        "message": NOT_CONFIGURED, "languages": [], "provider": None}  # fmt: skip
+    web_statuses = [by_source[s] for s in asked if s in GROUP_KEYS]
+    quota = bool(web_statuses) and any(st["status"] == "quota" for st in web_statuses)
+    providers = {st["provider"] for st in web_statuses if st["provider"]}
+    provider = "brave" if "brave" in providers else "tavily" if providers else None
     library = _library_titles(conn)
     notes = []
     if "openalex" in asked and not settings.openalex_api_key:
@@ -229,5 +312,15 @@ def search_sources_route(
         "worldbank_scope": wb_scope,
         "possible_duplicates": sum(item.duplicate is not None for item in listed),
         "notes": notes,
-        "attribution": ATTRIBUTION,
+        "attribution": ATTRIBUTION + (WEB_ATTRIBUTION[provider] if provider else ""),
+        "web": {
+            "configured": web is not None,
+            "asked": bool(web_statuses),
+            "english": web_english,
+            "provider": provider,
+            "quota_exhausted": quota,
+            "notice": MONTH_EXHAUSTED if quota else None,
+            "usage": _usage(request, conn) if web is not None else None,
+            "privacy": WEB_PRIVACY,
+        },
     }

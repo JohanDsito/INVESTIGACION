@@ -262,6 +262,36 @@ Hay dos formas de usarlo:
 Cada búsqueda tarda entre medio segundo y unos 3 segundos. Si una fuente no responde, verás el aviso y
 los resultados de la otra.
 
+**Web: sitios institucionales y prensa.** Además de las fuentes académicas, el sistema busca tu tema
+dentro de una lista fija de sitios, en tres grupos (los tres vienen marcados):
+
+- **Gobierno de Colombia:** Ministerio de Educación, ICFES, DNP, Archivo General de la Nación, DANE,
+  SUIN-Juriscol, Función Pública, Cámara, Senado, Imprenta Nacional, datos.gov.co y Biblioteca Nacional.
+- **Organismos y fundaciones:** BID, FECODE, ASCUN, OCDE, LLECE, UNESCO, UNICEF, Fundación Empresarios
+  por la Educación, Fedesarrollo, Mesa Permanente de Concertación y REDTTU.
+- **Prensa y revistas:** *El Espectador*, *El Tiempo* y *Semana*.
+
+**Ver los sitios incluidos** muestra la lista completa; los que pediste primero llevan la marca
+**prioridad**.
+
+- **Cada resultado web** trae el título, un fragmento corto del sitio, la fecha de publicación (si el
+  sitio la da) y la plataforma (por ejemplo, «Ministerio de Educación Nacional (MEN)»). Su acceso dice **Acceso no
+  indicado por la fuente**: abre el enlace para ver si el documento se puede leer o descargar. Algunos
+  periódicos tienen muro de pago.
+- **El sistema no copia ni guarda** el texto de esas páginas: solo te muestra el resultado. Para
+  conservar un documento, descárgalo desde su sitio.
+- **Hay un cupo de búsquedas web al mes.** Cada búsqueda con los tres grupos gasta 3 créditos (uno por
+  grupo), y el plan gratuito trae 1.000 al mes: unas 330 búsquedas. Debajo de los grupos se ve cuántas
+  quedan y cuándo vuelven (el día 1 de cada mes). Si solo necesitas un grupo, desmarca los otros y
+  gastarás menos.
+- **La búsqueda web va solo en español.** **Buscar también en inglés en la web** la hace también en
+  inglés, pero gasta el doble.
+- **Cuando se acaba el cupo** verás «Se acabaron las búsquedas web de este mes; vuelven el 1.º». Las
+  fuentes académicas siguen funcionando igual.
+- **Privacidad:** el tema que escribes se envía al servicio de búsqueda web (Tavily), que puede guardarlo
+  y usarlo para entrenar sus modelos. No escribas en el buscador datos personales ni nada que no quieras
+  compartir.
+
 ## 9. Vocabulario: glosario y sinónimos
 
 La pestaña **Vocabulario** tiene dos listas que cambian cómo busca el sistema. Las dos son decisiones
@@ -294,7 +324,8 @@ vuelta. Agregar de nuevo un par, un grupo o un término borrado también lo recu
 - **Copiar las evidencias a tu Excel.** Llega en el próximo paso. Tu matriz no se toca nunca: el
   sistema te dará las filas para que las pegues.
 - **Guardar los resultados de internet** en una bandeja o traerlos a tu biblioteca, y buscar en más
-  fuentes (CORE, repositorios universitarios, prensa). Llegan en los próximos pasos de la Fase 2.
+  fuentes (CORE, repositorios universitarios, redes sociales). Llegan en los próximos pasos de la
+  Fase 2.
 - **Sugerir códigos teóricos** o comprobar los umbrales de evidencia (Fase 3).
 - **Subir documentos desde la página.** Los documentos se procesan en tu computador con un programa
   aparte (que lee las páginas, y las escaneadas con OCR) y se suben desde allí. Su instalador está

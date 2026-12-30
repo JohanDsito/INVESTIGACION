@@ -7,6 +7,7 @@ dirección consultada: lleva la búsqueda del investigador (y nunca la clave, qu
 
 from __future__ import annotations
 
+import json
 import socket
 import urllib.error
 import urllib.request
@@ -16,6 +17,7 @@ USER_AGENT = "sistema-apoyo-investigacion/0.1"
 MAX_BYTES = 5_000_000  # ninguna respuesta de búsqueda debería acercarse
 
 Fetch = Callable[[str, Mapping[str, str], float], bytes]
+Post = Callable[[str, Mapping[str, object], Mapping[str, str], float], bytes]  # dirección, cuerpo JSON, cabeceras, tiempo
 
 
 class FetchError(Exception):
@@ -28,6 +30,20 @@ class FetchError(Exception):
 
 def fetch(url: str, headers: Mapping[str, str], timeout: float) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json", **headers})
+    return _send(request, timeout)
+
+
+def post_json(url: str, payload: Mapping[str, object], headers: Mapping[str, str], timeout: float) -> bytes:
+    """POST con un cuerpo JSON (Tavily). Mismos errores que :func:`fetch`; el cuerpo no se registra."""
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=data, method="POST",
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Content-Type": "application/json", **headers},
+    )  # fmt: skip
+    return _send(request, timeout)
+
+
+def _send(request: urllib.request.Request, timeout: float) -> bytes:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310 (solo https, fijado por cada fuente)
             body = answer.read(MAX_BYTES + 1)

@@ -30,6 +30,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from api import __version__
+from api.sources.web_usage import OfficialCache
 from api.storage import ObjectStore, make_store
 
 from . import auth, evidences, guide, health, library, sources, uploads, vocabulary
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
     app.state.database = database
     app.state.settings = settings
     app.state.store = store
+    app.state.web_usage_cache = OfficialCache()  # uso oficial de Tavily, como mucho cada 5 min (§21)
     install_error_handlers(app)
 
     @app.middleware("http")

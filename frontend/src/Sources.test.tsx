@@ -29,6 +29,9 @@ import type { EnglishBlock, SourceResult, SourcesResponse, SourceStatus } from "
 
 afterEach(cleanup);
 
+// La pantalla pide también «GET /sources/web» al abrirse (§21): las pruebas miran solo las búsquedas.
+const searches = (calls: { url: URL }[]) => calls.filter((c) => c.url.pathname === "/sources/search");
+
 function result(over: Partial<SourceResult> = {}): SourceResult {
   return {
     number: 1,
@@ -289,8 +292,8 @@ describe("Buscar fuentes en internet", () => {
     render(<Sources api={api} />);
     await searchFor("calidad de la educación");
     const cards = await screen.findAllByRole("article");
-    expect(calls[0].url.searchParams.get("q")).toBe("calidad de la educación");
-    expect(calls[0].url.searchParams.getAll("source")).toEqual([]);
+    expect(searches(calls)[0].url.searchParams.get("q")).toBe("calidad de la educación");
+    expect(searches(calls)[0].url.searchParams.getAll("source")).toEqual([]);
     expect(cards).toHaveLength(3);
     expect(within(cards[0]).getByText("Versión gratuita legal")).toBeTruthy();
     expect(within(cards[1]).getByText("Gratis")).toBeTruthy();
@@ -348,7 +351,7 @@ describe("Buscar fuentes en internet", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /OpenAlex/ }));
     await searchFor("calidad");
     await screen.findByText(/No se encontró nada/);
-    expect(calls[0].url.searchParams.getAll("source")).toEqual(["worldbank", "eric", "lareferencia"]);
+    expect(searches(calls)[0].url.searchParams.getAll("source")).toEqual(["worldbank", "eric", "lareferencia"]);
   });
 
   it("no busca sin palabras ni sin fuentes, y lo dice", async () => {
@@ -361,7 +364,7 @@ describe("Buscar fuentes en internet", () => {
     }
     await searchFor("calidad");
     expect(screen.getByRole("alert").textContent).toBe("Elige al menos una fuente.");
-    expect(calls).toHaveLength(0);
+    expect(searches(calls)).toHaveLength(0);
   });
 
   it("muestra el aviso de la API y la atribución de los datos", async () => {
@@ -457,7 +460,7 @@ describe("Buscar fuentes en internet", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Estudios y evaluaciones de proyectos" }));
     await searchFor("calidad");
     await screen.findAllByRole("article");
-    expect(calls[0].url.searchParams.get("wb_scope")).toBe("studies_evaluations");
+    expect(searches(calls)[0].url.searchParams.get("wb_scope")).toBe("studies_evaluations");
     expect(screen.getByText(/^Banco Mundial \(estudios y evaluaciones de proyectos\): 76 resultados/)).toBeTruthy();
     await userEvent.click(screen.getByRole("checkbox", { name: /Banco Mundial/ }));
     expect(screen.queryByRole("radio", { name: "Todo" })).toBeNull();
@@ -649,11 +652,11 @@ describe("Buscar fuentes en español e inglés", () => {
     expect(box.checked).toBe(true);
     await searchFor("calidad");
     await screen.findAllByRole("article");
-    expect(calls[0].url.searchParams.get("english")).toBeNull();
+    expect(searches(calls)[0].url.searchParams.get("english")).toBeNull();
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
     await screen.findAllByRole("article");
-    expect(calls[1].url.searchParams.get("english")).toBe("false");
+    expect(searches(calls)[1].url.searchParams.get("english")).toBe("false");
   });
 
   it("muestra la versión en inglés, las traducciones propuestas y con qué versión salió cada resultado", async () => {
@@ -697,12 +700,12 @@ describe("Buscar fuentes en español e inglés", () => {
     await userEvent.type(field, "school management quality");
     await userEvent.click(screen.getByRole("button", { name: "Buscar con esta versión" }));
     await screen.findByText(/corregida por ti/);
-    expect(calls[1].url.searchParams.get("q")).toBe("gestión calidad de la educación Colombia");
-    expect(calls[1].url.searchParams.get("q_en")).toBe("school management quality");
+    expect(searches(calls)[1].url.searchParams.get("q")).toBe("gestión calidad de la educación Colombia");
+    expect(searches(calls)[1].url.searchParams.get("q_en")).toBe("school management quality");
     // la búsqueda normal vuelve a usar el glosario
     await userEvent.click(screen.getByRole("button", { name: "Buscar en internet" }));
     await screen.findAllByRole("article");
-    expect(calls[2].url.searchParams.get("q_en")).toBeNull();
+    expect(searches(calls)[2].url.searchParams.get("q_en")).toBeNull();
   });
 
   it("una palabra fuera del glosario se dice y se puede agregar desde ahí", async () => {

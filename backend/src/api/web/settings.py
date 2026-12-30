@@ -17,6 +17,12 @@
 - ``OPENALEX_API_KEY`` (opcional): clave de OpenAlex para «Buscar fuentes» (CLAUDE.md §17). Sin ella
   OpenAlex responde igual, pero con un presupuesto diario compartido por toda la IP (en Render, IP
   compartida). Del entorno o del ``.env``; nunca se imprime ni se registra.
+- ``TAVILY_API_KEY`` (opcional): clave de Tavily para la búsqueda web en los sitios elegidos (CLAUDE.md §21).
+  Sin ella (y sin ``BRAVE_API_KEY``), los grupos «Web · …» salen como no configurados. Del entorno o del
+  ``.env``; nunca se imprime ni se registra.
+- ``BRAVE_API_KEY`` (opcional): respaldo de Tavily cuando se acaba su cupo. Sin ella, Brave queda inactivo.
+- ``TAVILY_MONTHLY_CREDITS`` (1–1.000.000, por defecto 1.000, el plan gratis): créditos del mes, para contar
+  cuántas búsquedas quedan cuando Tavily no da su propio número.
 - ``SOURCES_TIMEOUT_S`` (1–30, por defecto 10): segundos que se espera a cada fuente externa.
 - ``SOURCES_DISABLED`` (opcional): fuentes externas que no se consultan, separadas por comas
   (``openalex``, ``worldbank``, ``eric``, ``lareferencia``). Para apagar una fuente que bloquea al
@@ -58,6 +64,9 @@ class Settings:
     storage: StorageSettings | None = None  # None: sin almacenamiento de archivos (503)
     frontend_dir: Path | None = None  # interfaz compilada; None: no se sirve
     openalex_api_key: str | None = field(default=None, repr=False)  # None: sin clave (presupuesto compartido)
+    tavily_api_key: str | None = field(default=None, repr=False)  # búsqueda web (§21)
+    brave_api_key: str | None = field(default=None, repr=False)  # respaldo de Tavily; None: inactivo
+    tavily_monthly_credits: int = 1000  # créditos del mes (plan gratis)
     sources_timeout: float = SOURCES_TIMEOUT_DEFAULT  # segundos por fuente externa
     sources_disabled: tuple[str, ...] = ()  # fuentes externas apagadas (SOURCES_DISABLED)
     desktop_min_version: str = "0.0.0"  # versión mínima del programa del PC del cliente
@@ -128,12 +137,19 @@ def load_settings(environ: Mapping[str, str] | None = None, env_file: Path | Non
         storage=storage,
         docs=environ.get("API_DOCS", "").strip().lower() in ("1", "true", "si", "sí"),
         frontend_dir=_frontend(environ),
-        openalex_api_key=(environ.get("OPENALEX_API_KEY") or file_values.get("OPENALEX_API_KEY") or "").strip() or None,
+        openalex_api_key=_secret(environ, file_values, "OPENALEX_API_KEY"),
+        tavily_api_key=_secret(environ, file_values, "TAVILY_API_KEY"),
+        brave_api_key=_secret(environ, file_values, "BRAVE_API_KEY"),
+        tavily_monthly_credits=_int(environ, "TAVILY_MONTHLY_CREDITS", 1000, 1, 1_000_000),
         sources_timeout=_int(environ, "SOURCES_TIMEOUT_S", SOURCES_TIMEOUT_DEFAULT, 1, 30),
         sources_disabled=_disabled_sources(environ.get("SOURCES_DISABLED", "")),
         desktop_min_version=_min_version(environ.get("DESKTOP_MIN_VERSION", "")),
         desktop_guide_url=_guide_url(environ.get("DESKTOP_GUIDE_URL", "")),
     )
+
+
+def _secret(environ: Mapping[str, str], file_values: Mapping[str, str], name: str) -> str | None:
+    return (environ.get(name) or file_values.get(name) or "").strip() or None
 
 
 def _min_version(raw: str) -> str:

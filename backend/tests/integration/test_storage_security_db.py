@@ -199,7 +199,7 @@ def test_public_roles_cannot_reach_the_admin_schema(supabase_like_db, role):
     with psycopg.connect(supabase_like_db) as conn:
         assert conn.execute("SELECT has_schema_privilege(%s, 'admin', 'USAGE')", (role,)).fetchone()[0] is False
         conn.execute(f"SET ROLE {role}")
-        for table in ("admin.users", "admin.sessions", "admin.login_locks", "admin.audit_log"):
+        for table in ("admin.users", "admin.sessions", "admin.login_locks", "admin.audit_log", "admin.web_search_usage"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(f"SELECT * FROM {table}")
             conn.rollback()
@@ -211,6 +211,6 @@ def test_admin_auth_tables_have_rls(supabase_like_db):
         without = conn.execute(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
             "WHERE n.nspname = 'admin' AND c.relkind = 'r' AND NOT c.relrowsecurity "
-            "AND c.relname IN ('users', 'sessions', 'login_locks', 'audit_log')"
+            "AND c.relname IN ('users', 'sessions', 'login_locks', 'audit_log', 'web_search_usage')"
         ).fetchall()
     assert without == []

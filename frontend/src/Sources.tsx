@@ -4,10 +4,14 @@
 // del Banco Mundial dice su tipo, con un filtro en pantalla, y se puede elegir qué tipos traer (por defecto, todo).
 // Español e inglés a la vez (§19): la versión en inglés sale del glosario, se puede corregir, y una palabra que no
 // está en el glosario se puede agregar desde aquí; cada resultado dice con qué versión se encontró.
+// Búsqueda web (§21): tres grupos de sitios (gobierno, organismos, prensa) con Tavily; cada resultado trae título,
+// enlace, fragmento corto, fecha y plataforma (nunca el texto completo). Se ve cuántas búsquedas quedan en el mes.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Api } from "./api";
+import { plural } from "./logic";
 import { errorText } from "./parts";
 import {
+  ALL_SOURCE_IDS,
   ACCESS_LABELS,
   ACCESS_ORDER,
   accessCounts,
@@ -34,7 +38,11 @@ import {
   statusText,
   summaryText,
   typeName,
+  usageText,
+  visibleStatuses,
   WB_SCOPES,
+  WEB_GROUPS,
+  webCredits,
 } from "./sourcesLogic";
 import type {
   AccessCode,
@@ -45,6 +53,9 @@ import type {
   SourceId,
   SourceResult,
   SourcesResponse,
+  WebGroupId,
+  WebInfo,
+  WebUsage,
   WorldBankScope,
 } from "./types";
 
@@ -59,13 +70,18 @@ export function Sources({ api }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [access, setAccess] = useState<Set<AccessCode>>(() => new Set(ACCESS_ORDER));
-  const [shownSources, setShownSources] = useState<Set<SourceId>>(() => new Set(SOURCES.map((s) => s.id)));
+  const [shownSources, setShownSources] = useState<Set<SourceId>>(() => new Set(ALL_SOURCE_IDS));
   const [hideDuplicates, setHideDuplicates] = useState(false);
   const [wbScope, setWbScope] = useState<WorldBankScope>("all");
   const [groups, setGroups] = useState<Set<DocGroup>>(() => new Set(DOC_GROUP_ORDER));
   const [english, setEnglish] = useState(true);
   const [languages, setLanguages] = useState<Set<SearchLanguage>>(() => new Set(SEARCH_LANGUAGES));
   const [enText, setEnText] = useState("");
+  // Búsqueda web (§21): qué ofrece el servidor, grupos elegidos, inglés (apagado: duplica los créditos) y lo que queda.
+  const [webInfo, setWebInfo] = useState<WebInfo | null>(null);
+  const [webChosen, setWebChosen] = useState<Set<WebGroupId>>(() => new Set(WEB_GROUPS.map((g) => g.id)));
+  const [webEnglish, setWebEnglish] = useState(false);
+  const [usage, setUsage] = useState<WebUsage | null>(null);
   // La búsqueda que se muestra: con su consulta y si se pidió en inglés (para corregirla o repetirla).
   const [last, setLast] = useState<{ q: string; english: boolean } | null>(null);
   const [searchCount, setSearchCount] = useState(0); // cada búsqueda nueva reinicia el recuadro de la versión en inglés
@@ -73,6 +89,23 @@ export function Sources({ api }: Props) {
   const busy = useRef(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const focusAfter = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .get<WebInfo>("/sources/web")
+      .then((info) => {
+        if (!live) return;
+        setWebInfo(info);
+        setUsage(info.usage);
+      })
+      .catch(() => {}); // sin respuesta, la búsqueda web no se ofrece (y no gasta nada)
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  const webOn = webInfo?.configured === true;
 
   useEffect(() => {
     if (focusAfter.current && !loading && result) {
@@ -92,7 +125,11 @@ export function Sources({ api }: Props) {
       setError("Escribe qué quieres buscar.");
       return;
     }
-    if (chosen.size === 0) {
+    const ids: SourceId[] = [
+      ...SOURCES.map((s) => s.id).filter((s) => chosen.has(s)),
+      ...(webOn ? WEB_GROUPS.map((g) => g.id).filter((g) => webChosen.has(g)) : []),
+    ];
+    if (ids.length === 0) {
       setError("Elige al menos una fuente.");
       return;
     }
@@ -101,10 +138,10 @@ export function Sources({ api }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const ids = SOURCES.map((s) => s.id).filter((s) => chosen.has(s));
-      const response = await api.get<SourcesResponse>(sourcesPath(q, ids, undefined, wbScope, englishOption));
+      const response = await api.get<SourcesResponse>(sourcesPath(q, ids, undefined, wbScope, englishOption, { webEnglish }));
       if (id !== request.current) return;
       setResult(response);
+      if (response.web?.usage) setUsage(response.web.usage);
       setLast({ q, english: englishOption.search });
       setSearchCount((n) => n + 1);
       setEnText(response.english?.query ?? "");
@@ -178,6 +215,19 @@ export function Sources({ api }: Props) {
             </label>
           ))}
         </fieldset>
+        {webOn && webInfo && (
+          <WebChoice
+            info={webInfo}
+            chosen={webChosen}
+            onToggle={(g) => toggle(webChosen, g, setWebChosen)}
+            english={webEnglish}
+            onEnglish={() => setWebEnglish(!webEnglish)}
+            usage={usage}
+          />
+        )}
+        {webInfo && !webOn && (
+          <p className="help">La búsqueda web no está configurada en este servidor: se busca solo en las fuentes de arriba.</p>
+        )}
         <label className="check english-choice">
           <input type="checkbox" checked={english} onChange={() => setEnglish(!english)} aria-describedby="english-help" />
           <span>Buscar también en inglés</span>
@@ -220,8 +270,16 @@ export function Sources({ api }: Props) {
             <p className="summary" role="status" ref={summaryRef} tabIndex={-1}>
               {summaryText(result.results, result.possible_duplicates)} · las fuentes se alternan, cada una por su relevancia
             </p>
+            {result.web?.notice && (
+              <p className="notice" role="status">
+                {result.web.notice}
+              </p>
+            )}
+            {result.web?.provider === "brave" && (
+              <p className="notice">Tavily se quedó sin cupo este mes: la búsqueda web la hizo Brave.</p>
+            )}
             <ul className="source-status">
-              {result.sources.map((s) => (
+              {visibleStatuses(result.sources).map((s) => (
                 <li key={s.source} className={sourceIsOk(s) ? "muted" : "notice"}>
                   {statusText(s, result.worldbank_scope)}
                 </li>
@@ -443,6 +501,7 @@ function SourceCard({ result: r, duplicateOf, headShown, showFound }: CardProps)
       </div>
       <h3>{r.title ?? "[sin título en la fuente]"}</h3>
       {meta && <p className="source-meta">{meta}</p>}
+      {r.snippet && <p className="snippet">{r.snippet}</p>}
       <p className="muted source-found">
         {[`Fuente: ${r.source_name}`, typeName(r), language ? `idioma: ${language}` : null].filter(Boolean).join(" · ")}
       </p>
@@ -475,6 +534,67 @@ function SourceCard({ result: r, duplicateOf, headShown, showFound }: CardProps)
         </p>
       )}
     </article>
+  );
+}
+
+// --- Búsqueda web (§21) ----------------------------------------------------------------------------
+
+interface WebChoiceProps {
+  info: WebInfo;
+  chosen: Set<WebGroupId>;
+  onToggle: (group: WebGroupId) => void;
+  english: boolean;
+  onEnglish: () => void;
+  usage: WebUsage | null;
+}
+
+/** Grupos de sitios de la búsqueda web, cuántos créditos gasta una búsqueda, cuántas quedan y la privacidad. */
+function WebChoice({ info, chosen, onToggle, english, onEnglish, usage }: WebChoiceProps) {
+  const credits = webCredits(chosen.size, english);
+  return (
+    <fieldset className="options web-choice" aria-describedby="web-help">
+      <legend>Web: sitios institucionales y prensa</legend>
+      {WEB_GROUPS.map((g) => (
+        <label key={g.id} className="check">
+          <input type="checkbox" checked={chosen.has(g.id)} onChange={() => onToggle(g.id)} />
+          <span>{g.label}</span>
+        </label>
+      ))}
+      <label className="check">
+        <input type="checkbox" checked={english} onChange={onEnglish} />
+        <span>
+          Buscar también en inglés en la web <span className="muted">(gasta el doble)</span>
+        </span>
+      </label>
+      <p id="web-help" className="help">
+        {credits === 0
+          ? "No se buscará en la web."
+          : `Cada búsqueda gasta ${plural(credits, "crédito", "créditos")}: uno por grupo${english ? " y por idioma" : ""}.`}{" "}
+        {usage && usageText(usage)}
+      </p>
+      <p className="help">{info.privacy}</p>
+      <details className="web-sites">
+        <summary>Ver los sitios incluidos</summary>
+        {info.groups.map((g) => (
+          <div key={g.key}>
+            <h3>{g.label}</h3>
+            <ul>
+              {g.sites.map((site) => (
+                <li key={site.domain}>
+                  {site.name} <span className="muted">({site.domain})</span>
+                  {site.priority && (
+                    <>
+                      {" "}
+                      <span className="priority-tag">prioridad</span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </details>
+    </fieldset>
   );
 }
 

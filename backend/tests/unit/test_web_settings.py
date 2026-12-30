@@ -170,3 +170,28 @@ def test_parse_version(raw, parsed):
 def test_versions_compare_as_numbers():
     assert parse_version("0.10.0") > parse_version("0.9.9")
     assert parse_version("1.0") == parse_version("1.0.0")
+
+
+def test_web_search_keys_are_optional_secret_and_read_from_env_or_file(tmp_path):
+    """Búsqueda web (§21): Tavily y Brave, del entorno o del .env; nunca en ``repr``."""
+    s = load_settings({"DATABASE_URL": URL}, env_file=tmp_path / "n")
+    assert (s.tavily_api_key, s.brave_api_key, s.tavily_monthly_credits) == (None, None, 1000)
+    s = load_settings({"DATABASE_URL": URL, "TAVILY_API_KEY": " tvly-secreta ", "BRAVE_API_KEY": "brave-secreta",
+                       "TAVILY_MONTHLY_CREDITS": "4000"}, env_file=tmp_path / "n")  # fmt: skip
+    assert (s.tavily_api_key, s.brave_api_key, s.tavily_monthly_credits) == ("tvly-secreta", "brave-secreta", 4000)
+    assert "tvly-secreta" not in repr(s) and "brave-secreta" not in repr(s)
+    env = tmp_path / ".env"
+    env.write_text(f"DATABASE_URL={URL}\nTAVILY_API_KEY=de-archivo\nBRAVE_API_KEY=brave-archivo\n", encoding="utf-8")
+    s = load_settings({}, env_file=env)
+    assert (s.tavily_api_key, s.brave_api_key) == ("de-archivo", "brave-archivo")
+
+
+@pytest.mark.parametrize("raw", ["0", "cero", "2000000"])
+def test_monthly_credits_must_be_a_sensible_number(tmp_path, raw):
+    with pytest.raises(ConfigError, match="TAVILY_MONTHLY_CREDITS"):
+        load_settings({"DATABASE_URL": URL, "TAVILY_MONTHLY_CREDITS": raw}, env_file=tmp_path / "n")
+
+
+def test_web_groups_can_be_disabled_like_the_other_sources(tmp_path):
+    s = load_settings({"DATABASE_URL": URL, "SOURCES_DISABLED": "web_press"}, env_file=tmp_path / "n")
+    assert s.sources_disabled == ("web_press",)

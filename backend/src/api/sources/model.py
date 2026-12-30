@@ -30,7 +30,16 @@ ACCESS_LABELS = {
     Access.NOT_STATED: "Acceso no indicado por la fuente",
 }
 
-SOURCE_NAMES = {"openalex": "OpenAlex", "worldbank": "Banco Mundial", "eric": "ERIC", "lareferencia": "LA Referencia"}
+SOURCE_NAMES = {
+    "openalex": "OpenAlex",
+    "worldbank": "Banco Mundial",
+    "eric": "ERIC",
+    "lareferencia": "LA Referencia",
+    # Búsqueda web en sitios elegidos (§21): una consulta por grupo de sitios (api.sources.web).
+    "web_gov": "Web · Gobierno de Colombia",
+    "web_org": "Web · Organismos y fundaciones",
+    "web_press": "Web · Prensa y revistas",
+}
 
 
 class SourceError(Exception):
@@ -39,6 +48,10 @@ class SourceError(Exception):
 
 class SourceBlocked(SourceError):
     """La fuente rechazó al programa o pidió una verificación de bots. No se intenta esquivar (§18)."""
+
+
+class SourceQuotaExhausted(SourceError):
+    """Se acabó el cupo del mes del buscador web (Tavily 432/433, Brave 429 «QUOTA_LIMITED» o 402)."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +83,8 @@ class SourceResult:
     doc_group: str | None = None  # grupo de tipo de documento (solo el Banco Mundial: worldbank.GROUP_LABELS)
     other_copies: tuple[Copy, ...] = ()  # otras copias abiertas, sin la de free_url ni la de url
     publisher_url: str | None = None  # página de la editorial, si la fuente la da aparte de url (ERIC)
+    snippet: str | None = None  # fragmento corto de la página (solo la búsqueda web; nunca el texto completo)
+    published: str | None = None  # fecha de publicación «AAAA-MM-DD», si el buscador web la da
 
     @property
     def doi_url(self) -> str | None:
@@ -81,6 +96,7 @@ class SourcePage:
     source: str
     total: int | None  # resultados que la fuente dice tener (None si no lo dice)
     results: tuple[SourceResult, ...]
+    provider: str | None = None  # búsqueda web: buscador que respondió («tavily» o «brave»)
 
 
 _DOI = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)?\s*(10\.\d{4,9}/\S+)$", re.IGNORECASE)

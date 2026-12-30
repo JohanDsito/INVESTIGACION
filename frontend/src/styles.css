@@ -1139,6 +1139,77 @@ button.link-back {
   margin-top: 0.25rem;
 }
 
+/* Búsqueda web (§21): grupos de sitios, créditos, privacidad y la lista de sitios. */
+.web-choice {
+  border: 0;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  min-width: 0;
+}
+
+.web-choice legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.web-choice .help,
+.web-sites {
+  flex-basis: 100%;
+  margin-top: 0.25rem;
+}
+
+.web-sites {
+  font-size: 0.9375rem;
+}
+
+.web-sites summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.web-sites h3 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.web-sites ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+/* En la lista prioritaria del cliente: con texto, no solo color. */
+.priority-tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Fragmento corto de una página web (nunca el texto completo). */
+.snippet {
+  margin: 0.4rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 /* Tipo de documento del Banco Mundial: texto siempre; el administrativo, además, con borde punteado. */
 .doc-group {
   display: inline-block;

@@ -10,7 +10,9 @@ import time
 
 import pytest
 
-from api.sources.http import USER_AGENT, FetchError, fetch
+import json
+
+from api.sources.http import USER_AGENT, FetchError, fetch, post_json
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -31,6 +33,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b'{"ok": true}')
+
+    def do_POST(self):
+        Handler.seen = dict(self.headers)
+        Handler.body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/cupo":
+            self.send_response(432)
+            self.end_headers()
+            self.wfile.write(b'{"detail": {"error": "limit"}}')
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"results": []}')
 
 
 @pytest.fixture(scope="module")
@@ -67,3 +81,16 @@ def test_a_refused_connection_is_a_network_error():
     with pytest.raises(FetchError) as exc:
         fetch(f"http://127.0.0.1:{port}/", {}, 15)  # Windows reintenta ~2 s antes de rechazar
     assert exc.value.kind == "network"
+
+
+def test_post_sends_utf8_json_with_its_content_type(server):
+    assert post_json(f"{server}/", {"query": "educación"}, {"Authorization": "Bearer x"}, 5) == b'{"results": []}'
+    assert Handler.seen["Content-Type"] == "application/json"
+    assert Handler.seen["Authorization"] == "Bearer x"
+    assert json.loads(Handler.body.decode("utf-8")) == {"query": "educación"}
+
+
+def test_post_errors_are_classified_like_get(server):
+    with pytest.raises(FetchError) as exc:
+        post_json(f"{server}/cupo", {}, {}, 5)
+    assert (exc.value.kind, exc.value.status) == ("http", 432)

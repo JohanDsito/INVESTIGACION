@@ -322,6 +322,48 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
       sale una sola vez (`api.sources.bilingual`).
     - Una fuente que bloquea con cualquiera de las dos versiones tiene su enlace manual.
     - Ni la versión en inglés llega a los registros.
+  - **Búsqueda web en sitios institucionales y prensa** (§21 de `CLAUDE.md`, tarea 1; Tavily, con
+    Brave de respaldo). Tres grupos más en `source`: `web_gov` (gobierno de Colombia), `web_org`
+    (organismos y fundaciones) y `web_press` (prensa y revistas). La lista de sitios de cada grupo
+    está en `api.sources.web.GROUPS`.
+    - **Solo se busca en la web si la petición nombra sus grupos en `source`**, porque gasta
+      créditos. Sin `source` se consultan solo las cuatro fuentes académicas, como antes.
+    - Una consulta a Tavily por grupo: `search_depth` básica (1 crédito), `include_domains` con los
+      sitios del grupo, hasta 20 resultados, un fragmento por resultado y la fecha de publicación.
+      **Nunca** `raw_content`, `extract` ni la respuesta generada (`include_answer`). Una búsqueda con
+      los tres grupos gasta 3 créditos; con `web_english=true` (apagado por defecto), 6.
+    - Cada resultado web: título, enlace, `snippet` (como mucho 300 caracteres, cortado en una
+      palabra), `published` (`AAAA-MM-DD` o nada), `venue` = la plataforma (el nombre del sitio, con
+      el subdominio entre paréntesis si lo hay) y `access` = `not_stated`. **Los resultados se
+      muestran y no se guardan** (las condiciones de Tavily no dan derecho a guardarlos).
+    - Sin `TAVILY_API_KEY` ni `BRAVE_API_KEY`, los grupos web salen `disabled` con «La búsqueda web no
+      está configurada en este servidor…».
+    - **Sin cupo:** Tavily responde 432 (límite del plan) o 433 (límite de pago por uso). Si hay
+      `BRAVE_API_KEY`, la búsqueda pasa a Brave (`provider: "brave"`); si no, los grupos salen con
+      `status: "quota"` y `web.notice` = «Se acabaron las búsquedas web de este mes; vuelven el 1.º».
+      Las fuentes académicas siguen igual.
+    - Bloque `web` de la respuesta: `configured`, `asked`, `english`, `provider`, `quota_exhausted`,
+      `notice`, `usage` y `privacy` (aviso de que las consultas van a Tavily, que puede guardarlas y
+      usarlas para entrenar).
+    - `GET /sources/web` (solo sesión web): `{configured, brave, groups: [{key, label, sites: [{domain,
+      name, priority}]}], usage, privacy}`, para la pantalla.
+    - **Contador del mes** (`usage`): `used`, `limit`, `remaining_credits`, `credits_per_search` (3),
+      `remaining_searches`, `month`, `resets_on` y `origin`.
+      - El sistema suma los créditos que gasta en `admin.web_search_usage` (migración 0021: mes,
+        proveedor y créditos; **nunca la consulta**). El mes es el de Colombia (`America/Bogota`) y
+        vuelve a cero el día 1. Un grupo que no responde a tiempo cuenta 1 crédito, por si Tavily lo
+        cobró.
+      - **Consulta oficial del uso:** `GET https://api.tavily.com/usage` (con la clave), que da
+        `account.plan_usage` y `account.plan_limit`. Se pregunta como mucho cada 5 minutos (su límite
+        es 10 consultas cada 10 minutos) y otra vez si cambia el mes; entre una y otra se suman los
+        créditos propios. Con su respuesta, `origin: "tavily"`; sin ella, `origin: "system"` y el
+        límite de `TAVILY_MONTHLY_CREDITS` (1.000 por defecto). **No verificado:** si esa consulta
+        gasta créditos y en qué día empieza el ciclo de facturación de Tavily.
+    - **Brave** (`api.sources.brave`): programado y probado, **inactivo sin `BRAVE_API_KEY`**. Una
+      consulta por grupo con los sitios como `site:` en O. **Pendiente para activarlo:** su cláusula
+      4(c) exige que los usuarios finales acepten unas condiciones por escrito; la web tendría que
+      pedirlas la primera vez.
+    - Ni la consulta ni las claves llegan a los registros.
 - **Pestaña «Vocabulario»** (§19 de `CLAUDE.md`, tarea 4), solo con sesión web (el token del
   procesador recibe 403). Errores en español: 400 dato o acción no válidos, 404 no existe, 422 cuerpo
   mal formado. Cada cambio va al registro de acciones con quién lo hizo, el número y los nombres de
@@ -359,6 +401,11 @@ región del endpoint, p. ej. `us-east-005`). Van todas o ninguna; ver `.env.exam
   y 0,7 s la primera vez (medido en local con `tracemalloc`).
 - Las claves solo las tiene la API (en Render). El procesador nunca las ve: sube con los enlaces
   firmados que le da la API.
+
+Búsqueda web (opcionales): `TAVILY_API_KEY`, `BRAVE_API_KEY` y `TAVILY_MONTHLY_CREDITS` (1.000 por
+defecto, entre 1 y 1.000.000). Las claves van en el `.env` y en Render, nunca en el repositorio; no
+salen en `repr` ni en los mensajes. Para apagar un grupo web: `SOURCES_DISABLED=web_press` (o
+`web_gov`, `web_org`).
 
 ## Proveedores: condiciones verificadas el 24 dic. 2026
 

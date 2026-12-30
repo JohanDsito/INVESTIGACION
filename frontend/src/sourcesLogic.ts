@@ -1,5 +1,5 @@
 // Buscar fuentes en internet (CLAUDE.md §17 y §18): dirección de la consulta, filtros y textos de cada tarjeta.
-import { plural } from "./logic";
+import { plural, thousands } from "./logic";
 import type {
   AccessCode,
   DocGroup,
@@ -9,15 +9,30 @@ import type {
   SourceId,
   SourceResult,
   SourceStatus,
+  WebGroupId,
+  WebUsage,
   WorldBankScope,
 } from "./types";
 
-export const SOURCES: { id: SourceId; label: string; help: string }[] = [
+export const SOURCES: { id: SourceId; label: string; help: string }[] = [ // las cuatro académicas
   { id: "openalex", label: "OpenAlex", help: "artículos, libros y tesis académicos" },
   { id: "worldbank", label: "Banco Mundial", help: "documentos e informes del Banco Mundial" },
   { id: "eric", label: "ERIC", help: "investigación educativa, casi toda en inglés" },
   { id: "lareferencia", label: "LA Referencia", help: "tesis y artículos de repositorios de América Latina" },
 ];
+
+// Búsqueda web (§21): un grupo de sitios por consulta (un crédito de Tavily cada una). Solo si se nombran en la
+// dirección: sin «source», el servidor busca solo en las cuatro académicas.
+export const WEB_GROUPS: { id: WebGroupId; label: string }[] = [
+  { id: "web_gov", label: "Gobierno de Colombia" },
+  { id: "web_org", label: "Organismos y fundaciones" },
+  { id: "web_press", label: "Prensa y revistas" },
+];
+export const ALL_SOURCE_IDS: SourceId[] = [...SOURCES.map((s) => s.id), ...WEB_GROUPS.map((g) => g.id)];
+
+export function isWeb(id: SourceId): id is WebGroupId {
+  return id.startsWith("web_");
+}
 
 // Orden de las etiquetas de acceso en los filtros; «De pago» solo aparece si una fuente lo dice.
 export const ACCESS_ORDER: AccessCode[] = ["free", "legal_free_copy", "no_known_free_copy", "not_stated", "paid"];
@@ -59,14 +74,60 @@ export function sourcesPath(
   limit = SOURCES_LIMIT,
   wbScope: WorldBankScope = "all",
   english: EnglishOption = { search: true },
+  web: { webEnglish?: boolean } = {},
 ): string {
   const params = new URLSearchParams({ q, limit: String(limit) });
-  // Con todas las fuentes no hace falta nombrarlas: la API las consulta todas.
-  if (sources.length < SOURCES.length) for (const s of sources) params.append("source", s);
+  // Con las cuatro académicas (y ningún grupo web) no hace falta nombrarlas: es lo que la API busca sin «source».
+  const academicOnly = sources.length === SOURCES.length && SOURCES.every((s) => sources.includes(s.id));
+  if (!academicOnly) for (const s of ALL_SOURCE_IDS.filter((id) => sources.includes(id))) params.append("source", s);
   if (wbScope !== "all" && sources.includes("worldbank")) params.set("wb_scope", wbScope);
   if (!english.search) params.set("english", "false");
   else if (english.query?.trim()) params.set("q_en", english.query.trim());
+  if (web.webEnglish && english.search && sources.some(isWeb)) params.set("web_english", "true");
   return `/sources/search?${params.toString()}`;
+}
+
+// --- Búsqueda web: créditos y cuántas búsquedas quedan (§21) ----------------------------------------
+
+/** Créditos de una búsqueda: uno por grupo de sitios, el doble si la web también busca en inglés. */
+export function webCredits(groups: number, english: boolean): number {
+  return groups * (english ? 2 : 1);
+}
+
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+  "noviembre", "diciembre"];
+
+function parseDay(iso: string | null | undefined): [number, number, number] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return [y, mo, d];
+}
+
+/** «1 de enero». */
+export function resetsOnText(iso: string): string {
+  const day = parseDay(iso);
+  return day ? `${day[2]} de ${MONTHS[day[1] - 1]}` : iso;
+}
+
+/** «20 de agosto de 2019», o null si no es una fecha. */
+export function publishedText(iso: string | null | undefined): string | null {
+  const day = parseDay(iso);
+  return day ? `${day[2]} de ${MONTHS[day[1] - 1]} de ${day[0]}` : null;
+}
+
+export function usageText(u: WebUsage): string {
+  const credits = `${thousands(u.remaining_credits)} de ${thousands(u.limit)} créditos, ${u.origin === "tavily" ? "según Tavily" : "contados por este sistema"}`;
+  const back = `Vuelven el ${resetsOnText(u.resets_on)}.`;
+  if (u.remaining_searches === 0) return `No quedan búsquedas web con los tres grupos este mes (${credits}). ${back}`;
+  if (u.remaining_searches === 1) return `Queda 1 búsqueda web este mes (${credits}). ${back}`;
+  return `Quedan unas ${thousands(u.remaining_searches)} búsquedas web este mes (${credits}). ${back}`;
+}
+
+/** Los grupos web sin cupo no tienen línea propia: el aviso sale una sola vez. */
+export function visibleStatuses(statuses: SourceStatus[]): SourceStatus[] {
+  return statuses.filter((s) => s.status !== "quota");
 }
 
 // --- Español e inglés a la vez (§19) ----------------------------------------------------------------
@@ -153,6 +214,7 @@ export function authorsText(r: SourceResult): string | null {
 }
 
 export function metaText(r: SourceResult): string {
+  if (isWeb(r.source)) return [r.venue, publishedText(r.published)].filter(Boolean).join(" · "); // plataforma y fecha
   return [authorsText(r), r.year !== null ? String(r.year) : null, r.venue].filter(Boolean).join(" · ");
 }
 
@@ -257,5 +319,6 @@ export function archiveUrl(r: SourceResult): string | null {
 
 /** Búsqueda del título exacto en Google Académico: la hace el investigador en su navegador (sin raspado). */
 export function scholarUrl(r: SourceResult): string | null {
+  if (isWeb(r.source)) return null; // una página web no es un trabajo académico
   return r.title ? `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${r.title}"`)}` : null;
 }
