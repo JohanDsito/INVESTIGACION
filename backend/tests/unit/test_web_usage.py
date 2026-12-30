@@ -22,6 +22,14 @@ def test_tavily_wins_and_the_credits_spent_since_its_answer_are_added():
     assert (s["origin"], s["used"], s["remaining_credits"], s["remaining_searches"]) == ("tavily", 106, 894, 298)
 
 
+def test_a_late_official_count_never_hides_what_this_system_spent():
+    # Visto con la clave real (30 dic. 2026): 14 créditos gastados y Tavily seguía diciendo 0 minutos después.
+    # Si el sistema vuelve a preguntar, el número oficial atrasado no puede borrar lo ya contado.
+    official = web_usage.Official(AccountUsage(used=0, limit=1000), own_at_fetch=14, month=date(2026, 12, 1))
+    s = web_usage.compute(own=14, official=official, default_limit=1000, per_search=3, month=date(2026, 12, 1))
+    assert (s["origin"], s["used"], s["limit"], s["remaining_searches"]) == ("system", 14, 1000, 328)
+
+
 def test_an_answer_from_tavily_of_another_month_is_not_used():
     official = web_usage.Official(AccountUsage(used=999, limit=1000), own_at_fetch=0, month=date(2026, 11, 1))
     s = web_usage.compute(own=3, official=official, default_limit=1000, per_search=3, month=date(2026, 12, 1))

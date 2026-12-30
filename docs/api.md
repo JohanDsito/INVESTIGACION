@@ -356,8 +356,11 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
       - **Consulta oficial del uso:** `GET https://api.tavily.com/usage` (con la clave), que da
         `account.plan_usage` y `account.plan_limit`. Se pregunta como mucho cada 5 minutos (su límite
         es 10 consultas cada 10 minutos) y otra vez si cambia el mes; entre una y otra se suman los
-        créditos propios. Con su respuesta, `origin: "tavily"`; sin ella, `origin: "system"` y el
-        límite de `TAVILY_MONTHLY_CREDITS` (1.000 por defecto). **No verificado:** si esa consulta
+        créditos propios, **pero nunca se muestra menos de lo que contó el sistema**: el número oficial
+        va atrasado (con la clave real seguía en 0 varios minutos después de gastar 14 créditos; al menos 4).
+        `origin: "tavily"` solo si el número de Tavily es el mayor (p. ej., créditos gastados fuera del
+        sistema); si no, `origin: "system"`. El límite sale de Tavily o, si no responde, de
+        `TAVILY_MONTHLY_CREDITS` (1.000 por defecto). **No verificado:** si esa consulta
         gasta créditos y en qué día empieza el ciclo de facturación de Tavily.
     - **Brave** (`api.sources.brave`): programado y probado, **inactivo sin `BRAVE_API_KEY`**. Una
       consulta por grupo con los sitios como `site:` en O. **Pendiente para activarlo:** su cláusula

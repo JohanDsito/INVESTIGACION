@@ -3,12 +3,13 @@
 - **El sistema cuenta los créditos** que gasta (``admin.web_search_usage``, migración 0021): un número por mes
   de Colombia y buscador, **nunca la consulta**. El contador vuelve a 0 el día 1.
 - **Uso oficial de Tavily**: ``GET /usage`` (``account.plan_usage`` / ``plan_limit``;
-  :func:`api.sources.tavily.account_usage`). Si responde, manda su número, más los créditos que el sistema
-  gastó después de esa respuesta. Se pide como mucho una vez cada :data:`MIN_INTERVAL_S` segundos (Tavily
+  :func:`api.sources.tavily.account_usage`). Si responde, se toma su número más los créditos que el sistema
+  gastó después de esa respuesta, **pero nunca menos de lo que el sistema contó**: con la clave real, Tavily
+  seguía diciendo 0 varios minutos después de gastar 14 créditos (30 dic. 2026). Se pide como mucho una vez cada :data:`MIN_INTERVAL_S` segundos (Tavily
   permite 10 consultas de uso cada 10 minutos). Si no responde, se usa la cuenta del sistema con el límite
   configurado (``TAVILY_MONTHLY_CREDITS``, 1.000 por defecto: el plan gratis).
 - La documentación de Tavily no dice cuándo empieza su ciclo de facturación: si no coincide con el mes,
-  manda el número de Tavily mientras responda.
+  manda el mayor de los dos números.
 """
 
 from __future__ import annotations
@@ -85,9 +86,11 @@ def _next_month(month: date) -> date:
 
 def compute(*, own: int, official: Official | None, default_limit: int, per_search: int, month: date) -> dict:
     if official is not None and official.month == month:
-        used = official.usage.used + max(0, own - official.own_at_fetch)
+        # El número oficial puede ir atrasado (visto: 0 minutos después de gastar 14), así que nunca
+        # baja de lo que este sistema contó; gana si es mayor (créditos gastados fuera del sistema).
+        estimate = official.usage.used + max(0, own - official.own_at_fetch)
+        used, origin = (estimate, "tavily") if estimate > own else (own, "system")
         limit = official.usage.limit or default_limit
-        origin = "tavily"
     else:
         used, limit, origin = own, default_limit, "system"
     remaining = max(0, limit - used)
