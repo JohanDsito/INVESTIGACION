@@ -461,3 +461,50 @@ export interface SynonymsResponse {
   include_deleted: boolean;
   groups: SynonymGroup[];
 }
+
+// --- Exportar a mi matriz (Paso 5) ---------------------------------------------------------
+
+export interface ExportSnapshot {
+  evidences: { evid_id: string; updated_at: string }[];
+  documents: { doc_id: string; updated_at: string }[];
+}
+
+export interface ExportDocument {
+  doc_id: string;
+  title: string | null;
+  source_file: string;
+  authors: string | null;
+  year_period: string | null;
+  updated_at: string;
+}
+
+export interface ExportDiscarded {
+  evid_id: string;
+  doc_id: string;
+  discarded_at: string;
+  discard_reason: string | null;
+  exported_at: string;
+}
+
+export interface ExportSummary {
+  documents: ExportDocument[];
+  new: Evidence[];
+  changed: Evidence[];
+  discarded: ExportDiscarded[];
+  warnings: string[];
+  rows: { sheet09_last: number; sheet09_limit: number; sheet01_last: number; sheet01_limit: number };
+  snapshot: ExportSnapshot;
+}
+
+export interface ExportConfirmResult {
+  evidences: string[];
+  documents: string[];
+  skipped: string[];
+  warnings: string[];
+}
+
+export interface ExportAckResult {
+  acknowledged: string[];
+  skipped: string[];
+  warnings: string[];
+}

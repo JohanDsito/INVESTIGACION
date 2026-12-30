@@ -530,6 +530,10 @@ existe, 422 si el cuerpo no tiene la forma esperada.
 | `PATCH /evidences/{evid_id}` | Cambia los campos enviados (`null` o vacío los vacía). Cita, DOC_ID y páginas: 400. |
 | `POST /evidences/{evid_id}/discard` | `{"reason": "…"}`, motivo obligatorio. |
 | `POST /evidences/{evid_id}/restore` | `{"note": "…"}`, nota opcional. |
+| `GET /export/matrix` | Paso 5 (§23). Lo que falta pasar a la matriz: `documents` (fichas nuevas para la hoja 01: DOC_ID asignado por el sistema y sin confirmar), `new` y `changed` (evidencias activas sin exportar, o cambiadas después: `updated_at > exported_at`), `discarded` (descartadas después de exportarse y sin «Ya actualicé»), `warnings` (fichas sin título, límites de la matriz), `rows` (filas estimadas: número del contador + 3, y los límites 803 y 500) y `snapshot` (cada elemento con su `updated_at`). |
+| `POST /export/matrix/file` | Con el `snapshot`, el .xlsx («Cómo pegar», «Para la hoja 01», «Para la hoja 09 (nuevas)», «Para la hoja 09 (cambiaron)», «Descartadas»), `Content-Disposition: attachment; filename="para_mi_matriz_AAAA-MM-DD.xlsx"`. No marca nada. 409 si algo del `snapshot` cambió o ya no está pendiente; 400 si está vacío. Registro `matrix_exported` con los EVID_ID y DOC_ID, sin citas ni valores. |
+| `POST /export/matrix/confirm` | «Ya las pegué en mi matriz», con el `snapshot` del archivo. Marca `exported_at` (evidencias) y `form_exported_at` (fichas) solo de lo que no cambió; lo demás va en `skipped` con su aviso. Registro `matrix_pasted`. |
+| `POST /export/matrix/discards/ack` | «Ya actualicé mi matriz»: `{"items": [{"evid_id", "discarded_at"}]}`. Solo vale si la fecha del descarte coincide (si se vuelve a descartar, el aviso vuelve). Registro `matrix_discards_acknowledged`, sin el motivo. |
 
 - Las respuestas de guardar, editar, descartar y restaurar llevan `evidence`, `warnings` (página dudosa, cita que
   coincide solo en parte, evidencia ya exportada…), `changed` (campos editados) y `similarity` (solo desde el

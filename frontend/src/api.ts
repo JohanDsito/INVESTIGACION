@@ -26,6 +26,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Un archivo que devolvió la API (p. ej. el .xlsx para la matriz). */
+export interface Download {
+  blob: Blob;
+  filename: string;
+}
+
+/** Nombre de `Content-Disposition: attachment; filename="…"`, o el de reserva. */
+export function attachmentName(header: string | null, fallback: string): string {
+  const match = header?.match(/filename="([^"]+)"/);
+  return match ? match[1] : fallback;
+}
+
 export interface ApiDeps {
   fetch: typeof fetch;
   getToken: () => string | null;
@@ -60,9 +72,9 @@ function errorMessage(status: number, body: unknown): string {
 }
 
 export function createApi(deps: ApiDeps) {
-  async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: Method, path: string, body?: unknown, binary = false): Promise<T> {
     const token = deps.getToken();
-    const headers = new Headers({ Accept: "application/json" });
+    const headers = new Headers({ Accept: binary ? "*/*" : "application/json" });
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const init: RequestInit = { method, headers, cache: "no-store", credentials: "omit" };
     if (body !== undefined) {
@@ -91,6 +103,13 @@ export function createApi(deps: ApiDeps) {
           continue;
         }
         if (response === null) throw new ApiError(0, NETWORK_MESSAGE);
+        if (response.ok && binary) {
+          const download: Download = {
+            blob: await response.blob(),
+            filename: attachmentName(response.headers.get("Content-Disposition"), "archivo"),
+          };
+          return download as T;
+        }
         const data = await readBody(response);
         if (response.ok) return data as T;
         const message = errorMessage(response.status, data);
@@ -108,6 +127,8 @@ export function createApi(deps: ApiDeps) {
     post: <T = unknown>(path: string, body?: unknown) => request<T>("POST", path, body),
     patch: <T = unknown>(path: string, body?: unknown) => request<T>("PATCH", path, body),
     del: <T = unknown>(path: string) => request<T>("DELETE", path),
+    /** POST que devuelve un archivo (sin reintentos, como toda escritura). */
+    download: (path: string, body?: unknown) => request<Download>("POST", path, body, true),
   };
 }
 

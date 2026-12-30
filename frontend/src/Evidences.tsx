@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Api } from "./api";
 import { EvidenceFieldsForm } from "./EvidenceFields";
+import { ExportMatrix, type SaveFile } from "./ExportMatrix";
 import {
   bogotaTime,
   changedFields,
@@ -24,6 +25,7 @@ interface Props {
   focus: string | null; // EVID_ID que se abre al llegar (la recién guardada)
   reloadKey: number;
   openWindow?: OpenWindow;
+  saveFile?: SaveFile;
 }
 
 const SNIPPET = 160;
@@ -46,7 +48,10 @@ function listPath(includeDiscarded: boolean, doc: string): string {
 
 type Mode = "view" | "edit" | "discard" | "restore";
 
-export function Evidences({ api, lists, documents, focus, reloadKey, openWindow }: Props) {
+export function Evidences({ api, lists, documents, focus, reloadKey, openWindow, saveFile }: Props) {
+  const [exporting, setExporting] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const focusExport = useRef(false);
   const [includeDiscarded, setIncludeDiscarded] = useState(false);
   const [doc, setDoc] = useState("");
   const [items, setItems] = useState<Evidence[] | null>(null);
@@ -71,7 +76,15 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
   }, [selected]);
 
   useEffect(() => {
+    if (!exporting && focusExport.current) {
+      focusExport.current = false;
+      exportButton.current?.focus();
+    }
+  }, [exporting]);
+
+  useEffect(() => {
     if (focus) {
+      setExporting(false);
       setSelected(focus);
       setMode("view");
       setMessage(null);
@@ -136,6 +149,21 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
 
   const hasPdf = new Map((documents ?? []).map((d) => [d.doc_id, d.has_pdf]));
 
+  function closeExport() {
+    focusExport.current = true;
+    setExporting(false);
+    setListVersion((v) => v + 1);
+  }
+
+  if (exporting) {
+    return (
+      <div className="evidences">
+        <SectionHead title="Mis evidencias">Las evidencias que guardaste, listas para revisar, editar o descartar.</SectionHead>
+        <ExportMatrix api={api} onBack={closeExport} saveFile={saveFile} />
+      </div>
+    );
+  }
+
   return (
     <div className={selected ? "evidences has-selection" : "evidences"}>
       <SectionHead title="Mis evidencias">Las evidencias que guardaste, listas para revisar, editar o descartar.</SectionHead>
@@ -155,6 +183,9 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
             ))}
           </select>
         </div>
+        <button ref={exportButton} type="button" className="export-open" onClick={() => setExporting(true)}>
+          Exportar a mi matriz
+        </button>
       </div>
 
       <div className="library">

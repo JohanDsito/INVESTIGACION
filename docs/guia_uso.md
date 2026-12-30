@@ -161,6 +161,41 @@ página**.
 Si una evidencia ya estaba copiada en tu matriz y la editas o la descartas, el sistema te avisa de
 que actualices esa fila en tu Excel.
 
+### Exportar a mi matriz
+
+El botón **Exportar a mi matriz** (en «Mis evidencias») prepara un **archivo de Excel aparte** con las
+filas para pegar en tu matriz. Tu matriz no se toca nunca: tú pegas las filas.
+
+La pantalla te muestra, en este orden:
+
+1. **Fichas nuevas para la hoja 01:** documentos que el sistema numeró (no tenían DOC_ID en tu matriz).
+   Si a uno le falta el título, te avisa: edítalo antes en «Mi biblioteca».
+2. **Evidencias nuevas para la hoja 09:** van al final de tu hoja 09.
+3. **Evidencias que cambiaron después de exportarse:** ya están en tu matriz; hay que pegar encima de
+   su fila.
+4. **Descartadas después de exportarse:** están en tu matriz, pero las descartaste aquí. El aviso
+   sigue hasta que pulses **Ya actualicé mi matriz**.
+
+Cómo se hace:
+
+1. Pulsa **Descargar el archivo para Excel**. El archivo trae una pestaña **«Cómo pegar»** con los
+   pasos completos.
+2. Haz una copia de seguridad de tu matriz.
+3. Pega **primero la hoja 01**: copia las filas de «Para la hoja 01» y, en la primera fila vacía de tu
+   hoja 01, usa **Pegado especial** (Ctrl+Alt+V) → **Valores**, con **Saltar blancos** marcado. En esas
+   filas nuevas, arrastra la fórmula de «Avance (%)» (columna AP) desde la fila de arriba.
+4. Haz lo mismo con «Para la hoja 09 (nuevas)», en la primera fila vacía de tu hoja 09. La columna C
+   («Documento») va vacía a propósito: la llena la fórmula de tu matriz, y «Saltar blancos» la respeta.
+5. Para «Para la hoja 09 (cambiaron)», busca cada EVID_ID en tu hoja 09 con **Ctrl+B** y pega encima
+   de su fila. Ojo: «Saltar blancos» no borra un campo que vaciaste en el sistema; ese bórralo a mano.
+6. Vuelve al sistema y pulsa **Ya las pegué en mi matriz**. Solo entonces quedan marcadas como
+   exportadas. Descargar el archivo no marca nada.
+
+Si algo cambia entre la descarga y «Ya las pegué», eso no se marca y el sistema te lo dice: vuelve a
+exportarlo. Si tu matriz se acerca a sus límites, el sistema te avisa. Esos límites son la fila 803 de
+la hoja 09, donde termina la fórmula de «Documento», y la fila 500 de la hoja 01, hasta donde la busca
+esa fórmula y hasta donde llegan sus listas desplegables.
+
 ## 8. Buscar fuentes en internet
 
 Busca documentos nuevos en cuatro fuentes a la vez:
@@ -338,12 +373,9 @@ vuelta. Agregar de nuevo un par, un grupo o un término borrado también lo recu
 
 ## 10. Lo que todavía no hace
 
-- **Copiar las evidencias a tu Excel.** Llega en el próximo paso. Tu matriz no se toca nunca: el
-  sistema te dará las filas para que las pegues.
 - **Guardar los resultados de internet** en una bandeja o traerlos a tu biblioteca, y buscar en más
   fuentes (CORE, repositorios universitarios, redes sociales). Llegan en los próximos pasos de la
   Fase 2.
 - **Sugerir códigos teóricos** o comprobar los umbrales de evidencia (Fase 3).
-- **Subir documentos desde la página.** Los documentos se procesan en tu computador con un programa
-  aparte (que lee las páginas, y las escaneadas con OCR) y se suben desde allí. Su instalador está
-  pendiente; mientras tanto, la subida la hace el desarrollador.
+- **Subir documentos desde la página.** Los documentos se procesan y se suben desde tu computador con
+  el programa «Enviar a mi biblioteca» (lee las páginas, y las escaneadas con OCR).

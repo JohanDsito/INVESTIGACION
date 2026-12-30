@@ -1676,3 +1676,107 @@ Pedido del desarrollador antes de la entrega a Luis: interfaz más ordenada y qu
 - **Publicado (30 dic. 2026):** push de `61ef502`, `5a2a9ba` y `6fa7aea`; Render sirve el mismo paquete que la compilación local (`index-DHaKRsb9.js`); `/health` 200 (`database: ok`); `/documents`, `/sources/search` y `/glossary` sin sesión, 401.
 - **Comprobado por el desarrollador en su celular** (30 dic. 2026), en Render con sesión: «funciona».
 - **No verificado:** en Edge.
+
+## 23. Paso 5 — Exportar a la matriz (plan aprobado el 30 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Alcance:** botón «Exportar a mi matriz» en «Mis evidencias». Genera un **.xlsx aparte** (nunca la matriz) con las filas para pegar en las hojas 01 y 09 de la matriz del investigador, con **Pegado especial → Valores + Saltar blancos**. La migración 0022 va antes que «Traer a mi biblioteca», que pasa a la **0023**.
+
+**Datos de la matriz que el sistema respeta** (revisados el 30 dic. 2026 en solo lectura; la huella del archivo no cambió):
+- **Hoja 09:** encabezados en la fila 3, columnas A–Q, vacía de datos. La columna C («Documento») tiene en las filas 4–803 la fórmula `=IF($B4="","",VLOOKUP($B4,'01 Matriz Maestra'!$A$4:$D$500,4,FALSE))`.
+  - **Límites:** la fórmula de «Documento» llega hasta la **fila 803**, y el VLOOKUP busca el DOC_ID solo hasta la **fila 500 de la hoja 01**. Las listas desplegables de la hoja 01 también llegan a la 500. **El sistema avisa cuando se acercan esos límites:** desde 50 filas antes. La fila se estima con los contadores: la de EVID-N es N + 3 y la de DOC-N, N + 3.
+  - Listas desplegables (extensión x14, bien alineadas): B y L → DOC_ID de la hoja 01; E, F, J, K, M, N y O → hojas 12 y 02.
+- **Hoja 01:** 63 DOC_ID (filas 4–66). La fórmula de «Avance de codificación (%)» (columna AP) solo está en las filas 4–66.
+- openpyxl avisa al abrir la matriz que descarta las listas y el formato condicional guardados como extensión, y no ve ninguna lista en la hoja 09. Por eso:
+  - **el sistema nunca guarda la matriz, ni una copia de ella, con openpyxl**;
+  - las pruebas de valores válidos leen las listas de la **hoja 12** directamente, no las listas de la hoja 09.
+
+**Decisiones (30 dic. 2026)**
+- **El archivo** (`api.export`, openpyxl, un libro nuevo en memoria) tiene estas hojas:
+  1. **«Cómo pegar»**, con los pasos:
+     - pegar primero la hoja 01;
+     - en las filas nuevas de la hoja 01, arrastrar la fórmula de «Avance (%)» (columna AP) desde la fila de arriba;
+     - pegar las evidencias nuevas al final de la hoja 09;
+     - para las evidencias que cambiaron, buscar su EVID_ID con Ctrl+B y pegar encima de esa fila;
+     - qué hacer con las descartadas.
+  2. **«Para la hoja 01»:** fichas de los documentos nuevos, columnas A–I igual que la hoja 01. «N° categoría» y «AG_ID productor» van sin valor.
+  3. **«Para la hoja 09 (nuevas)»** y **«Para la hoja 09 (cambiaron)»:** columnas A–Q igual que la hoja 09.
+  4. **«Descartadas»:** solo informativa, con EVID_ID, fecha y motivo del descarte.
+- **Reglas de las celdas:**
+  - **La columna C y cualquier campo sin dato quedan sin valor (None), nunca `""`**, para que «Saltar blancos» no pise la fórmula. Hay una prueba sobre el archivo generado.
+  - **Las fechas van como fecha real** (no texto), con formato `aaaa-mm-dd`.
+  - **Los textos que empiezan con `=`, `-`, `+` o `@` se guardan como texto** (tipo cadena y prefijo de comilla), nunca como fórmula.
+  - Se quitan los caracteres de control que Excel no admite.
+  - «Observaciones» lleva solo lo que escribió el investigador.
+- **Qué va en el archivo:**
+  - evidencias activas sin exportar (`exported_at` vacío);
+  - evidencias activas que cambiaron después de exportarse (`updated_at > exported_at`; incluye las restauradas);
+  - fichas de documentos **nuevos**, cuyo DOC_ID lo asignó el sistema, todavía sin exportar.
+- **Exportada solo al pulsar «Ya las pegué en mi matriz».** Descargar el archivo no marca nada.
+  - El servidor marca solo lo que iba en el archivo, y solo si no cambió desde entonces: la lista con su `updated_at` viaja de la pantalla al archivo y a la confirmación.
+  - Lo que cambió entre la descarga y la confirmación queda pendiente, y se avisa.
+- **Descartadas después de exportarse:** el aviso sigue hasta que el investigador pulsa **«Ya actualicé mi matriz»** (`evidences.discard_ack_at`). Si la vuelven a descartar después, el aviso vuelve.
+- **Registro de acciones:** `matrix_exported` (descarga del archivo), `matrix_pasted` («Ya las pegué») y `matrix_discards_acknowledged` («Ya actualicé»). Solo guardan recuentos y EVID_ID/DOC_ID, nunca citas ni valores.
+- **Migración `0022_matrix_export.sql`:**
+  - `documents.doc_id_assigned`: verdadero si el sistema asignó el DOC_ID (documento nuevo, falta en la hoja 01), falso si se escribió a mano (ya está en la matriz). Lo fija la base al insertar.
+  - **Relleno de los documentos existentes:** DOC-001 … DOC-063 → falso y mayor → verdadero. Es la regla de la matriz de hoy; el registro de la subida no guarda ese dato. Se muestra el resultado antes de aplicarla.
+  - `documents.form_exported_at` y `evidences.discard_ack_at`.
+  - `evidences_export_warnings` tiene en cuenta el «Ya actualicé».
+  - `audit_log_action_check` = la lista de 0021 más las 3 acciones nuevas. **Antes de aplicarla en Supabase se muestra la comparación.**
+- **Rutas** (solo sesión web): `GET /export/matrix` (resumen), `POST /export/matrix/file` (el .xlsx), `POST /export/matrix/confirm` y `POST /export/matrix/discards/ack`.
+- **Pantalla:** el orden es documentos nuevos que faltan en la hoja 01, evidencias nuevas, evidencias que cambiaron, descartadas después de exportarse y avisos de los límites. Luego van «Descargar el archivo para Excel», «Cómo pegar» y «Ya las pegué en mi matriz».
+- **Fuera:** fichas editadas después de exportarse (no se siguen en este paso), leer o escribir la matriz del investigador, el orden de las columnas analíticas de la hoja 01.
+- **Prueba manual del desarrollador:** con una **copia** de la matriz en Excel, siguiendo una lista de comprobación. Claude no maneja Excel ni el escritorio.
+
+**Tareas**
+1. Migración 0022 y pruebas (lista de acciones, relleno y `doc_id_assigned` al insertar).
+2. `api.export`: generador del .xlsx y consultas (pruebas primero, incluidas las de las condiciones 1–3 con la hoja 12 real).
+3. Rutas, con pruebas (401, 403, marcar solo lo confirmado, «Ya actualicé» con registro).
+4. Pantalla en «Mis evidencias» (Vitest) y comprobación en Chrome en local.
+5. Guía de uso, `docs/api.md`, lista de comprobación para Excel; 0022 en Supabase con confirmación.
+
+**Hecho (30 dic. 2026), en local; 0022 no está aplicada en Supabase**
+- **Migración `0022_matrix_export.sql`** (tarea 1):
+  - `documents.doc_id_assigned` (NOT NULL, lo fija `documents_assign_doc_id` al insertar) y `documents.form_exported_at`;
+  - `evidences.discard_ack_at`;
+  - `evidences_active` y `evidences_export_warnings` rehechas (esta última respeta el «Ya actualicé»);
+  - `audit_log_action_check` = las 26 de 0021 más las 3 nuevas.
+  - `discard_evidence` usa `clock_timestamp()`: el «Ya actualicé» también, para que en la misma transacción no quede antes del descarte.
+  - Pruebas: 5 (`test_export_0022_db.py`).
+- **Comparación con Supabase (solo lectura, 30 dic. 2026):**
+  - última migración 0021;
+  - la lista actual (26) es exactamente el comienzo de la nueva (29), en el mismo orden; se agregan `matrix_exported`, `matrix_pasted` y `matrix_discards_acknowledged`; no se quita ni se repite ninguna; las acciones usadas en el registro siguen permitidas;
+  - ninguna de las columnas nuevas existe;
+  - relleno: **DOC-016 → falso** (escrito a mano, subido con el programa del PC) y **DOC-064 → verdadero** (asignado por el sistema); DOC-064 no tiene título, así que la exportación avisará;
+  - 0 evidencias; contadores DOC 64 y EVID 0; 22 MB.
+- **`api.export`** (tarea 2): `build_workbook` (puro), `limit_warnings`, `pending`, `export_file`, `confirm`, `acknowledge_discards`.
+  - Una ficha nueva sin título da aviso («edita su ficha en Mi biblioteca»); no se rellena con el nombre del archivo.
+  - El archivo trae solo lo del `snapshot`; si algo cambió, 409 sin archivo.
+  - Pruebas: 23 unitarias (`test_export_xlsx.py`), con las de las condiciones:
+    - C y los campos vacíos ni siquiera existen en el XML;
+    - fecha real `yyyy-mm-dd`;
+    - `=`, `-`, `+` y `@` como texto con prefijo de comilla y sin `<f>`;
+    - caracteres de control quitados.
+  - **Con la matriz real** (solo lectura, misma huella al terminar):
+    - los encabezados A–Q de la hoja 09 y A–I de la hoja 01 coinciden;
+    - las listas del sistema son las de la hoja 12, leídas por su identificador de la fila 1 (`EstatutoEvidencia`, `FuentePrimaria`, `EstatusVerificacion`, `FuerzaSustentacion`, `Hipotesis`, `RiesgoEpistemologico`);
+    - todo valor de lista del archivo está en la hoja 12.
+  - Dos pruebas vigilan que `api.export` no abra libros del disco y que el lector de la matriz no guarde.
+- **Rutas** (tarea 3) en `api.web.export`. Pruebas: 13 (`test_web_export_db.py`):
+  - 401 y 403;
+  - descargar no marca nada;
+  - 409;
+  - confirmar marca solo lo que no cambió y no marca dos veces;
+  - editada después de exportarse → «cambiaron»;
+  - descartada después de exportarse hasta «Ya actualicé», con registro sin el motivo;
+  - un «Ya actualicé» con una fecha de descarte vieja no se aplica.
+- **Pantalla** (tarea 4):
+  - `ExportMatrix.tsx`, abierta con «Exportar a mi matriz» al final de los filtros de «Mis evidencias»;
+  - «Ya las pegué» solo después de descargar, con confirmación en la misma pantalla (el foco va a «Todavía no»);
+  - «Actualizar la lista» tras un 409;
+  - `api.download` (POST que devuelve un archivo, sin reintentos).
+  - Vitest: 8 nuevas (252 en total); `tsc` y la compilación sin errores.
+  - **Comprobado en Chrome** (pila local desechable, evidencias de prueba sembradas): las cuatro listas, el aviso de límite (sale porque los DOC_ID de prueba son 901 y 902), la descarga con su nombre (interceptada en la página, sin guardar el archivo en el PC), confirmar → «Listo: 3 evidencias quedaron marcadas como exportadas.», «Ya actualicé» → «No hay nada pendiente»; consola sin errores.
+  - **No verificado:** la descarga real en el navegador (con la CSP, `fetch` de un `blob:` se bloquea; un enlace de descarga debería funcionar) y la ventana estrecha.
+- **Guía de uso:** apartado 7, «Exportar a mi matriz». `docs/api.md` (rutas). Lista de comprobación de Excel para el desarrollador: `docs/prueba_excel_matriz.md`.

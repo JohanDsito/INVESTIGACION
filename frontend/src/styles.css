@@ -746,7 +746,8 @@ th {
 }
 
 .doc-filter summary,
-.search-options > summary {
+.search-options > summary,
+.export-howto > summary {
   cursor: pointer;
   min-height: 44px;
   display: flex;
@@ -758,13 +759,15 @@ th {
 }
 
 .doc-filter summary::-webkit-details-marker,
-.search-options > summary::-webkit-details-marker {
+.search-options > summary::-webkit-details-marker,
+.export-howto > summary::-webkit-details-marker {
   display: none;
 }
 
 /* Flecha dibujada con bordes (no un carácter): apunta a la derecha cerrada y hacia abajo abierta. */
 .doc-filter summary::before,
-.search-options > summary::before {
+.search-options > summary::before,
+.export-howto > summary::before {
   content: "";
   flex: none;
   width: 0.45rem;
@@ -777,7 +780,8 @@ th {
 }
 
 .doc-filter[open] > summary::before,
-.search-options[open] > summary::before {
+.search-options[open] > summary::before,
+.export-howto[open] > summary::before {
   transform: rotate(45deg);
 }
 
@@ -2123,5 +2127,120 @@ button.danger {
   .panel,
   .hit {
     padding: 1rem;
+  }
+}
+
+/* --- Exportar a mi matriz (Paso 5) ------------------------------------------------------- */
+
+.filters .export-open {
+  margin-left: auto;
+}
+
+.export-matrix {
+  display: grid;
+  gap: 1rem;
+  max-width: 75rem;
+}
+
+.export-matrix > button.secondary {
+  justify-self: start;
+}
+
+.export-matrix h2 {
+  margin: 0;
+}
+
+.export-matrix > .muted {
+  margin: 0;
+  max-width: 75ch;
+}
+
+.export-group {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.export-group h3,
+.export-group p {
+  margin: 0;
+}
+
+.export-group .actions {
+  margin-top: 0.25rem;
+}
+
+.export-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.export-list li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.export-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.export-line strong {
+  font-weight: 600;
+}
+
+.export-steps {
+  display: grid;
+  gap: 1rem;
+}
+
+.export-step {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.export-step .step-label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.export-step .note,
+.export-step .muted {
+  margin: 0;
+}
+
+.export-howto ol {
+  margin: 0.25rem 0 0;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: 0.35rem;
+  max-width: 75ch;
+}
+
+.confirm-export {
+  padding: 0.75rem 1rem;
+  border: 1.5px solid var(--accent-soft-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.confirm-export p {
+  margin: 0;
+}
+
+.confirm-export .actions {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .filters .export-open {
+    margin-left: 0;
+    width: 100%;
   }
 }
