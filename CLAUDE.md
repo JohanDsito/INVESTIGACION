@@ -1673,4 +1673,6 @@ Pedido del desarrollador antes de la entrega a Luis: interfaz más ordenada y qu
 - **Corregido al comprobar:** en tableta la ficha se salía de su columna (la columna del detalle crecía con el contenido); ahora `.detail-column` usa `minmax(0, 1fr)`.
 - **Pruebas:** 17 nuevas de Vitest (244 en total, con las de los grupos, el menú, el filtro, «Volver a la lista», las opciones y las pestañas); `tsc` y `npm run build` sin errores. Guía de uso: apartados 1, 2, 3 y 9.
 - **Comprobado en Chrome** (pila local desechable): a 1360 px y, con marcos sin las cabeceras de marco (proxy local, el producto no cambia), a 390 y 768 px: menú, ficha con «Volver a la lista», Buscar, Buscar fuentes, Vocabulario y Mis evidencias, sin desborde horizontal; pestañas fijas y posición recordada; consola sin errores.
-- **No verificado:** en un celular real (lo abre el desarrollador después de publicar) ni en Edge.
+- **Publicado (30 dic. 2026):** push de `61ef502`, `5a2a9ba` y `6fa7aea`; Render sirve el mismo paquete que la compilación local (`index-DHaKRsb9.js`); `/health` 200 (`database: ok`); `/documents`, `/sources/search` y `/glossary` sin sesión, 401.
+- **Comprobado por el desarrollador en su celular** (30 dic. 2026), en Render con sesión: «funciona».
+- **No verificado:** en Edge.
