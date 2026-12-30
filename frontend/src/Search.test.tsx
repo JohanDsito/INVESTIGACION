@@ -9,7 +9,10 @@ import type { Hit } from "./types";
 
 const DOCS = [documentSummary(), documentSummary({ doc_id: "DOC-902", title: "El oficio de sociólogo", source_file: "oficio.pdf" })];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function searchFor(text: string) {
   await userEvent.type(screen.getByLabelText("Buscar en los documentos"), text);
@@ -346,5 +349,29 @@ describe("Guardar como evidencia desde un resultado", () => {
     expect(note.className).toContain("ocr-review");
     expect(first.querySelector(".page-badge")!.className).toContain("page-sure");
     expect(within(second).queryByRole("note")).toBeNull();
+  });
+});
+
+describe("opciones de búsqueda", () => {
+  it("van en un recuadro abierto en pantalla ancha, con un resumen que cambia con lo elegido", async () => {
+    const { api } = fakeApi({});
+    render(<Search api={api} documents={DOCS} />);
+    const box = screen.getByText(/^Opciones de búsqueda/).closest("details")!;
+    expect(box.open).toBe(true);
+    const summary = box.querySelector("summary")!;
+    expect(summary.textContent).toBe("Opciones de búsqueda: con sinónimos · con aproximada · en todos los documentos");
+    await userEvent.click(screen.getByLabelText("Buscar también los sinónimos de la lista"));
+    await userEvent.click(screen.getByLabelText("Incluir la búsqueda aproximada (tolera errores de OCR)"));
+    await userEvent.click(screen.getByLabelText(/Respuestas/));
+    expect(summary.textContent).toBe("Opciones de búsqueda: sin sinónimos · sin aproximada · en 1 documento");
+  });
+
+  it("en pantalla estrecha el recuadro empieza cerrado: la consulta y el botón quedan a la vista", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+    const { api } = fakeApi({});
+    render(<Search api={api} documents={DOCS} />);
+    expect(screen.getByText(/^Opciones de búsqueda/).closest("details")!.open).toBe(false);
+    expect(screen.getByLabelText("Buscar en los documentos")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Buscar" })).toBeTruthy();
   });
 });

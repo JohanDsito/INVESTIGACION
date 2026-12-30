@@ -7,7 +7,10 @@ import type { OpenWindow } from "./openPdf";
 import { fakeApi, json } from "./testing";
 import type { Evidence } from "./types";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const DOCS = [documentSummary(), documentSummary({ doc_id: "DOC-902", title: "El oficio de sociólogo" })];
 const HISTORY = [
@@ -266,3 +269,22 @@ describe("Mis evidencias: OCR por verificar", () => {
   });
 });
 
+describe("Mis evidencias en pantalla estrecha", () => {
+  it("al abrir una evidencia la lista y los filtros se ocultan; «Volver a la lista» los devuelve con el foco en ella", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+    const { api } = fakeApi({
+      "GET /evidences": () => listOf(evidence()),
+      "GET /evidences/EVID-001": () => json(200, { ...evidence(), history: HISTORY }),
+    });
+    const { container } = render(<Evidences api={api} lists={lists()} documents={DOCS} focus={null} reloadKey={0} />);
+    await userEvent.click(await screen.findByRole("button", { name: /EVID-001/ }));
+    await screen.findByRole("region", { name: "EVID-001" });
+    expect(container.querySelector(".evidences")!.className).toContain("has-selection");
+    const back = screen.getByRole("button", { name: "Volver a la lista" });
+    expect(document.activeElement).toBe(back);
+    await userEvent.click(back);
+    expect(screen.queryByRole("region", { name: "EVID-001" })).toBeNull();
+    expect(container.querySelector(".evidences")!.className).not.toContain("has-selection");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /EVID-001/ }));
+  });
+});

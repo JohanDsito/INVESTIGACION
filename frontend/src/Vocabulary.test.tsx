@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { fireEvent, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { Vocabulary } from "./Vocabulary";
@@ -171,7 +171,10 @@ function glossarySection() {
   return screen.getByRole("region", { name: "Glosario español–inglés" });
 }
 
+/** La sección de sinónimos está en su propia pestaña: se abre si hace falta, como lo haría el investigador. */
 function synonymsSection() {
+  const tab = screen.getByRole("tab", { name: /Sinónimos/ });
+  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
   return screen.getByRole("region", { name: "Sinónimos históricos" });
 }
 
@@ -439,5 +442,43 @@ describe("Vocabulario: sinónimos históricos", () => {
     await userEvent.click(within(t).getByRole("button", { name: "Recuperar" }));
     expect(await within(synonymsSection()).findByText("Recuperado: «eficiencia interna».")).toBeTruthy();
     expect(sent).toEqual([{ method: "POST", path: "/synonyms/1/terms", body: { term: "eficiencia interna", period: null, note: null } }]);
+  });
+});
+
+describe("Vocabulario: pestañas", () => {
+  it("el glosario y los sinónimos van en dos pestañas; se cambia con clic o con las flechas", async () => {
+    const { api } = vocabularyApi();
+    render(<Vocabulary api={api} />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Glosario español–inglés", "Sinónimos históricos"]);
+    const [glossaryTab, synonymsTab] = tabs;
+    expect(glossaryTab.getAttribute("aria-selected")).toBe("true");
+    expect(glossaryTab.getAttribute("tabindex")).toBe("0");
+    expect(synonymsTab.getAttribute("tabindex")).toBe("-1");
+    expect(screen.getByRole("tabpanel", { name: "Glosario español–inglés" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Sinónimos históricos" })).toBeNull();
+
+    glossaryTab.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(synonymsTab.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(synonymsTab);
+    expect(await screen.findByRole("region", { name: "Sinónimos históricos" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Glosario español–inglés" })).toBeNull();
+
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(glossaryTab.getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(synonymsTab);
+    expect(synonymsTab.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("al cambiar de pestaña no se pierde lo que se estaba escribiendo", async () => {
+    const { api } = vocabularyApi();
+    render(<Vocabulary api={api} />);
+    await within(glossarySection()).findByRole("listitem", { name: /calidad/ });
+    const filter = within(glossarySection()).getByLabelText(/Filtrar/);
+    await userEvent.type(filter, "calidad");
+    await userEvent.click(screen.getByRole("tab", { name: /Sinónimos/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /Glosario/ }));
+    expect((within(glossarySection()).getByLabelText(/Filtrar/) as HTMLInputElement).value).toBe("calidad");
   });
 });

@@ -1,5 +1,5 @@
 // Piezas compartidas por la biblioteca y el buscador.
-import { useState } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { ApiError, type Api } from "./api";
 import { documentName, ocrReviewPages, pageBadgeText, pagesAreSure, plural, splitHighlights } from "./logic";
 import { openPdf, type OpenWindow } from "./openPdf";
@@ -32,6 +32,25 @@ export function Highlighted({ text, spans }: { text: string; spans: ReadonlyArra
     <>
       {splitHighlights(text, spans).map((part, i) => (part.mark ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>))}
     </>
+  );
+}
+
+/** Encabezado de cada sección: el título y una línea que dice para qué sirve. */
+export function SectionHead({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <header className="section-head">
+      <h1>{title}</h1>
+      <p>{children}</p>
+    </header>
+  );
+}
+
+/** Botón «Volver a la lista»: solo se ve en pantalla estrecha, donde la lista y el detalle van uno a la vez. */
+export function BackToList({ onClick, buttonRef }: { onClick: () => void; buttonRef?: Ref<HTMLButtonElement> }) {
+  return (
+    <button type="button" className="secondary back-to-list" onClick={onClick} ref={buttonRef}>
+      Volver a la lista
+    </button>
   );
 }
 

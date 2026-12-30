@@ -13,7 +13,8 @@ import {
 } from "./evidenceLogic";
 import { documentName, percent, plural } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { errorText, PageBadge, PdfButton } from "./parts";
+import { isNarrow } from "./layout";
+import { BackToList, errorText, PageBadge, PdfButton, SectionHead } from "./parts";
 import type { DocumentSummary, Evidence, EvidenceFields, EvidenceResult, EvidencesResponse, FieldName, Lists } from "./types";
 
 interface Props {
@@ -56,6 +57,18 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
   const [detailError, setDetailError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("view");
   const [message, setMessage] = useState<{ text: string; warnings: string[] } | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  // Pantalla estrecha: la lista y el detalle van uno a la vez (como en «Mi biblioteca»).
+  const focusNext = useRef<"back" | string | null>(null);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === "back") backRef.current?.focus();
+    else listRef.current?.querySelector<HTMLElement>(`[data-evid="${target}"]`)?.focus();
+  }, [selected]);
 
   useEffect(() => {
     if (focus) {
@@ -94,7 +107,15 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
   }, [api, selected, reloadKey]);
 
   function open(evidId: string) {
+    if (isNarrow()) focusNext.current = "back";
     setSelected(evidId);
+    setMode("view");
+    setMessage(null);
+  }
+
+  function back() {
+    focusNext.current = selected;
+    setSelected(null);
     setMode("view");
     setMessage(null);
   }
@@ -116,8 +137,8 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
   const hasPdf = new Map((documents ?? []).map((d) => [d.doc_id, d.has_pdf]));
 
   return (
-    <div className="evidences">
-      <h1>Mis evidencias</h1>
+    <div className={selected ? "evidences has-selection" : "evidences"}>
+      <SectionHead title="Mis evidencias">Las evidencias que guardaste, listas para revisar, editar o descartar.</SectionHead>
       <div className="panel filters">
         <label className="check">
           <input type="checkbox" checked={includeDiscarded} onChange={(e) => setIncludeDiscarded(e.target.checked)} />
@@ -149,13 +170,14 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
           ) : (
             <>
               <p className="muted">{plural(items.length, "evidencia", "evidencias")}</p>
-              <ul>
+              <ul ref={listRef}>
                 {items.map((e) => (
                   <li key={e.evid_id}>
                     <button
                       type="button"
                       className={e.evid_id === selected ? "doc-item active" : "doc-item"}
                       aria-pressed={e.evid_id === selected}
+                      data-evid={e.evid_id}
                       onClick={() => open(e.evid_id)}
                     >
                       <span className="doc-title">
@@ -185,6 +207,7 @@ export function Evidences({ api, lists, documents, focus, reloadKey, openWindow 
         </section>
 
         <div className="detail-column">
+          {selected && <BackToList onClick={back} buttonRef={backRef} />}
           {detailError && (
             <p className="alert" role="alert">
               {detailError}

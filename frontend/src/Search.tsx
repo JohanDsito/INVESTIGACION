@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { appendHits, documentName, MAX_RESULTS, nextLimit, PAGE_SIZE, pdfPageFor, plural, searchPath, type SearchOptions } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { DocFilter, errorText, Highlighted, OcrReviewNote, PageBadge, PdfButton } from "./parts";
+import { isNarrow } from "./layout";
+import { DocFilter, errorText, Highlighted, OcrReviewNote, PageBadge, PdfButton, SectionHead } from "./parts";
 import type { DocCount, DocumentSummary, EvidenceSource, Hit, SearchResponse } from "./types";
 
 interface Props {
@@ -36,6 +37,8 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
   const [synonyms, setSynonyms] = useState(true);
   const [approximate, setApproximate] = useState(true);
   const [docs, setDocs] = useState<string[]>([]);
+  // Las opciones van en un recuadro: abierto en pantalla ancha, cerrado en el celular (la consulta queda a la vista).
+  const [optionsOpen, setOptionsOpen] = useState(() => !isNarrow());
   const [last, setLast] = useState<SearchOptions | null>(null);
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -117,8 +120,10 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
 
   return (
     <div className="search">
+      <SectionHead title="Buscar en mi biblioteca">
+        Busca palabras o frases dentro de tus documentos y obtén cada fragmento con su página.
+      </SectionHead>
       <form className="panel search-form" onSubmit={submit} noValidate>
-        <h1>Buscar en mi biblioteca</h1>
         <div className="search-row">
           <label htmlFor="q" className="sr-only">
             Buscar en los documentos
@@ -140,23 +145,28 @@ export function Search({ api, documents, openWindow, onSaveEvidence }: Props) {
         <p id="q-help" className="help">
           Las palabras deben aparecer todas. «Frase exacta» o "frase exacta" entre comillas. Un guion delante excluye: -habitus.
         </p>
-        <div className="options">
-          <label className="check">
-            <input type="checkbox" checked={synonyms} onChange={(e) => setSynonyms(e.target.checked)} />
-            Buscar también los sinónimos de la lista
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={approximate} onChange={(e) => setApproximate(e.target.checked)} />
-            Incluir la búsqueda aproximada (tolera errores de OCR)
-          </label>
-        </div>
-        <DocFilter
-          documents={documents}
-          selected={docs}
-          onChange={setDocs}
-          summary="Buscar solo en algunos documentos"
-          legend="Documentos en los que buscar"
-        />
+        <details className="search-options" open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)}>
+          <summary>
+            <strong>Opciones de búsqueda:</strong> <span className="muted">{searchOptionsText(synonyms, approximate, docs.length)}</span>
+          </summary>
+          <div className="options">
+            <label className="check">
+              <input type="checkbox" checked={synonyms} onChange={(e) => setSynonyms(e.target.checked)} />
+              Buscar también los sinónimos de la lista
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={approximate} onChange={(e) => setApproximate(e.target.checked)} />
+              Incluir la búsqueda aproximada (tolera errores de OCR)
+            </label>
+          </div>
+          <DocFilter
+            documents={documents}
+            selected={docs}
+            onChange={setDocs}
+            summary="Buscar solo en algunos documentos"
+            legend="Documentos en los que buscar"
+          />
+        </details>
         {error && (
           <p className="alert" role="alert">
             {error}
@@ -326,4 +336,13 @@ function HitCard({ hit, api, openWindow, hasPdf, onSave }: {
       </div>
     </article>
   );
+}
+
+/** Resumen de las opciones, para verlas con el recuadro cerrado. */
+export function searchOptionsText(synonyms: boolean, approximate: boolean, docs: number): string {
+  return [
+    synonyms ? "con sinónimos" : "sin sinónimos",
+    approximate ? "con aproximada" : "sin aproximada",
+    docs === 0 ? "en todos los documentos" : `en ${plural(docs, "documento", "documentos")}`,
+  ].join(" · ");
 }

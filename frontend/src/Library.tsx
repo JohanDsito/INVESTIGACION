@@ -1,9 +1,11 @@
 // Mi biblioteca: lista de documentos, ficha y apertura del PDF.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
+import { isNarrow } from "./layout";
 import { confidenceText, documentName, plural, thousands } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { errorText, PdfButton } from "./parts";
+import { BackToList, errorText, PdfButton, SectionHead } from "./parts";
+import { normText } from "./vocabularyLogic";
 import type { DocumentDetail, DocumentSummary, PrintedSummary } from "./types";
 
 interface Props {
@@ -20,60 +22,130 @@ function toReview(summary: PrintedSummary | null): number {
   return summary?.needs_review ?? 0;
 }
 
+/** ¿El documento coincide con el filtro? Todas las palabras escritas, sin tildes ni mayúsculas, en el título
+ * (o el archivo), los autores, el año, la institución o el DOC_ID. */
+export function documentMatches(doc: DocumentSummary, filter: string): boolean {
+  const words = normText(filter).split(" ").filter(Boolean);
+  if (words.length === 0) return true;
+  const text = normText(
+    [documentName(doc), doc.source_file, doc.doc_id, doc.authors, doc.year_period, doc.institution].filter(Boolean).join(" "),
+  );
+  return words.every((w) => text.includes(w));
+}
+
 export function Library({ api, documents, documentsError, openWindow, onDocumentChanged }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  // Pantalla estrecha: la lista y la ficha van una a la vez. Al abrir una ficha el foco va a «Volver a la lista»;
+  // al volver, al documento que estaba abierto.
+  const focusNext = useRef<"back" | string | null>(null);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === "back") backRef.current?.focus();
+    else listRef.current?.querySelector<HTMLElement>(`[data-doc="${target}"]`)?.focus();
+  }, [selected]);
+
+  function open(docId: string) {
+    if (isNarrow()) focusNext.current = "back";
+    setSelected(docId);
+  }
+
+  function back() {
+    focusNext.current = selected;
+    setSelected(null);
+  }
+
+  const shown = documents?.filter((d) => documentMatches(d, filter)) ?? [];
+  const filtering = filter.trim() !== "";
 
   return (
-    <div className="library">
-      <section className="panel doc-list" aria-labelledby="docs-heading">
-        <h2 id="docs-heading">Documentos</h2>
-        {documentsError ? (
-          <p className="alert" role="alert">
-            {documentsError}
-          </p>
-        ) : documents === null ? (
-          <p className="muted">Cargando los documentos…</p>
-        ) : documents.length === 0 ? (
-          <p className="empty">
-            Todavía no hay documentos. Se suben desde el PC con el procesador; cuando termine la subida aparecen aquí.
-          </p>
+    <div className="library-page">
+      <SectionHead title="Mi biblioteca">Tus documentos cargados, con su ficha, el PDF y las páginas impresas por verificar.</SectionHead>
+      <div className={selected ? "library has-selection" : "library"}>
+        <section className="panel doc-list" aria-labelledby="docs-heading">
+          <h2 id="docs-heading">Documentos</h2>
+          {documentsError ? (
+            <p className="alert" role="alert">
+              {documentsError}
+            </p>
+          ) : documents === null ? (
+            <p className="muted">Cargando los documentos…</p>
+          ) : documents.length === 0 ? (
+            <p className="empty">
+              Todavía no hay documentos. Se suben desde el PC con el programa «Enviar a mi biblioteca»; cuando termine la
+              subida aparecen aquí.
+            </p>
+          ) : (
+            <>
+              <div className="list-filter">
+                <label htmlFor="doc-filter">Filtrar por título, autor o DOC_ID</label>
+                <input
+                  id="doc-filter"
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {filtering && (
+                  <p className="muted" role="status">
+                    {shown.length === 0
+                      ? `Ningún documento coincide con «${filter.trim()}».`
+                      : `Se muestran ${shown.length} de ${plural(documents.length, "documento", "documentos")}.`}
+                  </p>
+                )}
+              </div>
+              <ul ref={listRef}>
+                {shown.map((doc) => {
+                  const review = toReview(doc.printed_page_summary);
+                  const active = doc.doc_id === selected;
+                  return (
+                    <li key={doc.doc_id}>
+                      <button
+                        type="button"
+                        className={active ? "doc-item active" : "doc-item"}
+                        aria-pressed={active}
+                        data-doc={doc.doc_id}
+                        onClick={() => open(doc.doc_id)}
+                      >
+                        <span className="doc-title">{documentName(doc)}</span>
+                        <span className="doc-meta">
+                          <span className="doc-id">{doc.doc_id}</span>
+                          {[doc.authors, doc.year_period, plural(doc.page_count, "página", "páginas")]
+                            .filter(Boolean)
+                            .map((part) => (
+                              <span key={part}> · {part}</span>
+                            ))}
+                        </span>
+                        {review > 0 && (
+                          <span className="doc-review">
+                            {plural(review, "página impresa por verificar", "páginas impresas por verificar")}
+                          </span>
+                        )}
+                        {!doc.has_pdf && <span className="doc-review">Sin PDF en el almacenamiento</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+        {selected ? (
+          <div className="detail-column">
+            <BackToList onClick={back} buttonRef={backRef} />
+            <DocumentCard key={selected} api={api} docId={selected} openWindow={openWindow} onDocumentChanged={onDocumentChanged} />
+          </div>
         ) : (
-          <ul>
-            {documents.map((doc) => {
-              const review = toReview(doc.printed_page_summary);
-              const active = doc.doc_id === selected;
-              return (
-                <li key={doc.doc_id}>
-                  <button
-                    type="button"
-                    className={active ? "doc-item active" : "doc-item"}
-                    aria-pressed={active}
-                    onClick={() => setSelected(doc.doc_id)}
-                  >
-                    <span className="doc-title">{documentName(doc)}</span>
-                    <span className="doc-meta">
-                      <span className="doc-id">{doc.doc_id}</span>
-                      {[doc.authors, doc.year_period, plural(doc.page_count, "página", "páginas")]
-                        .filter(Boolean)
-                        .map((part) => (
-                          <span key={part}> · {part}</span>
-                        ))}
-                    </span>
-                    {review > 0 && <span className="doc-review">{plural(review, "página impresa por verificar", "páginas impresas por verificar")}</span>}
-                    {!doc.has_pdf && <span className="doc-review">Sin PDF en el almacenamiento</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          documents !== null &&
+          documents.length > 0 && <p className="panel hint">Elige un documento para ver su ficha y abrir el PDF.</p>
         )}
-      </section>
-      {selected ? (
-        <DocumentCard key={selected} api={api} docId={selected} openWindow={openWindow} onDocumentChanged={onDocumentChanged} />
-      ) : (
-        documents !== null &&
-        documents.length > 0 && <p className="panel hint">Elige un documento para ver su ficha y abrir el PDF.</p>
-      )}
+      </div>
     </div>
   );
 }

@@ -16,6 +16,13 @@ La sesión se cierra sola si pasas 12 horas sin usarla. Si cierras la pestaña, 
 entrar. Para salir, pulsa **Cerrar sesión**. Si fallan 5 intentos de entrar en 15 minutos, el sistema
 bloquea ese usuario durante 15 minutos: espera y vuelve a intentarlo, o pide ayuda.
 
+**Las secciones** están arriba, en dos grupos: **En mi biblioteca** (Mi biblioteca, Buscar, Verificar
+cita, Mis evidencias) y **En internet** (Buscar fuentes, Vocabulario). Quedan a la vista aunque bajes
+por la página. Al volver a una sección la encuentras como la dejaste, en el mismo punto de la página.
+
+**En el celular o la tableta** las secciones se abren con el botón **Menú**, arriba a la derecha; ahí
+está también **Cerrar sesión**. La barra de arriba dice en qué sección estás.
+
 ## 2. Mi biblioteca
 
 Lista tus documentos. Al elegir uno ves su ficha (autor, año, número de páginas) y cuántas páginas
@@ -26,9 +33,17 @@ pestaña. El enlace dura 5 minutos: si caduca, vuelve a pulsar el botón.
 Si dejas el título vacío, se muestra el nombre del archivo. El cambio solo afecta a este sistema: tu
 matriz de Excel no cambia. Cada cambio queda en el registro, con quién lo hizo y qué campos cambió.
 
+**Filtrar por título, autor o DOC_ID** deja en la lista solo los documentos que tienen todas las
+palabras que escribes, sin importar tildes ni mayúsculas («decreto 1980», «DOC-016», «bourdieu»).
+
+En el celular la lista y la ficha se ven una a la vez: al elegir un documento aparece su ficha, y
+**Volver a la lista** te devuelve a la lista. **Mis evidencias** funciona igual.
+
 ## 3. Buscar en mi biblioteca
 
-Escribe lo que buscas y pulsa **Buscar**.
+Escribe lo que buscas y pulsa **Buscar**. Debajo, **Opciones de búsqueda** dice qué está activo
+(sinónimos, búsqueda aproximada, en qué documentos) y se abre para cambiarlo. En el celular empieza
+cerrado, para que la búsqueda quepa en la pantalla. **Buscar fuentes** tiene el mismo recuadro.
 
 | Escribes | Encuentra |
 |---|---|
@@ -294,7 +309,9 @@ dentro de una lista fija de sitios, en tres grupos (los tres vienen marcados):
 
 ## 9. Vocabulario: glosario y sinónimos
 
-La pestaña **Vocabulario** tiene dos listas que cambian cómo busca el sistema. Las dos son decisiones
+La sección **Vocabulario** tiene dos listas, cada una en su pestaña (**Glosario español–inglés** y
+**Sinónimos históricos**), que cambian cómo busca el sistema. Cambiar de pestaña no borra lo que
+estabas escribiendo. Las dos son decisiones
 tuyas: todo lo que agregas o cambias queda **confirmado a tu nombre**, con fecha, en el registro.
 
 **Glosario español–inglés.** Arma la versión en inglés de **Buscar fuentes** (apartado 8).

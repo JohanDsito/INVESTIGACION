@@ -8,7 +8,15 @@ import { fakeApi, json } from "./testing";
 
 const LINK = { doc_id: "DOC-901", filename: "respuestas.pdf", url: "https://b2.example/a.pdf?sig=1", expires_in: 300, expires_at: "x" };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Simula una pantalla estrecha (celular): la lista y la ficha se ven una a la vez. */
+function narrowScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+}
 
 function tab() {
   return { opener: window as unknown, closed: false, location: { href: "about:blank" }, close: vi.fn() };
@@ -35,7 +43,7 @@ describe("Mi biblioteca", () => {
   it("sin documentos explica cómo se agregan", () => {
     const { api } = fakeApi({});
     render(<Library api={api} documents={[]} />);
-    expect(screen.getByText(/Todavía no hay documentos/).textContent).toContain("procesador");
+    expect(screen.getByText(/Todavía no hay documentos/).textContent).toContain("«Enviar a mi biblioteca»");
   });
 
   it("mientras cargan lo dice, y un error de la lista se muestra en español", () => {
@@ -183,5 +191,71 @@ describe("Mi biblioteca", () => {
       expect((await screen.findByRole("alert")).textContent).toBe("Indica al menos un campo de la ficha para cambiar.");
       expect(screen.getByLabelText("Título")).toBeTruthy();
     });
+  });
+});
+
+describe("Mi biblioteca: filtro", () => {
+  const DOCS = [
+    documentSummary(),
+    documentSummary({ doc_id: "DOC-902", title: "El oficio de sociólogo", authors: "Bourdieu, Chamboredon y Passeron", year_period: "1975" }),
+    documentSummary({ doc_id: "DOC-016", title: "Decreto 2343 de 1980", authors: "Ministerio de Educación Nacional", year_period: "1980" }),
+  ];
+
+  it("filtra por título, autor o DOC_ID sin tildes ni mayúsculas, y dice cuántos se muestran", async () => {
+    const { api } = fakeApi({});
+    render(<Library api={api} documents={DOCS} />);
+    const box = screen.getByLabelText("Filtrar por título, autor o DOC_ID");
+    expect(screen.queryByText(/Se muestran/)).toBeNull();
+    await userEvent.type(box, "antropologia");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Se muestran 1 de 3 documentos.")).toBeTruthy();
+    await userEvent.clear(box);
+    await userEvent.type(box, "doc-016");
+    expect(screen.getByRole("button", { name: /Decreto 2343/ })).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.clear(box);
+    await userEvent.type(box, "EDUCACION nacional");
+    expect(screen.getByRole("button", { name: /Decreto 2343/ })).toBeTruthy();
+  });
+
+  it("sin coincidencias lo dice, con el texto escrito", async () => {
+    const { api } = fakeApi({});
+    render(<Library api={api} documents={DOCS} />);
+    await userEvent.type(screen.getByLabelText("Filtrar por título, autor o DOC_ID"), "zzz");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByText("Ningún documento coincide con «zzz».")).toBeTruthy();
+  });
+
+  it("sin documentos no se muestra el filtro", () => {
+    const { api } = fakeApi({});
+    render(<Library api={api} documents={[]} />);
+    expect(screen.queryByLabelText("Filtrar por título, autor o DOC_ID")).toBeNull();
+  });
+});
+
+describe("Mi biblioteca en pantalla estrecha", () => {
+  it("al elegir un documento la lista se oculta y el foco va a «Volver a la lista», que la devuelve con el foco en ese documento", async () => {
+    narrowScreen();
+    const { api } = fakeApi({ "GET /documents/DOC-901": () => json(200, documentDetail()) });
+    const { container } = render(<Library api={api} documents={[documentSummary()]} />);
+    const item = screen.getByRole("button", { name: /Respuestas/ });
+    await userEvent.click(item);
+    await screen.findByRole("region", { name: /Respuestas/ });
+    expect(container.querySelector(".library")!.className).toContain("has-selection");
+    const back = screen.getByRole("button", { name: "Volver a la lista" });
+    expect(document.activeElement).toBe(back);
+    await userEvent.click(back);
+    expect(screen.queryByRole("region", { name: /Respuestas/ })).toBeNull();
+    expect(container.querySelector(".library")!.className).not.toContain("has-selection");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Respuestas/ }));
+  });
+
+  it("en pantalla ancha el foco no se mueve: la lista y la ficha se ven juntas", async () => {
+    const { api } = fakeApi({ "GET /documents/DOC-901": () => json(200, documentDetail()) });
+    render(<Library api={api} documents={[documentSummary()]} />);
+    const item = screen.getByRole("button", { name: /Respuestas/ });
+    await userEvent.click(item);
+    await screen.findByRole("region", { name: /Respuestas/ });
+    expect(document.activeElement).toBe(item);
   });
 });

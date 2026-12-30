@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import type { Api } from "./api";
 import { documentName, percent, plural, thousands, verdictText } from "./logic";
 import type { OpenWindow } from "./openPdf";
-import { DocFilter, errorText, OcrReviewNote, PageBadge, PdfButton } from "./parts";
+import { DocFilter, errorText, OcrReviewNote, PageBadge, PdfButton, SectionHead } from "./parts";
 import type { DocumentSummary, EvidenceSource, QuoteMatch, VerdictCode, VerifyResponse } from "./types";
 
 export const MAX_QUOTE = 20_000; // el máximo que acepta la API (MAX_QUOTE)
@@ -103,8 +103,8 @@ export function Verify({ api, documents, openWindow, onSaveEvidence }: Props) {
 
   return (
     <div className="search">
+      <SectionHead title="Verificar cita">Pega una cita y comprueba en qué documento y página está.</SectionHead>
       <form className="panel search-form" onSubmit={submit} noValidate>
-        <h1>Verificar cita</h1>
         <label htmlFor="quote">Cita que quieres verificar</label>
         <textarea
           id="quote"

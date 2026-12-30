@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -393,5 +393,82 @@ describe("verificar cita en la aplicación", () => {
     expect(await screen.findByRole("listitem", { name: "«arquitectura» → «architecture»" })).toBeTruthy();
     expect(calls.filter((c) => c.key === "GET /glossary")).toHaveLength(2);
     expect(calls.filter((c) => c.key === "GET /synonyms")).toHaveLength(2);
+  });
+});
+
+describe("navegación", () => {
+  function routes() {
+    return fakeFetch({
+      "GET /auth/me": () => json(200, { user: USER, session: { kind: "web" } }),
+      "GET /documents": () => json(200, { count: 0, documents: [] }),
+      "POST /auth/logout": () => new Response(null, { status: 204 }),
+    });
+  }
+
+  it("las pestañas van en dos grupos con su nombre", async () => {
+    const { fetch } = routes();
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    const library = await screen.findByRole("group", { name: "En mi biblioteca" });
+    expect(within(library).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Mi biblioteca", "Buscar", "Verificar cita", "Mis evidencias",
+    ]);
+    const web = screen.getByRole("group", { name: "En internet" });
+    expect(within(web).getAllByRole("button").map((b) => b.textContent)).toEqual(["Buscar fuentes", "Vocabulario"]);
+  });
+
+  it("cada sección abre con su título y una línea que dice para qué sirve", async () => {
+    const { fetch } = routes();
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    const title = await screen.findByRole("heading", { level: 1, name: "Mi biblioteca" });
+    expect(title.parentElement!.className).toContain("section-head");
+    expect(title.parentElement!.textContent).toMatch(/ficha, el PDF/);
+    await userEvent.click(screen.getByRole("button", { name: "Verificar cita" }));
+    const verify = screen.getByRole("heading", { level: 1, name: "Verificar cita" });
+    expect(verify.parentElement!.className).toContain("section-head");
+  });
+
+  it("en pantalla estrecha, «Menú» abre las secciones; elegir una la muestra, cierra el menú y deja el foco en «Menú»", async () => {
+    const { fetch } = routes();
+    const { container } = render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    const menu = await screen.findByRole("button", { name: "Menú" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".mobile-title")!.textContent).toBe("Mi biblioteca");
+    await userEvent.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    const panel = screen.getByRole("navigation", { name: "Menú de secciones" });
+    expect(menu.getAttribute("aria-controls")).toBe(panel.id);
+    expect(within(panel).getByText("Investigador Pérez")).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Mi biblioteca" }).getAttribute("aria-current")).toBe("page");
+    await userEvent.click(within(panel).getByRole("button", { name: "Buscar fuentes" }));
+    expect(screen.queryByRole("navigation", { name: "Menú de secciones" })).toBeNull();
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu);
+    expect(screen.getByRole("heading", { level: 1, name: "Buscar fuentes en internet" })).toBeTruthy();
+    expect(container.querySelector(".mobile-title")!.textContent).toBe("Buscar fuentes");
+  });
+
+  it("el menú se cierra con Escape (el foco vuelve a «Menú») y al tocar fuera", async () => {
+    const { fetch } = routes();
+    render(<App fetchImpl={fetch} storage={storageWith("t1")} />);
+    const menu = await screen.findByRole("button", { name: "Menú" });
+    await userEvent.click(menu);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("navigation", { name: "Menú de secciones" })).toBeNull();
+    expect(document.activeElement).toBe(menu);
+    await userEvent.click(menu);
+    await userEvent.click(screen.getByRole("heading", { level: 1, name: "Mi biblioteca" }));
+    expect(screen.queryByRole("navigation", { name: "Menú de secciones" })).toBeNull();
+  });
+
+  it("desde el menú también se cierra sesión", async () => {
+    const { fetch, calls } = routes();
+    const storage = storageWith("t1");
+    render(<App fetchImpl={fetch} storage={storage} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Menú" }));
+    const panel = screen.getByRole("navigation", { name: "Menú de secciones" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Cerrar sesión" }));
+    await screen.findByLabelText("Usuario");
+    expect(calls.map((c) => c.key)).toContain("POST /auth/logout");
+    expect(storage.getItem(SESSION_KEY)).toBeNull();
   });
 });

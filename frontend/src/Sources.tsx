@@ -9,7 +9,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Api } from "./api";
 import { plural } from "./logic";
-import { errorText } from "./parts";
+import { isNarrow } from "./layout";
+import { errorText, SectionHead } from "./parts";
 import {
   ALL_SOURCE_IDS,
   ACCESS_LABELS,
@@ -77,6 +78,8 @@ export function Sources({ api }: Props) {
   const [english, setEnglish] = useState(true);
   const [languages, setLanguages] = useState<Set<SearchLanguage>>(() => new Set(SEARCH_LANGUAGES));
   const [enText, setEnText] = useState("");
+  // Las opciones van en un recuadro: abierto en pantalla ancha, cerrado en el celular (el tema queda a la vista).
+  const [optionsOpen, setOptionsOpen] = useState(() => !isNarrow());
   // Búsqueda web (§21): qué ofrece el servidor, grupos elegidos, inglés (apagado: duplica los créditos) y lo que queda.
   const [webInfo, setWebInfo] = useState<WebInfo | null>(null);
   const [webChosen, setWebChosen] = useState<Set<WebGroupId>>(() => new Set(WEB_GROUPS.map((g) => g.id)));
@@ -130,6 +133,7 @@ export function Sources({ api }: Props) {
       ...(webOn ? WEB_GROUPS.map((g) => g.id).filter((g) => webChosen.has(g)) : []),
     ];
     if (ids.length === 0) {
+      setOptionsOpen(true); // las fuentes se eligen ahí: con el recuadro cerrado, el aviso no se entendería
       setError("Elige al menos una fuente.");
       return;
     }
@@ -182,8 +186,10 @@ export function Sources({ api }: Props) {
 
   return (
     <div className="search sources">
+      <SectionHead title="Buscar fuentes en internet">
+        Busca documentos nuevos en bases académicas, sitios institucionales y prensa.
+      </SectionHead>
       <form className="panel search-form" onSubmit={submit} noValidate>
-        <h1>Buscar fuentes en internet</h1>
         <div className="search-row">
           <label htmlFor="sources-q" className="sr-only">
             Tema de búsqueda
@@ -204,58 +210,66 @@ export function Sources({ api }: Props) {
           Las palabras se buscan tal como las escribes. En el Banco Mundial las tildes cuentan: «educación» y «educacion» dan
           resultados distintos. ERIC está casi todo en inglés: para ver sus resultados, busca también en inglés.
         </p>
-        <fieldset className="options source-choice">
-          <legend className="sr-only">Fuentes en las que buscar</legend>
-          {SOURCES.map((s) => (
-            <label key={s.id} className="check">
-              <input type="checkbox" checked={chosen.has(s.id)} onChange={() => toggle(chosen, s.id, setChosen)} />
-              <span>
-                {s.label} <span className="muted">({s.help})</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {webOn && webInfo && (
-          <WebChoice
-            info={webInfo}
-            chosen={webChosen}
-            onToggle={(g) => toggle(webChosen, g, setWebChosen)}
-            english={webEnglish}
-            onEnglish={() => setWebEnglish(!webEnglish)}
-            usage={usage}
-          />
-        )}
-        {webInfo && !webOn && (
-          <p className="help">La búsqueda web no está configurada en este servidor: se busca solo en las fuentes de arriba.</p>
-        )}
-        <label className="check english-choice">
-          <input type="checkbox" checked={english} onChange={() => setEnglish(!english)} aria-describedby="english-help" />
-          <span>Buscar también en inglés</span>
-        </label>
-        <p id="english-help" className="help">
-          La versión en inglés se arma con el glosario de la pestaña «Vocabulario»; después de buscar puedes corregirla.
-        </p>
-        {chosen.has("worldbank") && (
-          <fieldset className="options wb-scope" aria-describedby="wb-scope-help">
-            <legend>Banco Mundial: qué traer</legend>
-            {WB_SCOPES.map((option) => (
-              <label key={option.id} className="check">
-                <input
-                  type="radio"
-                  name="wb-scope"
-                  value={option.id}
-                  checked={wbScope === option.id}
-                  onChange={() => setWbScope(option.id)}
-                />
-                <span>{option.label}</span>
+        <details className="search-options" open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)}>
+          <summary>
+            <strong>Opciones de búsqueda:</strong>{" "}
+            <span className="muted">
+              {sourcesOptionsText(chosen.size, webOn ? webChosen.size : null, english)}
+            </span>
+          </summary>
+          <fieldset className="options source-choice">
+            <legend className="sr-only">Fuentes en las que buscar</legend>
+            {SOURCES.map((s) => (
+              <label key={s.id} className="check">
+                <input type="checkbox" checked={chosen.has(s.id)} onChange={() => toggle(chosen, s.id, setChosen)} />
+                <span>
+                  {s.label} <span className="muted">({s.help})</span>
+                </span>
               </label>
             ))}
-            <p id="wb-scope-help" className="help">
-              «Todo» incluye los documentos administrativos de los proyectos (planes de compras, ambientales, auditorías…).
-              Con las otras opciones el Banco Mundial trae solo esos tipos; OpenAlex no cambia.
-            </p>
           </fieldset>
-        )}
+          {webOn && webInfo && (
+            <WebChoice
+              info={webInfo}
+              chosen={webChosen}
+              onToggle={(g) => toggle(webChosen, g, setWebChosen)}
+              english={webEnglish}
+              onEnglish={() => setWebEnglish(!webEnglish)}
+              usage={usage}
+            />
+          )}
+          {webInfo && !webOn && (
+            <p className="help">La búsqueda web no está configurada en este servidor: se busca solo en las fuentes de arriba.</p>
+          )}
+          <label className="check english-choice">
+            <input type="checkbox" checked={english} onChange={() => setEnglish(!english)} aria-describedby="english-help" />
+            <span>Buscar también en inglés</span>
+          </label>
+          <p id="english-help" className="help">
+            La versión en inglés se arma con el glosario de la pestaña «Vocabulario»; después de buscar puedes corregirla.
+          </p>
+          {chosen.has("worldbank") && (
+            <fieldset className="options wb-scope" aria-describedby="wb-scope-help">
+              <legend>Banco Mundial: qué traer</legend>
+              {WB_SCOPES.map((option) => (
+                <label key={option.id} className="check">
+                  <input
+                    type="radio"
+                    name="wb-scope"
+                    value={option.id}
+                    checked={wbScope === option.id}
+                    onChange={() => setWbScope(option.id)}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+              <p id="wb-scope-help" className="help">
+                «Todo» incluye los documentos administrativos de los proyectos (planes de compras, ambientales, auditorías…).
+                Con las otras opciones el Banco Mundial trae solo esos tipos; OpenAlex no cambia.
+              </p>
+            </fieldset>
+          )}
+        </details>
         {error && (
           <p className="alert" role="alert">
             {error}
@@ -782,4 +796,15 @@ function AddToGlossary({
       </div>
     </form>
   );
+}
+
+/** Resumen de las opciones, para verlas con el recuadro cerrado. `webGroups` es nulo sin búsqueda web. */
+export function sourcesOptionsText(sources: number, webGroups: number | null, english: boolean): string {
+  return [
+    plural(sources, "fuente", "fuentes"),
+    webGroups === null ? null : `web: ${plural(webGroups, "grupo", "grupos")}`,
+    english ? "también en inglés" : "solo en español",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

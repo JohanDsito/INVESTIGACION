@@ -1,21 +1,72 @@
 // Pestaña «Vocabulario» (CLAUDE.md §19): glosario español–inglés (arma la versión en inglés de «Buscar fuentes»)
 // y sinónimos históricos (amplían la búsqueda en la biblioteca). Lo que agrega o edita el investigador queda
 // confirmado a su nombre; borrar no elimina: queda marcado, en el registro de acciones, y se puede recuperar.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Api } from "./api";
 import { bogotaTime } from "./evidenceLogic";
 import { plural } from "./logic";
-import { errorText } from "./parts";
+import { errorText, SectionHead } from "./parts";
 import type { GlossaryEntry, GlossaryResponse, SynonymGroup, SynonymsResponse, SynonymTerm, VocabularyStatus } from "./types";
 import { changedFields, entryMatches, pairText, parseTerms } from "./vocabularyLogic";
 
 /** `reloadKey` cambia cada vez que se abre la pestaña: las listas se piden de nuevo (sin cerrar los formularios). */
+const VOCAB_TABS = [
+  { id: "glossary", label: "Glosario español–inglés" },
+  { id: "synonyms", label: "Sinónimos históricos" },
+] as const;
+type VocabTab = (typeof VOCAB_TABS)[number]["id"];
+
+/** Las dos partes van en pestañas; las dos quedan montadas, así que cambiar de pestaña no pierde lo escrito. */
 export function Vocabulary({ api, reloadKey = 0 }: { api: Api; reloadKey?: number }) {
+  const [tab, setTab] = useState<VocabTab>("glossary");
+  const tabRefs = useRef<Partial<Record<VocabTab, HTMLButtonElement | null>>>({});
+
+  // Patrón de pestañas: las flechas (y Inicio, Fin) cambian de pestaña y llevan el foco.
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const index = VOCAB_TABS.findIndex((t) => t.id === tab);
+    const last = VOCAB_TABS.length - 1;
+    const next =
+      event.key === "ArrowRight" ? (index === last ? 0 : index + 1)
+      : event.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? last
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    const id = VOCAB_TABS[next].id;
+    setTab(id);
+    tabRefs.current[id]?.focus();
+  }
+
   return (
     <div className="vocabulary">
-      <h1>Vocabulario</h1>
-      <Glossary api={api} reloadKey={reloadKey} />
-      <Synonyms api={api} reloadKey={reloadKey} />
+      <SectionHead title="Vocabulario">El glosario español–inglés y los sinónimos que usan las búsquedas.</SectionHead>
+      <div className="subtabs" role="tablist" aria-label="Partes del vocabulario" onKeyDown={onKeyDown}>
+        {VOCAB_TABS.map((t) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              tabRefs.current[t.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`vocab-tab-${t.id}`}
+            aria-controls={`vocab-panel-${t.id}`}
+            aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
+            className={tab === t.id ? "subtab active" : "subtab"}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="vocab-panel-glossary" aria-labelledby="vocab-tab-glossary" hidden={tab !== "glossary"}>
+        <Glossary api={api} reloadKey={reloadKey} />
+      </div>
+      <div role="tabpanel" id="vocab-panel-synonyms" aria-labelledby="vocab-tab-synonyms" hidden={tab !== "synonyms"}>
+        <Synonyms api={api} reloadKey={reloadKey} />
+      </div>
     </div>
   );
 }
@@ -244,7 +295,9 @@ function Glossary({ api, reloadKey }: { api: Api; reloadKey: number }) {
 
   return (
     <section className="panel vocab-section" aria-labelledby="glossary-title">
-      <h2 id="glossary-title">Glosario español–inglés</h2>
+      <h2 id="glossary-title" className="sr-only">
+        Glosario español–inglés
+      </h2>
       <p className="help">
         Con el glosario se arma la versión en inglés de «Buscar fuentes». Los pares propuestos (el vocabulario inicial) también
         traducen, marcados «traducción propuesta, por revisar», hasta que los confirmes. Lo que agregas o cambias queda
@@ -453,7 +506,9 @@ function Synonyms({ api, reloadKey }: { api: Api; reloadKey: number }) {
 
   return (
     <section className="panel vocab-section" aria-labelledby="synonyms-title">
-      <h2 id="synonyms-title">Sinónimos históricos</h2>
+      <h2 id="synonyms-title" className="sr-only">
+        Sinónimos históricos
+      </h2>
       <p className="help">
         Los sinónimos amplían la búsqueda en tu biblioteca («Buscar»): al buscar un término de un grupo también se buscan los
         demás, con menos peso que lo que escribiste. Se pueden desactivar en cada búsqueda. No se usan en el verificador de

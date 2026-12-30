@@ -1656,3 +1656,21 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - **Pendiente:**
   - ~~probar en Render con sesión~~: **hecho por el desarrollador (30 dic. 2026)**, «la búsqueda web funciona» en la interfaz publicada. Los 14 créditos de la prueba real no pasaron por la base: el contador del sistema arrancó en 0 hasta que el número oficial de Tavily se ponga al día;
   - **para cuando se active Brave:** su cláusula 4(c) exige que los usuarios finales acepten unas condiciones por escrito; la web tendrá que pedir aceptarlas la primera vez.
+
+## 22. Interfaz reorganizada y celular (plan aprobado el 30 dic. 2026)
+
+Pedido del desarrollador antes de la entrega a Luis: interfaz más ordenada y que funcione en el celular. Refinamiento, no rediseño: mismos colores, letras y marcas de confianza.
+
+**Hecho (30 dic. 2026), en local:**
+- **Navegación:** pestañas en dos grupos con su nombre («En mi biblioteca»: Mi biblioteca, Buscar, Verificar cita, Mis evidencias; «En internet»: Buscar fuentes, Vocabulario), fijas arriba al bajar por la página. Cada sección recuerda su posición en la página al volver a ella.
+- **Hasta 900 px** (tableta y celular): una barra fija con el nombre de la sección y el botón **«Menú»** (icono SVG de tres líneas + texto, `aria-expanded`, `aria-controls`). El menú es un desplegable, no un modal: secciones agrupadas, usuario y «Cerrar sesión»; se cierra al elegir (el foco queda en «Menú»), con Escape (el foco vuelve a «Menú») y al tocar fuera. Solo se dibuja abierto.
+- **Encabezado igual en cada sección** (`SectionHead`, en `parts.tsx`): título y una línea que dice para qué sirve, fuera de los recuadros.
+- **Mi biblioteca:** filtro «Filtrar por título, autor o DOC_ID» (todas las palabras, sin tildes ni mayúsculas, con `normText`; «Se muestran N de M documentos.» o «Ningún documento coincide con «…».»). En pantalla ancha la lista se desplaza sola junto a la ficha.
+- **Lista o detalle, uno a la vez hasta 760 px** (Mi biblioteca y Mis evidencias): al elegir, el foco va a «Volver a la lista»; al volver, al elemento que estaba abierto (`isNarrow()` en `layout.ts`, con `matchMedia`; sin él, pantalla ancha).
+- **Buscar y Buscar fuentes:** las opciones van en un recuadro «Opciones de búsqueda» con un resumen de lo activo («con sinónimos · con aproximada · en todos los documentos»; «4 fuentes · web: 3 grupos · también en inglés»). Abierto en pantalla ancha y cerrado en el celular; se abre solo si falta elegir una fuente. En el celular, la consulta y el botón de «Buscar» van en una línea.
+- **Vocabulario:** dos pestañas («Glosario español–inglés» y «Sinónimos históricos»; patrón de pestañas con flechas, Inicio y Fin). Las dos quedan montadas: cambiar de pestaña no pierde lo escrito.
+- Texto de la biblioteca vacía: dice que los documentos se suben con el programa «Enviar a mi biblioteca» (antes, «el procesador»).
+- **Corregido al comprobar:** en tableta la ficha se salía de su columna (la columna del detalle crecía con el contenido); ahora `.detail-column` usa `minmax(0, 1fr)`.
+- **Pruebas:** 17 nuevas de Vitest (244 en total, con las de los grupos, el menú, el filtro, «Volver a la lista», las opciones y las pestañas); `tsc` y `npm run build` sin errores. Guía de uso: apartados 1, 2, 3 y 9.
+- **Comprobado en Chrome** (pila local desechable): a 1360 px y, con marcos sin las cabeceras de marco (proxy local, el producto no cambia), a 390 y 768 px: menú, ficha con «Volver a la lista», Buscar, Buscar fuentes, Vocabulario y Mis evidencias, sin desborde horizontal; pestañas fijas y posición recordada; consola sin errores.
+- **No verificado:** en un celular real (lo abre el desarrollador después de publicar) ni en Edge.

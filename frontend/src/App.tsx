@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createApi, type Api } from "./api";
 import { Library } from "./Library";
 import { Login } from "./Login";
@@ -32,6 +32,25 @@ const SECTIONS = [
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
+/** Las pestañas van en dos grupos: lo que se hace con los documentos propios y lo que se busca fuera. */
+const GROUPS: { label: string; ids: SectionId[] }[] = [
+  { label: "En mi biblioteca", ids: ["biblioteca", "buscar", "verificar", "evidencias"] },
+  { label: "En internet", ids: ["fuentes", "vocabulario"] },
+];
+
+function sectionLabel(id: SectionId): string {
+  return SECTIONS.find((s) => s.id === id)!.label;
+}
+
+/** Icono del botón «Menú»: tres líneas. */
+function MenuIcon() {
+  return (
+    <svg className="menu-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+      <path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
 export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   const [session, setSession] = useState<Session | null>(() => loadSession(storage));
   const [checking, setChecking] = useState(() => session !== null);
@@ -51,6 +70,12 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   const [vocabularyKey, setVocabularyKey] = useState(0);
   // Listas de la matriz (hoja 12, códigos, estatutos): se piden la primera vez que hacen falta.
   const [needLists, setNeedLists] = useState(false);
+  // Pantalla estrecha: las secciones van en un menú que se abre con «Menú».
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuPanel = useRef<HTMLElement>(null);
+  // Cada sección recuerda dónde estaba la página: al volver a «Buscar», los resultados siguen donde se dejaron.
+  const scrollBySection = useRef<Partial<Record<SectionId, number>>>({});
   const [lists, setLists] = useState<Lists | null>(null);
   const [listsError, setListsError] = useState<string | null>(null);
 
@@ -60,6 +85,7 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
       tokenRef.current = null;
       setSession(null);
       setChecking(false);
+      setMenuOpen(false);
       setNotice(message);
     },
     [storage],
@@ -137,11 +163,45 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
   }, [api, ready, needLists]);
 
   function show(id: SectionId) {
+    if (id !== section) scrollBySection.current[section] = window.scrollY;
     setSaving(null);
     setSection(id);
     setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
     if (id === "evidencias") setNeedLists(true);
     if (id === "vocabulario") setVocabularyKey((k) => k + 1);
+  }
+
+  // Al cambiar de sección, la página vuelve a donde estaba esa sección (arriba la primera vez).
+  useLayoutEffect(() => {
+    const target = scrollBySection.current[section] ?? 0;
+    if (window.scrollY !== target) window.scrollTo(0, target);
+  }, [section]);
+
+  // El menú se cierra con Escape (el foco vuelve a «Menú») y al tocar fuera de él.
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    }
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node;
+      if (menuPanel.current?.contains(target) || menuButton.current?.contains(target)) return;
+      setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menuOpen]);
+
+  function showFromMenu(id: SectionId) {
+    show(id);
+    setMenuOpen(false);
+    menuButton.current?.focus(); // el botón elegido desaparece con el menú
   }
 
   function startSaving(source: EvidenceSource) {
@@ -206,18 +266,69 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
             </span>
           </header>
           <nav className="tabs" aria-label="Secciones">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={s.id === section && !saving ? "tab active" : "tab"}
-                aria-current={s.id === section && !saving ? "page" : undefined}
-                onClick={() => show(s.id)}
-              >
-                {s.label}
-              </button>
+            {GROUPS.map((group, i) => (
+              <div key={group.label} className="tab-group" role="group" aria-labelledby={`tab-group-${i}`}>
+                <span className="tab-group-label" id={`tab-group-${i}`}>
+                  {group.label}
+                </span>
+                {group.ids.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={id === section && !saving ? "tab active" : "tab"}
+                    aria-current={id === section && !saving ? "page" : undefined}
+                    onClick={() => show(id)}
+                  >
+                    {sectionLabel(id)}
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
+          <div className="mobile-bar">
+            <span className="mobile-title" aria-hidden="true">
+              {saving ? "Guardar evidencia" : sectionLabel(section)}
+            </span>
+            <button
+              ref={menuButton}
+              type="button"
+              className="secondary menu-button"
+              aria-expanded={menuOpen}
+              aria-controls="menu-panel"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <MenuIcon />
+              Menú
+            </button>
+            {menuOpen && (
+              <nav ref={menuPanel} id="menu-panel" className="menu-panel" aria-label="Menú de secciones">
+                {GROUPS.map((group, i) => (
+                  <div key={group.label} className="menu-group" role="group" aria-labelledby={`menu-group-${i}`}>
+                    <span className="tab-group-label" id={`menu-group-${i}`}>
+                      {group.label}
+                    </span>
+                    {group.ids.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={id === section && !saving ? "menu-item active" : "menu-item"}
+                        aria-current={id === section && !saving ? "page" : undefined}
+                        onClick={() => showFromMenu(id)}
+                      >
+                        {sectionLabel(id)}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                <div className="menu-user">
+                  <span>{userName(session.user)}</span>
+                  <button type="button" className="secondary" onClick={logout}>
+                    Cerrar sesión
+                  </button>
+                </div>
+              </nav>
+            )}
+          </div>
           <main className="content">
             {/* Las pantallas quedan montadas y se ocultan: al volver a Buscar siguen los resultados. */}
             {saving && (
@@ -232,7 +343,6 @@ export function App({ fetchImpl, storage = window.sessionStorage }: Props) {
               />
             )}
             <div hidden={saving !== null || section !== "biblioteca"}>
-              <h1>Mi biblioteca</h1>
               <Library
                 api={api}
                 documents={documents}

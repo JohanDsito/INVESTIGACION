@@ -1,7 +1,7 @@
 // Búsqueda web en «Buscar fuentes» (CLAUDE.md §21, tarea 1): grupos de sitios, contador del mes y cupo agotado.
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sources } from "./Sources";
 import {
   ALL_SOURCE_IDS,
@@ -19,7 +19,10 @@ import {
 import { fakeApi, json } from "./testing";
 import type { SourceResult, SourcesResponse, SourceStatus, WebInfo, WebUsage } from "./types";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const ACADEMIC = SOURCES.map((s) => s.id);
 const USAGE: WebUsage = {
@@ -257,5 +260,30 @@ describe("pantalla con la búsqueda web", () => {
     const call = calls.find((c) => c.url.pathname === "/sources/search");
     expect(call?.url.searchParams.getAll("source")).toEqual([]);
     expect(screen.queryByRole("group", { name: "Web: sitios institucionales y prensa" })).toBeNull();
+  });
+});
+
+describe("opciones de «Buscar fuentes»", () => {
+  it("van en un recuadro con un resumen: fuentes, grupos de la web e idioma", async () => {
+    setup();
+    await screen.findByRole("group", { name: "Web: sitios institucionales y prensa" });
+    const box = screen.getByText(/^Opciones de búsqueda/).closest("details")!;
+    expect(box.open).toBe(true);
+    const summary = box.querySelector("summary")!;
+    expect(summary.textContent).toBe("Opciones de búsqueda: 4 fuentes · web: 3 grupos · también en inglés");
+    await userEvent.click(screen.getByRole("checkbox", { name: /ERIC/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Prensa y revistas/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Buscar también en inglés" }));
+    expect(summary.textContent).toBe("Opciones de búsqueda: 3 fuentes · web: 2 grupos · solo en español");
+  });
+
+  it("sin búsqueda web configurada el resumen no la nombra; en pantalla estrecha empieza cerrado", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+    setup(null);
+    const box = screen.getByText(/^Opciones de búsqueda/).closest("details")!;
+    expect(box.open).toBe(false);
+    expect(box.querySelector("summary")!.textContent).toBe("Opciones de búsqueda: 4 fuentes · también en inglés");
+    expect(screen.getByRole("searchbox", { name: "Tema de búsqueda" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Buscar en internet" })).toBeTruthy();
   });
 });

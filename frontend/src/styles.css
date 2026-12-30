@@ -30,6 +30,7 @@
   --ok-border: #9cc7a6;
   --ok-ink: #1e5b2e;
   --radius: 8px;
+  --nav-h: 3.75rem; /* alto de la barra de pestañas fija (y de la del celular) */
   --radius-lg: 12px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --font-text: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
@@ -272,13 +273,38 @@ label.check {
   align-items: center;
 }
 
+/* Las pestañas quedan fijas arriba al bajar por la página (el aviso del servidor va por encima). */
 .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0 1.5rem 0.75rem;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: var(--nav-h);
+  padding: 0.5rem 1.5rem;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+}
+
+.tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.tab-group + .tab-group {
+  border-left: 1px solid var(--border);
+  padding-left: 0.75rem;
+}
+
+.tab-group-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  margin-right: 0.25rem;
 }
 
 .tab {
@@ -307,6 +333,114 @@ label.check {
     background: var(--accent-soft);
     border-color: var(--accent-soft);
   }
+}
+
+/* --- Barra y menú del celular --------------------------------------------------------------- */
+/* En pantalla estrecha la marca y las pestañas no caben: una barra fija dice dónde estás y «Menú»
+   abre las secciones, agrupadas igual que las pestañas. */
+
+.mobile-bar {
+  display: none;
+}
+
+.mobile-title {
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+button.menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.menu-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 1rem;
+  max-height: calc(100vh - var(--nav-h));
+  max-height: calc(100dvh - var(--nav-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 12px 24px -16px rgb(27 29 33 / 0.35);
+  animation: menu-in 180ms var(--ease-out);
+}
+
+.menu-group {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.menu-group .tab-group-label {
+  margin: 0 0 0.125rem;
+}
+
+button.menu-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+  font-weight: 500;
+  padding: 0 0.75rem;
+}
+
+button.menu-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.menu-item:not(.active):not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--surface-2);
+    border-color: var(--surface-2);
+  }
+  button.menu-item.active:not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-soft);
+  }
+}
+
+.menu-user {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  color: var(--text-2);
+}
+
+/* --- Encabezado de cada sección ------------------------------------------------------------- */
+
+.section-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.section-head h1,
+.section-head p {
+  margin: 0;
+}
+
+.section-head p {
+  color: var(--muted);
+  max-width: 62ch;
 }
 
 .content {
@@ -466,6 +600,41 @@ div.empty .help {
   font-size: 0.9375rem;
 }
 
+.list-filter {
+  margin-bottom: 0.75rem;
+}
+
+.list-filter label {
+  margin-top: 0;
+  font-size: 0.875rem;
+}
+
+.list-filter p {
+  margin: 0.4rem 0 0;
+  font-size: 0.875rem;
+}
+
+/* «Volver a la lista»: solo en pantalla estrecha, donde la lista y el detalle van uno a la vez. */
+button.back-to-list {
+  display: none;
+}
+
+.library-page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* En pantalla ancha, la lista se desplaza sola y queda a la vista mientras se lee la ficha larga. */
+@media (min-width: 761px) {
+  .library > .doc-list {
+    position: sticky;
+    top: calc(var(--nav-h) + 1rem);
+    max-height: calc(100vh - var(--nav-h) - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .doc-meta {
   font-size: 0.8125rem;
   color: var(--text-2);
@@ -545,10 +714,6 @@ th {
   gap: 1.5rem;
 }
 
-.search-form h1 {
-  margin-bottom: 0.75rem;
-}
-
 .search-row {
   display: flex;
   flex-wrap: wrap;
@@ -580,13 +745,59 @@ th {
   margin-top: 0.25rem;
 }
 
-.doc-filter summary {
+.doc-filter summary,
+.search-options > summary {
   cursor: pointer;
   min-height: 44px;
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   color: var(--accent-ink);
   font-weight: 500;
+  list-style: none;
+}
+
+.doc-filter summary::-webkit-details-marker,
+.search-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Flecha dibujada con bordes (no un carácter): apunta a la derecha cerrada y hacia abajo abierta. */
+.doc-filter summary::before,
+.search-options > summary::before {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0 0.15rem 0 0.1rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 150ms var(--ease-out);
+}
+
+.doc-filter[open] > summary::before,
+.search-options[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.search-options {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.25rem;
+}
+
+.search-options > summary {
+  flex-wrap: wrap;
+  column-gap: 0.4rem;
+}
+
+.search-options > summary strong {
+  font-weight: 600;
+}
+
+.search-options > summary .muted {
+  font-weight: 400;
 }
 
 .doc-filter fieldset {
@@ -985,6 +1196,7 @@ button.link-back {
 
 .detail-column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* la ficha no pasa del ancho de la columna (tablas, nombres largos) */
   gap: 0.75rem;
   min-width: 0;
 }
@@ -1052,6 +1264,12 @@ button.link-back {
 @keyframes drop-in {
   from {
     transform: translateY(-100%);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    transform: translateY(-8px);
   }
 }
 
@@ -1562,8 +1780,40 @@ a.link-button.primary {
   gap: 1.5rem;
 }
 
-.vocabulary h1 {
-  margin-bottom: 0;
+.subtabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+button.subtab {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+  margin-bottom: -1px;
+  color: var(--text-2);
+  font-weight: 500;
+  padding: 0 1rem;
+}
+
+button.subtab.active {
+  color: var(--accent-ink);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.subtab:not(.active):not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--surface-2);
+    border-color: transparent;
+    border-bottom-color: var(--border-strong);
+  }
+  button.subtab.active:not(:disabled):not([aria-disabled="true"]):hover {
+    background: transparent;
+    border-color: transparent;
+    border-bottom-color: var(--accent);
+  }
 }
 
 .vocab-section {
@@ -1779,7 +2029,63 @@ button.danger {
 
 /* --- Ventana estrecha ----------------------------------------------------------------------- */
 
+/* Tableta y celular: la barra con «Menú» reemplaza la marca y las pestañas. */
+@media (max-width: 900px) {
+  .topbar,
+  .tabs {
+    display: none;
+  }
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: var(--nav-h);
+    padding: 0.5rem 1.5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .menu-panel {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
 @media (max-width: 760px) {
+  /* Lista o detalle, uno a la vez. */
+  .library.has-selection > .doc-list,
+  .evidences.has-selection .doc-list,
+  .evidences.has-selection > .filters,
+  .library > .hint {
+    display: none;
+  }
+  button.back-to-list {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+  }
+  .content {
+    padding-top: 1.25rem;
+  }
+  h1 {
+    font-size: 1.375rem;
+  }
+  /* En «Buscar» la consulta y el botón quedan en una línea. */
+  .search:not(.sources) .search-row {
+    flex-wrap: nowrap;
+  }
+  .search:not(.sources) .search-row input {
+    flex: 1 1 auto;
+  }
+  button.subtab {
+    flex: 1 1 0;
+    padding: 0.25rem 0.5rem;
+    line-height: 1.25;
+  }
+
   .vocab-item > .actions,
   .vocab-term > .actions {
     grid-column: 1 / -1;
@@ -1808,8 +2114,8 @@ button.danger {
 }
 
 @media (max-width: 480px) {
-  .topbar,
-  .tabs,
+  .mobile-bar,
+  .menu-panel,
   .content {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
