@@ -1488,6 +1488,7 @@ Si algo aquí contradice una sección anterior, manda esta sección.
 - El cliente pidió con urgencia poder subir él mismo sus documentos.
 - **Eligió el «nivel básico» de la comparativa de costos (unos USD 14,50 al mes):**
   - **Render Starter** (siempre encendido, 0,5 CPU, 512 MB);
+    - **Contratado el 30 dic. 2026** por el desarrollador, con su tarjeta (la titularidad con el cliente sigue pendiente, §10). Render cobró 1 USD al agregar la tarjeta (causa no verificada; probablemente una comprobación de la tarjeta). Comprobado desde fuera, sin sesión: `/health` 200 (`database: ok`), `/` 200, `/documents` y `/sources/search` 401. **No verificado desde fuera:** el tipo de instancia ni que ya no se apague. La base de Render (Basic-256mb) **no se creó todavía**: se crea con el plan de la mudanza.
   - **Render Postgres Basic-256mb con 5 GB**, que supone **mudar la base de Supabase a Render**. Es un paso aparte, con su propio plan, **después de la carga**.
   - El pago lo hacen el desarrollador o el cliente en el panel de Render.
 - **Cuenta propia del cliente**, decidida el 29 dic. 2026: usuario `luis.caicedo`.
