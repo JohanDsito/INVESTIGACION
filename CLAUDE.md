@@ -1534,3 +1534,88 @@ Si algo aquí contradice una sección anterior, manda esta sección.
      - La documentación lista la operación «S3 Put Object» para CORS. No dice qué permite el panel web: su guía da 404, y la de la línea de comandos solo trae un ejemplo de descarga.
      - **Hallazgo de seguridad:** la clave del `.env` local está limitada a `docs/`, pero **no a un bucket**, y tiene permisos de cuenta (`writeKeys`, `deleteKeys`, `deleteBuckets`, `writeBuckets`…), según `b2_authorize_account`. No es la clave maestra. No se sabe si la de Render es la misma. Recomendación: una clave nueva limitada al bucket `investigacion-docs` y a `docs/`, con solo `listFiles`, `readFiles`, `writeFiles` y `deleteFiles`, en el `.env` y en Render, y borrar la actual.
      - Con los topes en 0 USD, cada PDF que el servidor descarga para procesarlo gasta del cupo diario de 1 GB.
+
+## 21. Fase 2, cuarto paso — Fuentes institucionales y prensa (plan aprobado el 30 dic. 2026)
+
+Si algo aquí contradice una sección anterior, manda esta sección.
+
+**Pedido del cliente (30 dic. 2026):**
+- **Primero:** BID, MEN, ICFES, DNP, Archivo General de la Nación, FECODE, ASCUN; *El Espectador* y *El Tiempo*; *Semana*, *Semana Educación* y *Educación y Cultura* (FECODE); el **Archivo Central del MEN** (actas, normas, informes).
+- **Después:** OCDE, LLECE, DANE, Archivo del Congreso, Fundación Empresarios por la Educación, Fedesarrollo, Mesa Permanente de Concertación con los Pueblos Indígenas, REDTTU, UNICEF y UNESCO.
+- **Agregadas por el desarrollador:** SUIN-Juriscol, Gestor Normativo de Función Pública, Gaceta del Congreso, datos.gov.co y la prensa digitalizada de la Biblioteca Nacional.
+
+**Caminos:**
+- **A.** Consulta automática, solo con una vía permitida (API o catálogo abierto).
+- **B.** Ya cubierta por otra fuente (OpenAlex, LA Referencia).
+- **C.** «Buscar a mano»: enlace que abre la búsqueda del sitio con el tema escrito, en el navegador del investigador. Si el sitio no acepta el tema en el enlace, abre su buscador y lo dice.
+
+**Reglas:**
+- Lo que no se pudo leer en la página oficial se marca «no verificado».
+- Si en el futuro se aprueba un buscador web (Tavily u otro), a la bandeja entran solo título, enlace, fuente, fecha y un fragmento corto; nunca el texto completo de un artículo, y menos si es de pago.
+
+**Tareas:** 0) verificación; 1) «Buscar a mano» ampliado; 2) fuentes automáticas que pasen la verificación, una por una; 3) opcional: buscador web, decisión con los datos de la tarea 0; 4) prueba en Render y guía.
+
+**Tarea 0 (30 dic. 2026), hecha.** Solo lectura de `robots.txt` y condiciones; sin búsquedas, salvo una petición por enlace del camino C donde el `robots.txt` lo permite, y las consultas de OpenAlex pedidas (costo 0,06 USD).
+
+**Bloqueos (no se esquivan):**
+- 403 a cualquier programa: publicaciones del BID, OCDE y LLECE.
+- Cortan la conexión: SUIN-Juriscol y la página de condiciones de la UNESCO.
+- No responden: Secretaría del Senado y la biblioteca técnica del DANE.
+- Cierran el sitio a los programas de Anthropic: *El Tiempo* (ClaudeBot, Claude-Web, anthropic-ai), UNESCO y UNESDOC (ClaudeBot).
+- Todo cerrado a cualquier programa: catálogo de la Biblioteca Nacional.
+
+**Condiciones de uso leídas:**
+- **Prohíben copiar o monitorizar con programas:**
+  - DNP: «robots o spiders para copiar o monitorizar»;
+  - Gestor Normativo de Función Pública: «proceso manual o automático para capturar, monitorizar… o copiar»;
+  - *El Espectador*: prohíbe copiar, almacenar o retransmitir sin autorización;
+  - Cámara: prohíbe reproducir; permite descargar para uso personal no comercial;
+  - AGN: prohíbe reproducir o publicar sus contenidos;
+  - UNICEF: prohíbe usar su material sin permiso escrito.
+- **Permiten reutilizar:**
+  - Fedesarrollo: consulta, descarga y reproducción con fines académicos, citando la fuente; comercial, con autorización;
+  - datos.gov.co: uso libre, incluidas la extracción y la copia de los datos;
+  - BID: copia no comercial citando la fuente (el bloqueo de bots sigue);
+  - DNP: datos abiertos con CC BY 4.0.
+- **No verificado** (no se pudieron leer): OCDE, UNESCO, *Semana* (su PDF está en un almacén que cierra el `robots.txt`), *El Tiempo*, SUIN, MEN (error 500 en su página de condiciones), ICFES, FECODE, ExE, MPC, REDTTU y ASCUN (no publican condiciones en la portada).
+
+**Camino B, OpenAlex (medido con la clave):**
+- **Totales:** OCDE como editorial, 123.401 trabajos; BID, solo la colección «IDB eBooks», 1.356; UNESCO como editorial, 2.517; UNICEF, 92 en sus colecciones.
+- **Consultas:** «educación Colombia» / «calidad de la educación Colombia» / «education quality Colombia»:
+  - OCDE editorial 205 / 135 / 1.589;
+  - BID colección 210 / 184 / 250, y como institución autora 685 / 508 / 960;
+  - UNESCO editorial 5 / 2 / 13, y como institución autora 240 / 165 / 404;
+  - UNICEF colecciones 0 / 0 / 0, y como institución autora 51 / 34 / 248.
+  - La búsqueda incluye el texto completo: el recuento no mide relevancia.
+- **Documentos de la matriz (DOC-004 a DOC-013):**
+  - casi todos están, pero en inglés o como reseñas, y muchas veces sin copia gratuita conocida;
+  - no están las versiones en español del informe de la OCDE de 2016 ni del BID de 2024 (sí las inglesas);
+  - Jomtien, Dakar e Incheon aparecen sobre todo como reproducciones en revistas.
+- **Conclusión:** B ayuda con la OCDE, poco con el BID y casi nada con la UNESCO y UNICEF. Hace falta C.
+
+**Camino C, enlaces comprobados (una petición, tema «calidad de la educación»):**
+- **Abren con el tema escrito:**
+  - ICFES, FECODE, Fundación ExE y ASCUN (`/?s=`);
+  - Fedesarrollo (`/publicaciones?q=`);
+  - MPC (`/?s=`);
+  - Cámara (`/?s=`);
+  - UNICEF Colombia (`/colombia/search?query=`);
+  - datos.gov.co (`/browse?q=`);
+  - microdatos del DANE (`/index.php/catalog?sk=`).
+- **No se puede pasar el tema:** MEN (el buscador guarda el tema en una cookie).
+- **Responden pero no se pudo comprobar el resultado** (se arma en el navegador): *Semana* (`/buscador/?query=`) y *El Espectador* (`/buscador/?q=`). Nota: el lector de `robots.txt` de Python solo leyó el primer grupo de *El Espectador*, que prohíbe `/buscador/` en el segundo; se hizo una petición allí. Desde entonces esas reglas se revisan a mano.
+- **Sin comprobar** (el `robots.txt` lo impide o el sitio bloquea; los comprueba el desarrollador a mano, como la CEPAL): BID, OCDE, UNESCO y UNESDOC, LLECE, *El Tiempo*, AGN, REDTTU, repositorio de Fedesarrollo, DNP, SUIN, Gestor Normativo y Biblioteca Nacional. Senado (`leyes.senado.gov.co`): la dirección probada no da resultados.
+- **No verificado:** dónde se consulta hoy la Gaceta del Congreso en la fuente oficial (la Imprenta Nacional muestra una página genérica y la Secretaría del Senado no respondió), y la colección de prensa digitalizada de la Biblioteca Nacional.
+
+**Camino A, candidatos (sus API se verifican en la tarea 2):**
+- datos.gov.co: catálogo de Socrata; las condiciones permiten la extracción.
+- Microdatos del DANE (catálogo NADA, sin `robots.txt`).
+- Repositorio de Fedesarrollo (DSpace; el `robots.txt` cierra `/search` pero no `/server/`).
+
+**Archivo Central del MEN:** no hay consulta en línea. Los documentos internos del MEN citan el procedimiento GD-PR-07 (consulta y préstamo) y una sala de consulta. **No verificado:** cómo pedirlo hoy.
+
+**Tavily** (`docs.tavily.com` y `tavily.com/terms` y `/privacy`; `tavily.com/legal/` está cerrado a los programas):
+- **Costo:** 1.000 créditos al mes gratis, sin tarjeta; búsqueda básica 1 crédito, avanzada 2; los créditos vuelven el día 1.
+- **Consultas:** cláusula 9.2, licencia «perpetua e irrevocable» para guardar y usar lo que se envía (consultas incluidas), para mejorar sus servicios e investigar mercados. Cláusula 6.5: lo que pasa por sus funciones de IA puede usarse para entrenar modelos. Cláusula 7: puede compartir las consultas con proveedores, incluidos índices web de terceros.
+- **Uso:** cláusula 3.2, solo para fines internos.
+
