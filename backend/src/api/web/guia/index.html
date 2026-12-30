@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Guía del programa «Enviar a mi biblioteca»</title>
+<link rel="stylesheet" href="/guia-programa/archivos/guia.css">
+</head>
+<body>
+<header class="cabecera">
+  <p class="antetitulo">Sistema de apoyo a la investigación</p>
+  <h1>Guía del programa «Enviar a mi biblioteca»</h1>
+  <p class="entrada">El programa lee en tu PC los documentos PDF que eliges, también los escaneados, y los envía a tu
+  biblioteca. Después los buscas y citas desde la página web, como siempre.</p>
+</header>
+
+<nav class="indice" aria-label="Contenido de la guía">
+  <h2>Contenido</h2>
+  <ol>
+    <li><a href="#antes">Antes de empezar</a></li>
+    <li><a href="#instalar">Instalar el programa</a></li>
+    <li><a href="#entrar">Entrar</a></li>
+    <li><a href="#enviar">Enviar un documento</a></li>
+    <li><a href="#cancelar">Cancelar y continuar después</a></li>
+    <li><a href="#despues">Después de enviar</a></li>
+    <li><a href="#comprobar">Comprobar la instalación</a></li>
+    <li><a href="#cerrar">Cerrar sesión en este PC</a></li>
+    <li><a href="#actualizar">Actualizar el programa</a></li>
+    <li><a href="#desinstalar">Desinstalar el programa</a></li>
+    <li><a href="#problemas">Si algo no funciona</a></li>
+    <li><a href="#privacidad">Qué se envía y qué se guarda</a></li>
+  </ol>
+</nav>
+
+<main>
+<section id="antes">
+  <h2>1. Antes de empezar</h2>
+  <ul>
+    <li>Un PC con Windows 10 u 11 de 64 bits y conexión a internet.</li>
+    <li>Tu usuario y tu contraseña del sistema. Son los mismos de la página web.</li>
+    <li>El instalador, un archivo llamado <span class="archivo">Instalar-Enviar-a-mi-biblioteca-…exe</span>, que te
+    entrega el desarrollador. Pesa unos 44 MB.</li>
+  </ul>
+  <p>No hace falta permiso de administrador: el programa se instala solo para tu usuario de Windows.</p>
+</section>
+
+<section id="instalar">
+  <h2>2. Instalar el programa</h2>
+  <ol class="pasos">
+    <li>Abre el instalador con doble clic.</li>
+    <li>
+      <p>Puede aparecer un aviso azul de Windows: <strong>«Windows protegió su PC»</strong>. Sale porque el instalador
+      no tiene una firma digital comprada, no porque tenga un problema. Si el archivo te lo dio el desarrollador, pulsa
+      <strong>«Más información»</strong> y luego <strong>«Ejecutar de todas formas»</strong>. Si no sabes de dónde
+      salió el archivo, no lo abras y pregunta.</p>
+    </li>
+    <li>
+      <p>Lee las condiciones de uso, marca <strong>«Acepto el acuerdo»</strong> y pulsa <strong>«Siguiente»</strong>.</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/instalar-acuerdo.png" width="596" height="462" alt="Instalador en la página Acuerdo de licencia, con las condiciones de uso y la opción Acepto el acuerdo marcada.">
+      </figure>
+    </li>
+    <li>
+      <p>Deja marcado <strong>«Crear un acceso directo en el escritorio»</strong> y pulsa <strong>«Siguiente»</strong>
+      y después <strong>«Instalar»</strong>.</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/instalar-tareas.png" width="596" height="462" alt="Instalador en la página Seleccione las tareas adicionales, con la casilla Crear un acceso directo en el escritorio marcada.">
+      </figure>
+    </li>
+    <li>
+      <p>Al terminar, pulsa <strong>«Finalizar»</strong>. Con la casilla marcada, el programa se abre solo. Más
+      adelante lo abres desde el acceso directo <strong>«Enviar a mi biblioteca»</strong> del escritorio o desde el
+      menú Inicio.</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/instalar-final.png" width="596" height="462" alt="Última página del instalador: Completando la instalación de Enviar a mi biblioteca, con la casilla Abrir Enviar a mi biblioteca y el botón Finalizar.">
+      </figure>
+    </li>
+  </ol>
+
+  <h3>Si falta un componente de Microsoft</h3>
+  <p>El programa necesita un componente gratuito de Microsoft llamado «Visual C++ Redistributable». La mayoría de los
+  PC ya lo tienen. Si el tuyo no, el instalador lo dice antes de instalar nada:</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/falta-componente.png" width="410" height="369" alt="Aviso del instalador: Falta un componente de Microsoft que el programa necesita, con los pasos para instalarlo y los botones Cerrar y Abrir la página de descarga de Microsoft.">
+  </figure>
+  <ol class="pasos">
+    <li>Pulsa <strong>«Abrir la página de descarga de Microsoft»</strong>.</li>
+    <li>En esa página, descarga el archivo de la fila <strong>X64</strong> (<span class="archivo">vc_redist.x64.exe</span>),
+    ábrelo e instálalo. Windows puede pedir permiso de administrador; si no lo tienes, pide ayuda a quien administre
+    tu PC.</li>
+    <li>Vuelve a abrir el instalador de «Enviar a mi biblioteca».</li>
+  </ol>
+</section>
+
+<section id="entrar">
+  <h2>3. Entrar</h2>
+  <p>La primera vez, el programa pide tu usuario y tu contraseña. Escríbelos y pulsa <strong>«Entrar»</strong> (o la
+  tecla Intro).</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/entrar.png" width="560" height="329" alt="Pantalla Entrar del programa, con los campos Usuario y Contraseña (la contraseña se ve con puntos) y el botón Entrar.">
+  </figure>
+  <ul>
+    <li>Tu contraseña no se guarda en el PC. El programa guarda solo un acceso cifrado con la protección de Windows,
+    que sirve únicamente para enviar documentos y no abre tu biblioteca.</li>
+    <li>Ese acceso dura <strong>90 días</strong>. Cuando venza, el programa te pide entrar de nuevo.</li>
+    <li>Si te equivocas de contraseña 5 veces seguidas, hay que esperar 15 minutos antes de volver a intentarlo.</li>
+  </ul>
+</section>
+
+<section id="enviar">
+  <h2>4. Enviar un documento</h2>
+  <figure>
+    <img src="/guia-programa/archivos/img/inicio.png" width="560" height="489" alt="Pantalla Enviar un documento: la sesión con su fecha de vencimiento, el botón Elegir PDF, la ficha con sus campos y el botón Enviar.">
+  </figure>
+  <ol class="pasos">
+    <li>
+      <p>Pulsa <strong>«Elegir PDF…»</strong> y busca el documento en tu PC.</p>
+    </li>
+    <li>
+      <p>Si quieres, llena la <strong>ficha</strong>: título, autor(es) o institución, año o período y organismo,
+      institución o revista. Es opcional: también la puedes completar o corregir después en la página web, en «Mi
+      biblioteca».</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/ficha.png" width="560" height="488" alt="El programa con un PDF elegido y la ficha llena con el título y el año.">
+      </figure>
+    </li>
+    <li>
+      <p><strong>DOC_ID en tu matriz:</strong> escríbelo solo si el documento ya está en la hoja 01 de tu matriz de
+      Excel (por ejemplo, DOC-012). Si lo dejas vacío, el sistema le da el siguiente número libre.</p>
+    </li>
+    <li>
+      <p>Pulsa <strong>«Enviar»</strong>. La barra muestra la página que se está leyendo y luego el envío.</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/avance.png" width="560" height="557" alt="El programa durante un envío: barra de avance, el mensaje Procesando la página 14 de 30 (con OCR) y el botón Cancelar.">
+      </figure>
+      <p>Un documento con texto se lee en segundos. Las páginas escaneadas se leen con un lector de escaneos (OCR) y
+      tardan de 2 a 3 segundos cada una: un libro escaneado de 800 páginas puede tardar unos 40 minutos. Puedes seguir
+      usando el PC mientras tanto.</p>
+    </li>
+    <li>
+      <p>Al terminar, el programa dice con qué DOC_ID quedó el documento, cuántas páginas y cuántos fragmentos tiene.
+      Pulsa <strong>«Enviar otro»</strong> para seguir con el siguiente.</p>
+      <figure>
+        <img src="/guia-programa/archivos/img/resultado.png" width="560" height="601" alt="Resultado de un envío: Subido, con el DOC_ID, las páginas y los fragmentos, el aviso sobre el DOC_ID asignado y el botón Enviar otro.">
+      </figure>
+      <p>Si el sistema le dio un DOC_ID nuevo, el programa lo avisa. Si ese documento ya estaba en tu matriz con otro
+      DOC_ID, avisa al desarrollador para corregirlo.</p>
+    </li>
+  </ol>
+
+  <h3>Si el documento ya está en tu biblioteca</h3>
+  <p>Antes de leer nada, el programa comprueba si ese mismo PDF ya se envió. Si es así, lo dice y no lo vuelve a
+  subir:</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/ya-esta.png" width="560" height="581" alt="Mensaje del programa: Este PDF ya está en tu biblioteca, con su DOC_ID; no hace falta subirlo de nuevo.">
+  </figure>
+</section>
+
+<section id="cancelar">
+  <h2>5. Cancelar y continuar después</h2>
+  <p>Durante un envío puedes pulsar <strong>«Cancelar»</strong>, o cerrar el programa (pregunta antes). Lo ya leído se
+  conserva en el PC:</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/cancelado.png" width="560" height="677" alt="El programa después de cancelar un envío: recuadro Envío sin terminar con los botones Continuar y Descartar.">
+  </figure>
+  <ul>
+    <li><strong>«Continuar»</strong> sigue donde quedó, sin volver a leer las páginas ya leídas. También aparece al
+    abrir el programa otro día:
+      <figure>
+        <img src="/guia-programa/archivos/img/pendiente.png" width="560" height="627" alt="El programa recién abierto con el recuadro Envío sin terminar arriba, que nombra el PDF y ofrece Continuar y Descartar.">
+      </figure>
+    </li>
+    <li><strong>«Descartar»</strong> borra lo ya leído de ese documento (pregunta antes). Tendrías que enviarlo de
+    nuevo desde el principio.</li>
+    <li>Si se corta internet a mitad del envío, pasa lo mismo: vuelve a intentarlo con «Continuar». Un envío que no
+    terminó no gasta ningún DOC_ID.</li>
+  </ul>
+</section>
+
+<section id="despues">
+  <h2>6. Después de enviar</h2>
+  <ul>
+    <li>El documento aparece en la página web, en <strong>«Mi biblioteca»</strong>, y ya se puede buscar y citar.</li>
+    <li>Ahí puedes <strong>editar la ficha</strong> (título, autores, año, organismo). Eso cambia solo la ficha del
+    sistema: tu matriz de Excel no cambia.</li>
+    <li>En los escaneos, algunas páginas pueden salir marcadas <strong>«OCR por verificar»</strong>: el lector pudo
+    saltarse una línea. Antes de citar un pasaje de esas páginas, míralo en el PDF.</li>
+  </ul>
+</section>
+
+<section id="comprobar">
+  <h2>7. Comprobar la instalación</h2>
+  <p>En el menú <strong>Ayuda → Comprobar instalación</strong>, el programa revisa en unos segundos que todo lo que
+  necesita esté en su lugar: el lector de escaneos, sus idiomas y la carpeta de trabajo.</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/comprobar.png" width="560" height="488" alt="Resultado de Comprobar instalación: una lista de comprobaciones, todas marcadas como bien.">
+  </figure>
+  <p>Si algo sale mal, el mensaje dice qué hacer. Úsalo también antes de pedir ayuda: el resultado queda en el
+  registro del programa.</p>
+</section>
+
+<section id="cerrar">
+  <h2>8. Cerrar sesión en este PC</h2>
+  <p>El botón <strong>«Cerrar sesión en este PC»</strong> borra el acceso guardado y lo anula también en el servidor.
+  Úsalo si vas a dejar de usar ese PC o si otra persona lo va a usar con su propia cuenta de Windows. Para volver a
+  enviar, el programa te pedirá entrar de nuevo.</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/sesion-cerrada.png" width="560" height="367" alt="Pantalla Entrar después de cerrar la sesión, con el usuario ya escrito y el mensaje Cerraste la sesión en este PC.">
+  </figure>
+</section>
+
+<section id="actualizar">
+  <h2>9. Actualizar el programa</h2>
+  <p>Cuando haya una versión nueva, el programa lo dice al entrar o al enviar: <em>«Hay una versión nueva del
+  programa»</em>. Pide el instalador nuevo al desarrollador y ábrelo: se instala encima del anterior. Tu sesión y
+  un envío sin terminar se conservan.</p>
+</section>
+
+<section id="desinstalar">
+  <h2>10. Desinstalar el programa</h2>
+  <ol class="pasos">
+    <li>Abre <strong>Configuración → Aplicaciones → Aplicaciones instaladas</strong>.</li>
+    <li>Busca <strong>«Enviar a mi biblioteca»</strong>, pulsa los tres puntos y elige <strong>«Desinstalar»</strong>.</li>
+  </ol>
+  <p>Si hay un envío sin terminar, primero lo avisa. Pulsa <strong>«No»</strong> si quieres terminarlo antes:</p>
+  <figure>
+    <img src="/guia-programa/archivos/img/desinstalar-pendiente.png" width="411" height="183" alt="Aviso al desinstalar: hay un envío sin terminar en este programa; si desinstalas, se borra lo ya procesado. Botones Sí y No.">
+  </figure>
+  <p>Al desinstalar se cierra la sesión en el servidor y se borran del PC el acceso guardado, los envíos sin terminar
+  y el registro del programa. Los documentos ya enviados siguen en tu biblioteca.</p>
+</section>
+
+<section id="problemas">
+  <h2>11. Si algo no funciona</h2>
+  <dl class="problemas">
+    <dt>«Usuario o contraseña incorrectos.»</dt>
+    <dd>Revisa mayúsculas y la tecla Bloq Mayús. Son los mismos datos de la página web.</dd>
+    <dt>«Demasiados intentos fallidos»</dt>
+    <dd>Espera 15 minutos y vuelve a intentarlo. Si olvidaste la contraseña, pide al desarrollador que te la cambie.</dd>
+    <dt>«No se pudo conectar con el servidor» o «El servidor no está disponible en este momento»</dt>
+    <dd>Revisa internet, espera un minuto y vuelve a intentarlo. Lo ya leído no se pierde: usa «Continuar».</dd>
+    <dt>«La sesión de este PC venció o se cerró»</dt>
+    <dd>Entra de nuevo con tu usuario y tu contraseña. Un envío sin terminar se conserva.</dd>
+    <dt>«Hay una versión nueva del programa»</dt>
+    <dd>Pide el instalador nuevo al desarrollador (sección 9).</dd>
+    <dt>«El lector de escaneos (Tesseract) no arrancó»</dt>
+    <dd>Vuelve a intentarlo. Si se repite, usa Ayuda → Comprobar instalación y avisa al desarrollador.</dd>
+    <dt>Para pedir ayuda</dt>
+    <dd>Cuéntale al desarrollador qué hacías y qué mensaje salió. Si te lo pide, envíale el registro del programa:
+    escribe <span class="archivo">%LOCALAPPDATA%\processor\registro</span> en la barra de direcciones del Explorador
+    de archivos y adjunta el archivo <span class="archivo">envios.log</span>. No contiene el texto de tus documentos
+    ni tu contraseña.</dd>
+  </dl>
+</section>
+
+<section id="privacidad">
+  <h2>12. Qué se envía y qué se guarda</h2>
+  <ul>
+    <li>Se envían a tu biblioteca el PDF, su texto por página y la ficha, por una conexión cifrada.</li>
+    <li>El documento se lee en tu PC. Mientras se envía, queda una carpeta de trabajo con lo ya leído; se borra al
+    terminar bien.</li>
+    <li>El registro del programa guarda solo pasos y errores: el nombre del archivo, las páginas y el resultado. Nunca
+    el texto de los documentos, tu contraseña ni tu acceso.</li>
+  </ul>
+</section>
+</main>
+
+<footer class="pie">
+  <p>Sistema de apoyo a la investigación · Guía del programa «Enviar a mi biblioteca», versión 0.7.</p>
+</footer>
+</body>
+</html>

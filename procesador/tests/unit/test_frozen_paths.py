@@ -63,4 +63,4 @@ def test_package_version_comes_from_the_code():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert "version" not in data["project"] and "version" in data["project"]["dynamic"]
     assert data["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "processor.__version__"}
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.7.1"

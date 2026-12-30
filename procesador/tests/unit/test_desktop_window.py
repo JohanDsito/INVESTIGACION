@@ -75,7 +75,7 @@ def make(tmp_path):
     confirms = []
     infos, errors = [], []
 
-    def build(answer=True):
+    def build(answer=True, **kw):
         root = _new_root()
         root.withdraw()
         roots.append(root)
@@ -86,7 +86,9 @@ def make(tmp_path):
         app = DesktopApp(root, controller, ask_file=lambda **_: str(pdf),
                          confirm=lambda title, text: confirms.append(text) or answer, poll=False,
                          show_info=lambda title, text: infos.append((title, text)),
-                         show_error=lambda title, text: errors.append((title, text)))  # fmt: skip
+                         show_error=lambda title, text: errors.append((title, text)),
+                         work_area=kw.get("work_area", lambda: None), chrome=kw.get("chrome", lambda root: 60),
+                         scale=kw.get("scale", 1.0))  # fmt: skip
         root.update_idletasks()
         return app
 
@@ -170,8 +172,12 @@ def test_login_error_is_shown_and_the_password_cleared(make):
 def test_form_errors_are_shown_without_sending(make):
     make["sessions"].save(Session("https://api.example.org", "tok", "luis.caicedo", EXPIRES + timedelta(days=3650)))
     app = make["build"]()
+    assert not app.form_label.winfo_manager()  # sin error no ocupa un renglón vacío (visto en el Sandbox)
     app.on_send()
     assert "Elige el PDF" in app.form_message.get() and make["net"].sent == []
+    assert app.form_label.winfo_manager() == "grid"
+    app.form_message.set("")
+    assert not app.form_label.winfo_manager()
 
 
 def test_failed_send_offers_to_continue_and_a_new_window_shows_the_pending_send(make):
@@ -254,3 +260,242 @@ def test_window_errors_are_shown_and_logged(make):
     assert "Ocurrió un error inesperado (ZeroDivisionError)" in text and "detalle interno" not in text
     log = (make["base"] / "registro" / "envios.log").read_text(encoding="utf-8")
     assert "error_programa" in log and "etapa=ventana" in log and "tipo_error=ZeroDivisionError" in log
+
+
+# --- Pantallas bajas (CLAUDE.md §20, tarea 6) ----------------------------------------------------
+# Caso real (Sandbox, 29 dic. 2026): 1072×537 con barra de tareas (489 útiles); la ventana medía 557 px y
+# «Enviar», el avance y el resultado quedaban fuera de la vista.
+
+SMALL = (0, 0, 1072, 489)
+
+
+def _ancestors(widget):
+    out = []
+    while widget is not None:
+        out.append(widget)
+        widget = widget.master
+    return out
+
+
+def _show(app):
+    app.root.geometry(f"+-4000+-4000")
+    app.root.deiconify()
+    app.root.update()
+
+
+def _bottom(widget):
+    return widget.winfo_rooty() + widget.winfo_height()
+
+
+def _logged_in(make, **kw):
+    make["sessions"].save(Session("https://api.example.org", "tok", "luis.caicedo", EXPIRES + timedelta(days=3650)))
+    return make["build"](**kw)
+
+
+def test_send_progress_and_result_live_in_the_fixed_strip_and_the_sheet_in_the_scroll_area(make):
+    app = _logged_in(make)
+    for widget in (app.send_button, app.form_label, app.progress_box, app.result_box):
+        chain = _ancestors(widget)
+        assert app.footer in chain and app.sheet.inner not in chain
+    for widget in (*app.field_entries.values(), app.doc_id_entry):
+        assert app.sheet.inner in _ancestors(widget)
+    for widget in (app.logout_button, app.choose_button, app.resume_button):
+        assert app.sheet.inner not in _ancestors(widget) and app.footer not in _ancestors(widget)
+
+
+def test_the_window_opens_no_taller_than_the_usable_screen(make):
+    app = _logged_in(make, work_area=lambda: SMALL, chrome=lambda root: 60)
+    _show(app)
+    assert app.root.winfo_height() <= 489 - 60
+    assert app.sheet.scrollable()  # la ficha no cabe entera: se desplaza, y «Enviar» sigue a la vista
+    assert _bottom(app.send_button) <= app.root.winfo_rooty() + app.root.winfo_height()
+
+
+def test_in_a_short_window_send_progress_and_result_stay_visible(make):
+    app = _logged_in(make, work_area=lambda: SMALL, chrome=lambda root: 60)
+    app.root.geometry("560x400")
+    _show(app)
+    def root_bottom():  # la ventana puede crecer hasta la altura útil al aparecer el avance
+        assert app.root.winfo_height() <= 489 - 60
+        return app.root.winfo_rooty() + app.root.winfo_height()
+
+    assert _bottom(app.send_button) <= root_bottom()
+    app.on_choose()
+    app.on_send()  # la red falsa no responde hasta poll_once: el avance queda a la vista
+    app.root.update()
+    assert app.progress_box.winfo_ismapped() and _bottom(app.progress_box) <= root_bottom()
+    app.poll_once()
+    app.root.update()
+    assert app.result_box.winfo_ismapped() and _bottom(app.another_button) <= root_bottom()
+
+
+def test_a_field_error_scrolls_to_that_field_and_focuses_it(make):
+    app = _logged_in(make, work_area=lambda: SMALL, chrome=lambda root: 60)
+    app.root.geometry("560x400")
+    _show(app)
+    assert app.sheet.scrollable()  # con 400 px la ficha no cabe entera
+    app.sheet.canvas.yview_moveto(0)
+    app.on_choose()
+    app.doc_id_var.set("DOC-1")
+    app.on_send()
+    app.root.update()
+    assert "DOC_ID" in app.form_message.get() and make["net"].sent == []
+    assert app.root.focus_get() is app.doc_id_entry
+    view_top, view_bottom = app.sheet.canvas.winfo_rooty(), _bottom(app.sheet.canvas)
+    assert view_top <= app.doc_id_entry.winfo_rooty() and _bottom(app.doc_id_entry) <= view_bottom
+
+    app.doc_id_var.set("")
+    app.field_vars["title"].set("t" * 1001)
+    app.on_send()
+    app.root.update()
+    assert app.root.focus_get() is app.field_entries["title"]
+    assert app.sheet.canvas.winfo_rooty() <= app.field_entries["title"].winfo_rooty()
+
+
+def test_tab_into_a_hidden_field_brings_it_into_view(make):
+    app = _logged_in(make, work_area=lambda: SMALL, chrome=lambda root: 60)
+    app.root.geometry("560x400")
+    _show(app)
+    app.sheet.canvas.yview_moveto(0)
+    app.doc_id_entry.focus_set()
+    app.root.update()
+    assert _bottom(app.doc_id_entry) <= _bottom(app.sheet.canvas)
+
+
+def test_a_tall_window_has_no_scrollbar(make):
+    app = _logged_in(make)
+    app.root.geometry("640x900")
+    _show(app)
+    assert not app.sheet.scrollable() and not app.sheet.scrollbar.winfo_ismapped()
+
+
+def test_sizes_in_pixels_follow_the_windows_scale(make):
+    app = _logged_in(make, scale=1.25)
+    assert int(str(app.result_label.cget("wraplength"))) == round(520 * 1.25)
+
+
+BIG = (0, 0, 1360, 720)
+
+
+def _fail_once_and_wait(make, app):
+    make["net"].send_error = SendError("No se pudo subir el PDF. Vuelve a intentarlo: lo ya procesado se conserva.")
+    app.on_choose()
+    app.on_send()
+    app.poll_once()
+    app.root.update()
+
+
+def test_the_window_grows_when_the_pending_box_appears_if_the_screen_has_room(make):
+    # Visto en el Sandbox (1360×768): al aparecer «Envío sin terminar» la ficha quedaba casi sin sitio
+    # (asomaba «Título») aunque sobraba pantalla.
+    app = _logged_in(make, work_area=lambda: BIG, chrome=lambda root: 60)
+    _show(app)
+    before = app.root.winfo_height()
+    assert not app.sheet.scrollable()
+    _fail_once_and_wait(make, app)
+    assert app.pending_box.winfo_ismapped()
+    assert before < app.root.winfo_height() <= 720 - 60
+    assert not app.sheet.scrollable()  # toda la ficha a la vista otra vez
+
+
+def test_growing_never_passes_the_usable_height(make):
+    app = _logged_in(make, work_area=lambda: SMALL, chrome=lambda root: 60)
+    _show(app)
+    _fail_once_and_wait(make, app)
+    assert app.pending_box.winfo_ismapped() and app.root.winfo_height() <= 489 - 60
+    assert _bottom(app.send_button) <= app.root.winfo_rooty() + app.root.winfo_height()
+
+
+def _natural(app):
+    frame = app.send_frame if app.send_frame.winfo_manager() else app.login_frame
+    return frame.winfo_reqheight()
+
+
+def test_when_a_message_goes_away_the_window_shrinks_back(make):
+    app = _logged_in(make, work_area=lambda: BIG, chrome=lambda root: 60)
+    _show(app)
+    start = app.root.winfo_height()
+    _fail_once_and_wait(make, app)
+    assert app.root.winfo_height() > start
+    app.form_message.set("")
+    app.root.update()
+    assert app.root.winfo_height() == _natural(app)
+
+
+def test_the_height_follows_the_view_login_and_send(make):
+    # Visto en el Sandbox: tras cerrar sesión, «Entrar» quedaba en una ventana alta y casi vacía.
+    app = make["build"](work_area=lambda: BIG, chrome=lambda root: 60)
+    _show(app)
+    assert app.login_frame.winfo_manager() == "pack" and app.root.winfo_height() == _natural(app)
+    login_height = app.root.winfo_height()
+    app.username_var.set("luis.caicedo")
+    app.password_var.set("una contraseña larga")
+    app.on_login()
+    app.poll_once()
+    app.root.update()
+    assert app.send_frame.winfo_manager() == "pack" and app.root.winfo_height() == _natural(app) > login_height
+    assert not app.sheet.scrollable()
+    app.on_logout()
+    app.poll_once()
+    app.root.update()
+    # Al cerrar sesión, «Entrar» lleva el mensaje de la sesión cerrada: crece solo ese renglón.
+    assert app.login_frame.winfo_manager() == "pack" and app.login_message.get()
+    assert app.root.winfo_height() == _natural(app) > login_height
+    app.login_message.set("")
+    app.root.update()
+    assert app.root.winfo_height() == login_height
+
+
+def test_the_login_message_takes_a_line_only_when_there_is_one(make):
+    # Visto en el Sandbox: sin mensaje, «Entrar» dejaba un renglón vacío bajo el botón.
+    app = make["build"](work_area=lambda: BIG, chrome=lambda root: 60)
+    _show(app)
+    assert not app.login_label.winfo_manager()
+    empty = app.root.winfo_height()
+    assert empty == _natural(app)
+    make["net"].login_result = LoginError("Usuario o contraseña incorrectos.", status=401)
+    app.username_var.set("luis.caicedo")
+    app.password_var.set("mala")
+    app.on_login()
+    app.poll_once()
+    app.root.update()
+    assert app.login_label.winfo_manager() == "grid" and app.root.winfo_height() == _natural(app) > empty
+    app.login_message.set("")
+    app.root.update()
+    assert not app.login_label.winfo_manager() and app.root.winfo_height() == empty
+
+
+def test_when_the_pending_box_goes_away_the_window_shrinks_back(make):
+    # Visto en el Sandbox: al terminar «Continuar» quedaba un hueco vacío donde estaba el recuadro.
+    app = _logged_in(make, work_area=lambda: BIG, chrome=lambda root: 60, answer=True)
+    _show(app)
+    start = app.root.winfo_height()
+    _fail_once_and_wait(make, app)
+    app.form_message.set("")
+    app.root.update()
+    assert app.pending_box.winfo_ismapped() and app.root.winfo_height() > start
+    app.on_discard()
+    app.root.update()
+    assert app.pending_box.winfo_manager() == "" and app.root.winfo_height() == start
+
+
+def test_during_a_send_the_window_never_shrinks(make):
+    app = _logged_in(make, work_area=lambda: BIG, chrome=lambda root: 60)
+    _show(app)
+    _fail_once_and_wait(make, app)
+    app.form_message.set("")
+    app.root.update()
+    with_pending = app.root.winfo_height()
+    make["net"].send_error = None
+    app.on_resume()  # aparece el avance; el recuadro sigue hasta terminar
+    app.root.update()
+    assert app.c.sending and app.progress_box.winfo_ismapped()
+    assert app.root.winfo_height() >= with_pending
+    app.form_message.set("")  # algo se va durante el envío: no se achica
+    app.pending_box.grid_forget()
+    app._schedule_refit()
+    app.root.update()
+    assert app.root.winfo_height() >= with_pending
+    app.poll_once()  # termina: ya puede ajustarse a lo que se ve
+    app.root.update()
+    assert not app.c.sending and app.root.winfo_height() == _natural(app)

@@ -50,6 +50,8 @@ PY_COMPONENTS = {
     "programa": ("Enviar a mi biblioteca (este programa)",
                  "del desarrollador. Su arranque es de PyInstaller: GPL-2.0 o posterior, con una excepción que "
                  "permite distribuir el programa con cualquier licencia", ["pyinstaller/COPYING.txt"]),
+    "icono": ("Icono del programa (un libro con una flecha hacia arriba)",
+              "obra propia del proyecto, sin logos ni marcas de terceros (lo dibuja empaquetado/icono.py)", []),
     "python": ("Python y su biblioteca estándar", "PSF-2.0 (incluye los avisos de OpenSSL, libffi, zlib, bzip2, "
                "Tcl/Tk y otros)", ["python/LICENSE.txt"]),
     "libffi": ("libffi (de Python)", "MIT", ["python/LICENSE.txt"]),
@@ -274,6 +276,9 @@ def terms_text() -> str:
     return armar.unwrap_paragraphs((HERE / "licencias" / "CONDICIONES_DE_USO.txt").read_text(encoding="utf-8"))
 
 
+ICON = HERE.parent / "src" / "processor" / "desktop" / "icono.ico"  # obra propia (icono.py)
+
+
 def installer(app: Path, version: str) -> Path:
     terms = WORK / "CONDICIONES_DE_USO.txt"
     # Inno Setup lee el texto con BOM como UTF-8; con finales de línea de Windows
@@ -281,7 +286,7 @@ def installer(app: Path, version: str) -> Path:
     OUT.mkdir(exist_ok=True)
     say("Inno Setup")
     subprocess.run([str(find_iscc()), "/Q", f"/DAppVersion={version}", f"/DSourceDir={app}", f"/DOutputDir={OUT}",
-                    f"/DTermsFile={terms}", str(HERE / "instalador.iss")], check=True)  # fmt: skip
+                    f"/DTermsFile={terms}", f"/DIconFile={ICON}", str(HERE / "instalador.iss")], check=True)  # fmt: skip
     return OUT / f"Instalar-Enviar-a-mi-biblioteca-{version}.exe"
 
 

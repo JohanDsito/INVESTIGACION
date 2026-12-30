@@ -14,6 +14,7 @@ uvicorn, con la configuración del entorno.
   origen que la API: CORS sigue cerrado (CLAUDE.md §16).
 - Cabeceras de seguridad en todas las respuestas: CSP estricta (solo archivos propios, sin código
   en línea, sin marcos), ``nosniff``, sin ``Referer``, y HSTS cuando la petición llegó por HTTPS.
+- ``/guia-programa``: guía pública del programa del PC (``api.web.guide``), con ``X-Robots-Tag``.
 - ``Server-Timing: app;dur=…`` en cada respuesta: milisegundos dentro del servidor (consultas a
   la base incluidas), para separarlos de la red al medir (tarea 4).
 """
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from api import __version__
 from api.storage import ObjectStore, make_store
 
-from . import auth, evidences, health, library, sources, uploads, vocabulary
+from . import auth, evidences, guide, health, library, sources, uploads, vocabulary
 from .database import Database
 from .errors import install_error_handlers
 from .settings import Settings, load_settings
@@ -106,6 +107,8 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
             if name == "Content-Security-Policy" and settings.docs and path.startswith(_DOCS_PATHS):
                 continue
             response.headers[name] = value
+        if path == guide.GUIDE_PATH or path.startswith(f"{guide.GUIDE_PATH}/"):
+            response.headers["X-Robots-Tag"] = guide.NO_INDEX  # pública, pero fuera de los buscadores
         if request.headers.get("x-forwarded-proto", request.url.scheme) == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         response.headers["Server-Timing"] = f"app;dur={ms:.1f}"  # tiempo del servidor, sin la red
@@ -119,6 +122,7 @@ def create_app(settings: Settings | None = None, store: ObjectStore | None | obj
     app.include_router(evidences.router)
     app.include_router(sources.router)
     app.include_router(vocabulary.router)
+    guide.install(app)
 
     if settings.frontend_dir is not None:
         index = settings.frontend_dir / "index.html"

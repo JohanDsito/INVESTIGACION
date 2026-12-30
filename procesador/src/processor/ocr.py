@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import sys
 import unicodedata
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import pytesseract
+from packaging.version import InvalidVersion, Version  # ya la trae pytesseract (y la usa para lo mismo)
 from PIL import Image, ImageDraw, ImageFilter
 
 from processor.extract import Line, PageText
@@ -30,6 +32,26 @@ _WINDOWS_DEFAULT_EXE = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
 
 class OcrUnavailableError(RuntimeError):
     """Tesseract o sus datos de idioma no están disponibles."""
+
+
+class TesseractFailed(OcrUnavailableError):
+    """Tesseract no arrancó o terminó con un código de error al pedirle su versión o sus idiomas.
+
+    Guarda el código de salida (``returncode``; ``None`` si ni siquiera se pudo abrir, y entonces el error de
+    Windows queda encadenado) para el registro local. El mensaje no lleva rutas.
+    """
+
+    def __init__(self, returncode: int | None) -> None:
+        self.returncode = returncode
+        what = "no se pudo abrir" if returncode is None else f"no arrancó bien (código de salida {returncode})"
+        super().__init__(f"El lector de escaneos (Tesseract) {what}. Vuelve a intentarlo; si se repite, avisa "
+                         "al desarrollador.")  # fmt: skip
+
+
+# Sin ventana de consola: el programa del PC no tiene consola, y Windows abriría una para tesseract.exe.
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_LANG_LINE = re.compile(r"^[a-z_]+$")
+_languages_cache: dict[tuple[str, str | None], frozenset[str]] = {}
 
 
 @dataclass(frozen=True)
@@ -144,16 +166,76 @@ def _point_to_tesseract(tessdata_dir: Path | None) -> None:
         os.environ["TESSDATA_PREFIX"] = str(tessdata_dir)
 
 
+def _run_tesseract(argument: str, ok_codes: tuple[int, ...] = (0,)) -> str:
+    """Lanza tesseract.exe con un argumento (``--version``, ``--list-langs``) sin ventana de consola.
+
+    No se usan ``get_tesseract_version`` ni ``get_languages`` de pytesseract: no ocultan la ventana (visto en
+    Windows Sandbox: una ventana negra de tesseract.exe al empezar el primer envío) y, si Tesseract termina
+    con un código raro, dan «TesseractNotFoundError» sin decir cuál.
+    """
+    try:
+        done = subprocess.run([pytesseract.pytesseract.tesseract_cmd, argument], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW,
+                              timeout=120)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise TesseractFailed(None) from exc
+    if done.returncode not in ok_codes:
+        raise TesseractFailed(done.returncode)
+    return (done.stdout or b"").decode("utf-8", errors="replace")
+
+
+def tesseract_version() -> str:
+    """La versión de la Tesseract configurada («5.5.6»). Se la pasa también a pytesseract (ver abajo)."""
+    first = _run_tesseract("--version").splitlines()
+    parts = first[0].split() if first else []
+    version = parts[1].lstrip("v") if len(parts) > 1 else "desconocida"
+    _hand_version_to_pytesseract(version)
+    return version
+
+
+def _hand_version_to_pytesseract(version: str) -> None:
+    """``pytesseract.image_to_data`` comprueba la versión de Tesseract una vez por proceso, lanzando
+    ``tesseract --version`` sin ocultar la ventana: en el programa sin consola salía una ventana negra en la
+    primera página (visto en Windows Sandbox). Se le deja guardada la nuestra, leída sin ventana; si no se
+    entiende, se deja como estaba y la pide pytesseract (como antes). Usa la caché de ``run_once`` de
+    pytesseract 0.3.13; una prueba avisa si cambia."""
+    try:
+        parsed = Version(version)
+    except InvalidVersion:
+        return
+    pytesseract.pytesseract.get_tesseract_version._result = parsed
+
+
+def _pytesseract_has_version() -> bool:
+    cached = pytesseract.pytesseract.get_tesseract_version
+    return getattr(cached, "_result", cached) is not cached
+
+
+def tesseract_languages() -> frozenset[str]:
+    """Los idiomas de la Tesseract configurada. Se pregunta una vez por programa y carpeta de idiomas (no en
+    cada página); un fallo no se recuerda."""
+    key = (pytesseract.pytesseract.tesseract_cmd, os.environ.get("TESSDATA_PREFIX"))
+    if key not in _languages_cache:
+        lines = _run_tesseract("--list-langs", ok_codes=(0, 1)).splitlines()[1:]  # 1: Tesseract 3.x
+        _languages_cache[key] = frozenset(line.strip() for line in lines if _LANG_LINE.match(line.strip()))
+    return _languages_cache[key]
+
+
+def clear_language_cache() -> None:
+    _languages_cache.clear()
+
+
 def tesseract_info(lang: str = DEFAULT_LANG) -> TesseractInfo:
     """Qué Tesseract se usa, su versión y los idiomas que tiene (para «Comprobar instalación»)."""
     _point_to_tesseract(default_tessdata_dir())
-    return TesseractInfo(source=tesseract_source(), version=str(pytesseract.get_tesseract_version()),
-                         languages=frozenset(pytesseract.get_languages(config="")))  # fmt: skip
+    return TesseractInfo(source=tesseract_source(), version=tesseract_version(), languages=tesseract_languages())
 
 
 def _configure(lang: str, tessdata_dir: Path | None) -> None:
     _point_to_tesseract(tessdata_dir)
-    available = set(pytesseract.get_languages(config=""))
+    if not _pytesseract_has_version():
+        tesseract_version()  # antes de image_to_data, para que pytesseract no la pida con ventana
+    available = set(tesseract_languages())
     missing = [code for code in lang.split("+") if code not in available]
     if missing:
         raise OcrUnavailableError(f"Faltan los datos de idioma de Tesseract: {', '.join(missing)}")

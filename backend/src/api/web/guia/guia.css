@@ -1,0 +1,117 @@
+/* Guía del programa del PC (/guia-programa). Mismos colores que la interfaz web (frontend/src/styles.css). */
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --text: #1b1d21;
+  --muted: #5b5f66;
+  --border: #e2e2dc;
+  --accent: #1f5f8b;
+  --accent-soft: #e8eff5;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+.cabecera, .indice, main, .pie {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.cabecera { padding-top: 2.5rem; }
+
+.antetitulo {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.entrada { font-size: 1.1rem; margin: 0 0 1.5rem; }
+
+.indice {
+  margin-bottom: 1rem;
+}
+
+.indice h2 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+
+.indice ol { margin: 0; padding-left: 1.5rem; columns: 2 16rem; column-gap: 2rem; }
+
+section {
+  border-top: 1px solid var(--border);
+  padding: 1.5rem 0 0.5rem;
+  scroll-margin-top: 1rem;
+}
+
+h2 { font-size: 1.45rem; line-height: 1.3; margin: 0 0 0.75rem; }
+
+h3 { font-size: 1.15rem; margin: 1.75rem 0 0.5rem; }
+
+p { margin: 0 0 0.9rem; }
+
+ul, ol { padding-left: 1.5rem; margin: 0 0 1rem; }
+
+li { margin-bottom: 0.5rem; }
+
+.pasos > li::marker { font-weight: 600; color: var(--accent); }
+
+.pasos > li > p:last-child { margin-bottom: 0.5rem; }
+
+a { color: var(--accent); text-underline-offset: 0.15em; }
+
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+.archivo {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 0.92em;
+  background: var(--accent-soft);
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+figure { margin: 0.75rem 0 1.25rem; }
+
+figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(27, 29, 33, 0.08);
+}
+
+.problemas dt { font-weight: 600; margin-top: 1rem; }
+
+.problemas dd { margin: 0.25rem 0 0; }
+
+.pie {
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
+  padding-top: 1rem;
+  padding-bottom: 2.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media print {
+  body { background: #fff; font-size: 12pt; }
+  .indice { display: none; }
+  section { break-inside: avoid-page; }
+  figure img { box-shadow: none; }
+}

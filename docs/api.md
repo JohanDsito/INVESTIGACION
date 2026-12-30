@@ -207,6 +207,15 @@ las cuentas por confirmar con el cliente.** Guía paso a paso: `docs/guia_b2.md`
 
 ## Rutas
 
+- `GET /guia-programa`: **guía del programa del PC para el cliente, pública y sin sesión** (el aviso «hay una
+  versión nueva» del programa enlaza aquí). Solo lleva la guía: HTML, estilos y capturas hechas en Windows
+  Sandbox con un usuario de prueba, sin datos del servidor ni de usuarios. Archivos en
+  `backend/src/api/web/guia/` (datos del paquete `api.web`, para que entren con `pip install ./backend`),
+  servidos en `/guia-programa/archivos/…`. Todo lleva `X-Robots-Tag: noindex, nofollow` (y la página,
+  `<meta name="robots">`), además de las cabeceras de seguridad de siempre (CSP estricta: la página no tiene
+  código ni estilos en línea).
+  - Para que el aviso de versión nueva la enlace, en Render: `DESKTOP_GUIDE_URL` =
+    `https://<servicio>.onrender.com/guia-programa` (acción del desarrollador).
 - `GET /documents/{doc_id}/pdf`, solo con sesión web.
   - Devuelve `{"doc_id", "filename", "url", "expires_in": 300, "expires_at"}`. El enlace abre el
     PDF en el navegador (`inline`, con su nombre de archivo).

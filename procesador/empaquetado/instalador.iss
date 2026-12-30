@@ -1,5 +1,6 @@
 ; Instalador de «Enviar a mi biblioteca» (CLAUDE.md §20, tarea 5). Lo compila construir.py con ISCC:
 ;   /DAppVersion=0.7.0 /DSourceDir=<programa armado> /DOutputDir=<salida> /DTermsFile=<condiciones con BOM>
+;   /DIconFile=<icono propio del proyecto>
 ; Se instala solo para el usuario (sin administrador). No trae el paquete de Microsoft Visual C++: al
 ; abrirse comprueba que esté la versión 14.44 o más nueva y, si falta, no instala nada y lleva a la página
 ; oficial de descarga de Microsoft (decisión del 29 dic. 2026).
@@ -37,6 +38,10 @@ SolidCompression=yes
 WizardStyle=modern
 AppMutex={#AppMutexName}
 UninstallDisplayIcon={app}\{#AppExe}
+SetupIconFile={#IconFile}
+; Al terminar avisa a Windows de que cambiaron los iconos: si no, al actualizar encima el acceso
+; directo y la barra de tareas siguen con el icono guardado en su caché (visto en el Sandbox).
+ChangesAssociations=yes
 UninstallDisplayName={#AppName}
 SetupLogging=yes
 
@@ -89,8 +94,8 @@ begin
     Exit;
   Log('Falta Microsoft Visual C++ 14.44 o más nuevo: no se instala nada.');
   SetArrayLength(Labels, 2);
-  Labels[0] := 'Abrir la página de descarga de Microsoft';
-  Labels[1] := 'Cerrar';
+  Labels[0] := 'Cerrar';  // primero: es el que responde a Enter (aquí Inno no deja elegir otro)
+  Labels[1] := 'Abrir la página de descarga de Microsoft';
   if SuppressibleTaskDialogMsgBox('Falta un componente de Microsoft que el programa necesita',
       'El programa necesita «Microsoft Visual C++ Redistributable» para x64, versión 14.44 o más nueva, '
       + 'y este PC no lo tiene. No se instaló nada.' + #13#10#13#10
@@ -99,7 +104,7 @@ begin
       + '2. En la página, descarga el archivo de la fila X64 (vc_redist.x64.exe), ábrelo e instálalo. '
       + 'Windows puede pedir permiso de administrador; si no lo tienes, pide ayuda a quien administre este PC.' + #13#10
       + '3. Cuando termine, vuelve a abrir este instalador.',
-      mbError, MB_YESNO, Labels, 0, IDNO) = IDYES then
+      mbError, MB_YESNO, Labels, 0, IDYES) = IDNO then
     ShellExecAsOriginalUser('open', VcDownloadPage, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 

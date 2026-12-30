@@ -98,3 +98,33 @@ def test_real_reading_with_tesseract(tmp_path):
     report = run_check(tmp_path, log=SendLog(tmp_path / "envios.log"))
     lectura = {i.key: i for i in report.items}["lectura"]
     assert lectura.ok, lectura.detail
+
+
+def _hidden_os_error(lang):
+    # Así lo hace pytesseract: cualquier OSError al lanzar tesseract.exe se convierte en
+    # TesseractNotFoundError, y el error real queda en __context__.
+    import pytesseract
+
+    try:
+        raise PermissionError(13, "C:\\ruta\\privada\\tesseract.exe", None, 5)
+    except OSError:
+        raise pytesseract.TesseractNotFoundError()
+
+
+def test_the_log_keeps_the_real_windows_error_behind_tesseract_not_found(tmp_path):
+    # Visto al armar (2 veces, en el primer arranque tras PyInstaller): «TesseractNotFoundError» sin más.
+    report, log = _check(tmp_path, info=_hidden_os_error)
+    assert not report.ok
+    assert "tipo_error=TesseractNotFoundError" in log and "causa=PermissionError_winerror_5" in log
+    assert "ruta" not in log and "privada" not in log
+
+
+def test_tesseract_failing_to_start_is_explained_and_its_exit_code_logged(tmp_path):
+    def failing(lang):
+        raise ocr.TesseractFailed(3221225794)
+
+    report, log = _check(tmp_path, info=failing)
+    assert not report.ok
+    reader = next(item for item in report.items if item.key == "lector")
+    assert "no arrancó" in reader.detail and "TesseractFailed" not in reader.detail
+    assert "etapa=comprobacion_lector" in log and "causa=codigo_salida_3221225794_0xC0000142" in log

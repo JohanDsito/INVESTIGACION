@@ -20,7 +20,7 @@ from pathlib import Path
 from processor import __version__, ocr
 from processor.desktop import session
 from processor.samplepdf import sample_pdf, sample_words
-from processor.send import SendLog
+from processor.send import SendLog, error_cause
 
 CHECK_DIR = "comprobacion"
 MIN_READ_RATIO = 0.8  # palabras del PDF inventado que el OCR debe leer
@@ -83,7 +83,7 @@ def run_check(
         try:
             return fn()
         except Exception as exc:  # un fallo del programa se informa; no tumba la comprobación
-            errors.append((key, type(exc).__name__))
+            errors.append((key, type(exc).__name__, error_cause(exc)))
             return CheckItem(key, False, f"{label}: error inesperado del programa ({type(exc).__name__}).")
 
     # Lector de escaneos y sus idiomas
@@ -93,6 +93,10 @@ def run_check(
         nonlocal tesseract
         try:
             tesseract = info(lang)
+        except ocr.TesseractFailed as exc:  # antes que OcrUnavailableError, que la incluye
+            errors.append(("lector", type(exc).__name__, error_cause(exc)))
+            return CheckItem("lector", False, "El lector de escaneos (Tesseract) no arrancó. Vuelve a probar; si "
+                             "se repite, avisa al desarrollador.")  # fmt: skip
         except ocr.OcrUnavailableError:
             return CheckItem("lector", False, "No se encontró el lector de escaneos (Tesseract).")
         where = "incluido en el programa" if tesseract.source == "incluido" else "el instalado en este PC"
@@ -168,8 +172,8 @@ def run_check(
     else:
         summary = "Todo está listo: el programa puede procesar documentos y leer escaneos."
     if log is not None:
-        for key, name in errors:
-            log.write("error_programa", etapa=f"comprobacion_{key}", tipo_error=name)
+        for key, name, cause in errors:
+            log.write("error_programa", etapa=f"comprobacion_{key}", tipo_error=name, causa=cause)
         log.write("comprobacion", estado="fallo" if failed else "ok", etapa=failed[0].key if failed else None,
                   tesseract=tesseract.source if tesseract else "ninguno", segundos=seconds)  # fmt: skip
     return CheckReport(ok=not failed, summary=summary, items=tuple(items), seconds=seconds)

@@ -67,3 +67,22 @@ def test_log_accepts_the_new_fields(tmp_path):
     log = SendLog(tmp_path / "envios.log")
     log.write("comprobacion", estado="ok", tesseract="incluido", segundos=1.2)
     log.write("error_programa", etapa="ventana", tipo_error="ValueError")
+
+
+def test_the_window_asks_windows_for_its_real_scale_before_it_exists(monkeypatch, tmp_path):
+    # Sin esto, con la escala de Windows al 125 % o 150 % el texto se ve borroso (CLAUDE.md §20, tarea 6).
+    import tkinter
+
+    from processor.desktop import screen
+
+    order = []
+    monkeypatch.setattr(screen, "enable_dpi_awareness", lambda *a: order.append("escala") or True)
+
+    def fake_tk(*a, **kw):
+        order.append("ventana")
+        raise RuntimeError("alto aquí")
+
+    monkeypatch.setattr(tkinter, "Tk", fake_tk)
+    with pytest.raises(RuntimeError, match="alto aquí"):
+        entry.open_window(tmp_path, entry._parse([]))
+    assert order == ["escala", "ventana"]

@@ -276,3 +276,77 @@ def test_build_script_has_no_visual_cpp_package_option():
     for gone in ("--vc-redist", "check_vc_redist", "VcRedist", "PRUEBA-sin-VisualCpp"):
         assert gone not in source
     assert "unwrap_paragraphs" in source
+
+
+def test_the_visual_cpp_warning_answers_enter_with_close():
+    # Enter (o una tecla perdida) no debe abrir el navegador: el botón predeterminado es «Cerrar»
+    # (CLAUDE.md §20, tarea 6). Inno no acepta MB_DEFBUTTON2 en TaskDialogMsgBox («Invalid Buttons», visto en
+    # el Sandbox el 29 dic. 2026) y el predeterminado es el primer botón: «Cerrar» va primero (IDYES) y «Abrir
+    # la página…» segundo (IDNO); con los avisos suprimidos, la respuesta es «Cerrar».
+    iss = (EMPAQUETADO / "instalador.iss").read_text(encoding="utf-8")
+    setup = iss[iss.index("function InitializeSetup"):]
+    assert "MB_DEFBUTTON" not in setup[:setup.index("\nend;")]
+    assert "Labels[0] := 'Cerrar';" in iss
+    assert "Labels[1] := 'Abrir la página de descarga de Microsoft';" in iss
+    assert "mbError, MB_YESNO, Labels, 0, IDYES) = IDNO then" in iss
+
+
+# --- Icono propio (CLAUDE.md §20, tarea 6) ---------------------------------------------------------
+
+ICON = Path(__file__).resolve().parents[2] / "src" / "processor" / "desktop" / "icono.ico"
+ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 256}
+
+
+def _ico_sizes(data: bytes) -> set[int]:
+    import struct
+
+    reserved, kind, count = struct.unpack_from("<HHH", data, 0)
+    assert (reserved, kind) == (0, 1) and count > 0  # 1 = icono
+    sizes = set()
+    for i in range(count):
+        width, height, _colors, _res, _planes, bits, size, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        width, height = width or 256, height or 256
+        assert width == height and bits == 32 and offset + size <= len(data)
+        sizes.add(width)
+    return sizes
+
+
+def test_the_icon_has_the_sizes_windows_asks_for():
+    assert _ico_sizes(ICON.read_bytes()) == ICON_SIZES
+
+
+def test_the_icon_is_made_by_the_project_script(tmp_path):
+    import icono
+
+    out = icono.build(tmp_path / "icono.ico")
+    assert _ico_sizes(out.read_bytes()) == ICON_SIZES
+    source = (EMPAQUETADO / "icono.py").read_text(encoding="utf-8")
+    assert "obra propia" in source.lower() and "sin logos ni marcas de terceros" in source
+
+
+def test_the_icon_is_used_by_the_program_the_window_the_shortcut_and_the_installer():
+    spec = (EMPAQUETADO / "EnviarAMiBiblioteca.spec").read_text(encoding="utf-8")
+    assert "icon=ICON" in spec and '(ICON, "processor/desktop")' in spec
+    iss = (EMPAQUETADO / "instalador.iss").read_text(encoding="utf-8")
+    assert "SetupIconFile={#IconFile}" in iss
+    # Los accesos directos toman el icono del programa (IconFilename no hace falta), y la ventana lo carga.
+    app = (Path(__file__).resolve().parents[2] / "src" / "processor" / "desktop" / "app.py").read_text(encoding="utf-8")
+    assert 'with_name("icono.ico")' in app and "iconbitmap(default=" in app
+
+
+
+def test_an_update_tells_windows_to_refresh_the_icons():
+    # Visto en el Sandbox: al actualizar encima, el acceso directo y la barra de tareas seguían con el icono
+    # viejo (caché de iconos de Windows) hasta avisar del cambio. Inno avisa al terminar con esta directiva.
+    iss = (EMPAQUETADO / "instalador.iss").read_text(encoding="utf-8")
+    assert "\nChangesAssociations=yes\n" in iss
+
+
+def test_the_icon_is_in_the_inventory_as_the_projects_own_work(tmp_path):
+    import construir
+
+    root = _dist(tmp_path, KNOWN + ["_internal/processor/desktop/icono.ico"])
+    result = inventario.classify(root, conda_owner=lambda name: None)
+    assert result.unknown == [] and result.components["icono"] == ["_internal/processor/desktop/icono.ico"]
+    name, licence, _texts = construir.PY_COMPONENTS["icono"]
+    assert "obra propia" in licence

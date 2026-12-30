@@ -7,17 +7,21 @@ congela mientras procesa o sube.
 
 from __future__ import annotations
 
+import re
 import tkinter as tk
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, ttk
 
+from processor.desktop import screen
 from processor.desktop.controller import Controller, FormError, Screen
+from processor.desktop.scroll import ScrollArea
 from processor.desktop.selfcheck import CheckReport, report_text
 from processor.send import SendEvent, SendResult
 
 TITLE = "Enviar a mi biblioteca"
+ICON = Path(__file__).with_name("icono.ico")
 POLL_MS = 100
 CHECK_TITLE = "Comprobar instalación"
 WRAP = 520
@@ -47,15 +51,26 @@ class DesktopApp:
         show_info: Callable[[str, str], object] = messagebox.showinfo,
         show_error: Callable[[str, str], object] = messagebox.showerror,
         poll: bool = True,
+        work_area: Callable[[], tuple[int, int, int, int] | None] = screen.work_area,
+        chrome: Callable[[tk.Misc], int] = screen.window_chrome,
+        scale: float | None = None,
     ) -> None:
         self.root, self.c = root, controller
+        self._work_area, self._chrome = work_area, chrome
+        # Medidas en píxeles según la escala de Windows (125 %, 150 %…); las letras ya se escalan solas.
+        self.scale = scale if scale is not None else screen.ui_scale(root.winfo_fpixels("1i"))
+        self.wrap = self._px(WRAP)
         self._ask_file, self._confirm = ask_file, confirm
         self._show_info, self._show_error = show_info, show_error
         # Sin consola: un error en la ventana se dice con palabras y queda en el registro local.
         root.report_callback_exception = self._on_tk_error
         self._closing = False
         root.title(TITLE)
-        root.minsize(560, 420)
+        if ICON.is_file():
+            try:
+                root.iconbitmap(default=str(ICON))
+            except tk.TclError:  # un icono que no se puede leer no impide abrir el programa
+                pass
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
             font.nametofont(name, root=root).configure(size=11)
         style = ttk.Style(root)
@@ -70,37 +85,106 @@ class DesktopApp:
         menubar.add_cascade(label="Ayuda", menu=self.help_menu, underline=0)  # Alt+A
         root.configure(menu=menubar)
 
-        self.login_frame = ttk.Frame(root, padding=24)
-        self.send_frame = ttk.Frame(root, padding=24)
+        self.login_frame = ttk.Frame(root, padding=self._px(24))
+        self.send_frame = ttk.Frame(root, padding=(self._px(24), self._px(18), self._px(24), self._px(14)))
         self._build_login()
         self._build_send()
         if self.c.start() == Screen.SEND:
             self.show_send()
         else:
             self.show_login()
+        self._fit_to_screen()
         if poll:
             root.after(POLL_MS, self._poll)
+
+    def _px(self, pixels: int) -> int:
+        return round(pixels * self.scale)
+
+    def _show_message(self, label: ttk.Label, message: tk.StringVar) -> None:
+        """Un renglón de mensaje solo ocupa sitio si hay mensaje; la altura de la ventana lo sigue."""
+        if message.get():
+            label.grid()
+        else:
+            label.grid_remove()
+        self._schedule_refit()
+
+    def _fit_to_screen(self) -> None:
+        """Abre la ventana como mucho de la altura útil de la pantalla; lo que no cabe de la ficha se desplaza."""
+        self.root.update_idletasks()
+        width = max(self.login_frame.winfo_reqwidth(), self.send_frame.winfo_reqwidth(), self._px(560))
+        natural = self._current_frame().winfo_reqheight()
+        work = self._work_area()
+        if work is None:
+            height = natural
+            self.root.geometry(f"{width}x{height}")
+        else:
+            chrome = self._chrome(self.root)
+            left, top, right, bottom = work
+            width = min(width, right - left)
+            height = screen.fitted_height(natural, work_height=bottom - top, chrome=chrome)
+            x, y = screen.placement(width, height, chrome=chrome, work=work)
+            self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.root.minsize(min(width, self._px(480)), min(height, screen.MIN_HEIGHT))
+        self._fitted = True
+
+    def _current_frame(self) -> ttk.Frame:
+        return self.send_frame if self.send_frame.winfo_manager() else self.login_frame
+
+    def _schedule_refit(self) -> None:
+        """Ajusta la altura cuando Tk termine de colocar lo que cambió (una sola vez por tanda de cambios)."""
+        if getattr(self, "_fitted", False) and not getattr(self, "_refit_pending", False):
+            self._refit_pending = True
+            self.root.after_idle(self._refit)
+
+    def _refit(self) -> None:
+        """La altura sigue a lo que se ve: crece si aparece un recuadro (envío sin terminar, avance, resultado o
+        error) y se achica al cambiar de vista (Entrar ↔ programa) o cuando un recuadro desaparece. Nunca pasa
+        de la altura útil ni se sale por abajo. Durante un envío en curso no se achica: que no salte bajo el
+        ratón mientras se mira el avance. Visto en el Sandbox: con «Envío sin terminar» la ficha quedaba casi
+        sin sitio, y al irse el recuadro o al cerrar sesión quedaba un hueco vacío."""
+        self._refit_pending = False
+        self.root.update_idletasks()
+        match = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.root.geometry())
+        if match is None:
+            return
+        width, current, x, y = (int(v) for v in match.groups())
+        natural = self._current_frame().winfo_reqheight()
+        work = self._work_area()
+        if work is None:
+            height = natural
+        else:
+            chrome = self._chrome(self.root)
+            top, bottom = work[1], work[3]
+            height = screen.fitted_height(natural, work_height=bottom - top, chrome=chrome)
+            if y + height + chrome > bottom:
+                y = max(top, bottom - height - chrome)
+        if height < current and self.c.sending:
+            return
+        if height != current:
+            self.root.geometry(f"{width}x{height}+{x}+{y}")
 
     # --- Pantalla «Entrar» ---------------------------------------------------------------------------
 
     def _build_login(self) -> None:
         f = self.login_frame
         ttk.Label(f, text="Entrar", style="Heading.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(f, text="Usa el mismo usuario y contraseña de la página web.", wraplength=WRAP).grid(
-            row=1, column=0, sticky="w", pady=(4, 16))
+        ttk.Label(f, text="Usa el mismo usuario y contraseña de la página web.", wraplength=self.wrap).grid(
+            row=1, column=0, sticky="w", pady=(self._px(4), self._px(16)))
         ttk.Label(f, text="Usuario").grid(row=2, column=0, sticky="w")
         self.username_var = tk.StringVar(master=self.root)
         self.username_entry = ttk.Entry(f, textvariable=self.username_var, width=40)
-        self.username_entry.grid(row=3, column=0, sticky="we", pady=(2, 10))
+        self.username_entry.grid(row=3, column=0, sticky="we", pady=(self._px(2), self._px(10)))
         ttk.Label(f, text="Contraseña").grid(row=4, column=0, sticky="w")
         self.password_var = tk.StringVar(master=self.root)
         self.password_entry = ttk.Entry(f, textvariable=self.password_var, show="•", width=40)
-        self.password_entry.grid(row=5, column=0, sticky="we", pady=(2, 14))
+        self.password_entry.grid(row=5, column=0, sticky="we", pady=(self._px(2), self._px(14)))
         self.login_button = ttk.Button(f, text="Entrar", command=self.on_login)
         self.login_button.grid(row=6, column=0, sticky="w")
         self.login_message = tk.StringVar(master=self.root)
-        self.login_label = ttk.Label(f, textvariable=self.login_message, wraplength=WRAP)
-        self.login_label.grid(row=7, column=0, sticky="w", pady=(14, 0))
+        self.login_label = ttk.Label(f, textvariable=self.login_message, wraplength=self.wrap)
+        self.login_label.grid(row=7, column=0, sticky="w", pady=(self._px(14), 0))
+        self.login_label.grid_remove()  # sin mensaje no ocupa un renglón vacío (visto en el Sandbox)
+        self.login_message.trace_add("write", lambda *_: self._show_message(self.login_label, self.login_message))
         for widget in (self.username_entry, self.password_entry):
             widget.bind("<Return>", lambda _e: self.on_login())
         f.columnconfigure(0, weight=1)
@@ -117,6 +201,7 @@ class DesktopApp:
         target = self.password_entry if self.username_var.get() else self.username_entry
         self.initial_focus = target
         target.focus_set()
+        self._schedule_refit()
 
     def on_login(self) -> None:
         if self.c.busy:
@@ -135,73 +220,98 @@ class DesktopApp:
     # --- Pantalla «Enviar» ---------------------------------------------------------------------------
 
     def _build_send(self) -> None:
-        f = self.send_frame
-        f.columnconfigure(1, weight=1)
-        top = ttk.Frame(f)
-        top.grid(row=0, column=0, columnspan=3, sticky="we")
+        """Arriba, fijo: sesión, envío sin terminar y «Elegir PDF…». En medio, con desplazamiento si no cabe:
+        la ficha. Abajo, fijo y siempre a la vista: «Enviar», el mensaje de error, el avance y el resultado."""
+        px, f = self._px, self.send_frame
+        f.columnconfigure(0, weight=1)
+        f.rowconfigure(1, weight=1)
+
+        head = ttk.Frame(f)
+        head.grid(row=0, column=0, sticky="we")
+        head.columnconfigure(1, weight=1)
+        top = ttk.Frame(head)
+        top.grid(row=0, column=0, columnspan=2, sticky="we")
         top.columnconfigure(0, weight=1)
         self.session_var = tk.StringVar(master=self.root)
-        ttk.Label(top, textvariable=self.session_var, wraplength=360).grid(row=0, column=0, sticky="w")
+        ttk.Label(top, textvariable=self.session_var, wraplength=px(360)).grid(row=0, column=0, sticky="w")
         self.logout_button = ttk.Button(top, text="Cerrar sesión en este PC", command=self.on_logout)
         self.logout_button.grid(row=0, column=1, sticky="e")
 
-        self.pending_box = ttk.LabelFrame(f, text="Envío sin terminar", padding=10)
+        self.pending_box = ttk.LabelFrame(head, text="Envío sin terminar", padding=px(10))
         self.pending_var = tk.StringVar(master=self.root)
-        ttk.Label(self.pending_box, textvariable=self.pending_var, wraplength=WRAP).grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.pending_box, textvariable=self.pending_var, wraplength=self.wrap).grid(
+            row=0, column=0, columnspan=2, sticky="w")
         self.resume_button = ttk.Button(self.pending_box, text="Continuar", command=self.on_resume)
-        self.resume_button.grid(row=1, column=0, sticky="w", pady=(8, 0))
+        self.resume_button.grid(row=1, column=0, sticky="w", pady=(px(8), 0))
         self.discard_button = ttk.Button(self.pending_box, text="Descartar", command=self.on_discard)
-        self.discard_button.grid(row=1, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        self.discard_button.grid(row=1, column=1, sticky="w", padx=(px(8), 0), pady=(px(8), 0))
 
-        ttk.Label(f, text="Enviar un documento", style="Heading.TLabel").grid(row=2, column=0, columnspan=3,
-                                                                           sticky="w", pady=(16, 8))  # fmt: skip
+        ttk.Label(head, text="Enviar un documento", style="Heading.TLabel").grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(px(14), px(8)))
         self.pdf_path = ""
-        self.choose_button = ttk.Button(f, text="Elegir PDF…", command=self.on_choose)
+        self.choose_button = ttk.Button(head, text="Elegir PDF…", command=self.on_choose)
         self.choose_button.grid(row=3, column=0, sticky="w")
         self.file_var = tk.StringVar(master=self.root, value="Ningún archivo elegido.")
-        ttk.Label(f, textvariable=self.file_var, wraplength=380).grid(row=3, column=1, columnspan=2, sticky="w", padx=(10, 0))
+        ttk.Label(head, textvariable=self.file_var, wraplength=px(380)).grid(row=3, column=1, sticky="w",
+                                                                             padx=(px(10), 0))  # fmt: skip
+        ttk.Label(head, text="Ficha (opcional; la puedes completar después en la página web):",
+                  wraplength=self.wrap).grid(row=4, column=0, columnspan=2, sticky="w", pady=(px(12), px(4)))  # fmt: skip
 
-        ttk.Label(f, text="Ficha (opcional; la puedes completar después en la página web):", wraplength=WRAP).grid(
-            row=4, column=0, columnspan=3, sticky="w", pady=(14, 4))
+        background = ttk.Style(self.root).lookup("TFrame", "background") or "SystemButtonFace"
+        self.sheet = ScrollArea(f, background=background)
+        self.sheet.grid(row=1, column=0, sticky="nsew")
+        g = self.sheet.inner
+        g.columnconfigure(1, weight=1)
         self.field_vars: dict[str, tk.StringVar] = {}
         self.field_entries: dict[str, ttk.Entry] = {}
-        row = 5
+        row = 0
         for name, label, _limit in FIELDS:
-            ttk.Label(f, text=label).grid(row=row, column=0, sticky="w", pady=3)
+            ttk.Label(g, text=label).grid(row=row, column=0, sticky="w", pady=px(3))
             var = tk.StringVar(master=self.root)
-            entry = ttk.Entry(f, textvariable=var)
-            entry.grid(row=row, column=1, columnspan=2, sticky="we", padx=(10, 0), pady=3)
+            entry = ttk.Entry(g, textvariable=var)
+            entry.grid(row=row, column=1, columnspan=2, sticky="we", padx=(px(10), px(4)), pady=px(3))
             self.field_vars[name], self.field_entries[name] = var, entry
             row += 1
-        ttk.Label(f, text="DOC_ID en tu matriz").grid(row=row, column=0, sticky="w", pady=3)
+        ttk.Label(g, text="DOC_ID en tu matriz").grid(row=row, column=0, sticky="w", pady=px(3))
         self.doc_id_var = tk.StringVar(master=self.root)
-        self.doc_id_entry = ttk.Entry(f, textvariable=self.doc_id_var, width=12)
-        self.doc_id_entry.grid(row=row, column=1, sticky="w", padx=(10, 0), pady=3)
-        ttk.Label(f, text="Solo si el documento ya está en la hoja 01 (p. ej., DOC-012). Si no, el sistema le da uno.",
-                  wraplength=WRAP).grid(row=row + 1, column=0, columnspan=3, sticky="w")  # fmt: skip
+        self.doc_id_entry = ttk.Entry(g, textvariable=self.doc_id_var, width=12)
+        self.doc_id_entry.grid(row=row, column=1, sticky="w", padx=(px(10), 0), pady=px(3))
+        ttk.Label(g, text="Solo si el documento ya está en la hoja 01 (p. ej., DOC-012). Si no, el sistema le da uno.",
+                  wraplength=self.wrap).grid(row=row + 1, column=0, columnspan=3, sticky="w", pady=(0, px(4)))  # fmt: skip
+        for entry in (*self.field_entries.values(), self.doc_id_entry):  # con Tab, el campo se pone a la vista
+            entry.bind("<FocusIn>", lambda e: self.sheet.see(e.widget), add="+")
 
-        self.send_button = ttk.Button(f, text="Enviar", command=self.on_send)
-        self.send_button.grid(row=row + 2, column=0, sticky="w", pady=(14, 0))
+        self.footer = ttk.Frame(f)
+        self.footer.grid(row=2, column=0, sticky="we")
+        self.footer.columnconfigure(0, weight=1)
+        ttk.Separator(self.footer).grid(row=0, column=0, sticky="we", pady=(px(6), px(10)))
+        self.send_button = ttk.Button(self.footer, text="Enviar", command=self.on_send)
+        self.send_button.grid(row=1, column=0, sticky="w")
         self.form_message = tk.StringVar(master=self.root)
-        self.form_label = ttk.Label(f, textvariable=self.form_message, style="Error.TLabel", wraplength=WRAP)
-        self.form_label.grid(row=row + 3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.form_label = ttk.Label(self.footer, textvariable=self.form_message, style="Error.TLabel",
+                                    wraplength=self.wrap)  # fmt: skip
+        self.form_label.grid(row=2, column=0, sticky="w", pady=(px(6), 0))
+        self.form_label.grid_remove()  # sin error no ocupa un renglón vacío
+        self.form_message.trace_add("write", lambda *_: self._show_message(self.form_label, self.form_message))
 
-        self.progress_box = ttk.Frame(f)
+        self.progress_box = ttk.Frame(self.footer)
         self.progress_box.columnconfigure(0, weight=1)
         self.status_var = tk.StringVar(master=self.root)
-        ttk.Label(self.progress_box, textvariable=self.status_var, wraplength=WRAP).grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.progress_box, textvariable=self.status_var, wraplength=self.wrap).grid(
+            row=0, column=0, columnspan=2, sticky="w")
         self.progress = ttk.Progressbar(self.progress_box, mode="determinate", maximum=100)
-        self.progress.grid(row=1, column=0, sticky="we", pady=(6, 0))
+        self.progress.grid(row=1, column=0, sticky="we", pady=(px(6), 0))
         self.cancel_button = ttk.Button(self.progress_box, text="Cancelar", command=self.on_cancel)
-        self.cancel_button.grid(row=1, column=1, sticky="e", padx=(10, 0), pady=(6, 0))
+        self.cancel_button.grid(row=1, column=1, sticky="e", padx=(px(10), 0), pady=(px(6), 0))
 
-        self.result_box = ttk.Frame(f)
+        self.result_box = ttk.Frame(self.footer)
         self.result_var = tk.StringVar(master=self.root)
-        self.result_label = ttk.Label(self.result_box, textvariable=self.result_var, wraplength=WRAP, style="Ok.TLabel")
+        self.result_label = ttk.Label(self.result_box, textvariable=self.result_var, wraplength=self.wrap,
+                                      style="Ok.TLabel")  # fmt: skip
         self.result_label.grid(row=0, column=0, sticky="w")
         self.another_button = ttk.Button(self.result_box, text="Enviar otro", command=self.on_another)
-        self.another_button.grid(row=1, column=0, sticky="w", pady=(10, 0))
-        self._feedback_row = row + 4
+        self.another_button.grid(row=1, column=0, sticky="w", pady=(px(10), 0))
+        self._feedback_row = 3
 
         self._sheet_widgets = [self.choose_button, *self.field_entries.values(), self.doc_id_entry, self.send_button]
         self._form_widgets = [self.choose_button, *self.field_entries.values(), self.doc_id_entry, self.send_button,
@@ -218,15 +328,18 @@ class DesktopApp:
             self.on_another()
         self.initial_focus = self.resume_button if self.c.pending_item else self.choose_button
         self.initial_focus.focus_set()
+        self._schedule_refit()
 
     def _refresh_pending(self) -> None:
         item = self.c.pending_item
         if item is None:
             self.pending_box.grid_forget()
+            self._schedule_refit()
             return
         self.pending_var.set(f"Hay un envío sin terminar de «{Path(item.pdf_path).name}». «Continuar» sigue donde quedó; "
                              "«Descartar» borra lo ya procesado.")  # fmt: skip
-        self.pending_box.grid(row=1, column=0, columnspan=3, sticky="we", pady=(12, 0))
+        self.pending_box.grid(row=1, column=0, columnspan=2, sticky="we", pady=(self._px(12), 0))
+        self._schedule_refit()
 
     def _set_form_enabled(self, enabled: bool) -> None:
         for widget in self._form_widgets:
@@ -254,15 +367,27 @@ class DesktopApp:
             action()
         except FormError as exc:
             self.form_message.set(str(exc))
+            self._go_to_field(exc.field)
             return
         self.form_message.set("")
         self.result_box.grid_forget()
+        self._schedule_refit()
         self._set_form_enabled(False)
         self.status_var.set("Empezando…")
         self.progress.configure(value=0)
-        self.progress_box.grid(row=self._feedback_row, column=0, columnspan=3, sticky="we", pady=(14, 0))
+        self.progress_box.grid(row=self._feedback_row, column=0, sticky="we", pady=(self._px(8), 0))
+        self._schedule_refit()
         self.cancel_button.state(["!disabled"])
         self.cancel_button.focus_set()
+
+    def _go_to_field(self, field: str | None) -> None:
+        """Lleva la vista y el foco al campo con el error (la ficha puede estar desplazada)."""
+        target = {"pdf": self.choose_button, "doc_id": self.doc_id_entry, **self.field_entries}.get(field or "")
+        if target is None:
+            return
+        target.focus_set()
+        if target is not self.choose_button:
+            self.sheet.see(target)
 
     def on_cancel(self) -> None:
         self.c.cancel()
@@ -286,6 +411,7 @@ class DesktopApp:
 
     def on_another(self) -> None:
         self.result_box.grid_forget()
+        self._schedule_refit()
         for widget in self._sheet_widgets:
             widget.state(["!disabled"])
         self.pdf_path = ""
@@ -366,6 +492,7 @@ class DesktopApp:
 
     def _finish(self) -> None:
         self.progress_box.grid_forget()
+        self._schedule_refit()
         self._set_form_enabled(True)
         self._refresh_pending()
 
@@ -375,7 +502,8 @@ class DesktopApp:
         lines += [f"Aviso: {w}" for w in result.warnings]
         self.result_var.set("\n".join(lines))
         self.result_label.configure(style="Ok.TLabel")
-        self.result_box.grid(row=self._feedback_row, column=0, columnspan=3, sticky="we", pady=(14, 0))
+        self.result_box.grid(row=self._feedback_row, column=0, sticky="we", pady=(self._px(8), 0))
+        self._schedule_refit()
         for widget in self._sheet_widgets:  # hasta «Enviar otro», para no volver a enviar el mismo archivo
             widget.state(["disabled"])
         self.another_button.focus_set()

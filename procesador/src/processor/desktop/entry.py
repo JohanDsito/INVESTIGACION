@@ -24,7 +24,7 @@ from pathlib import Path
 from processor import __version__
 from processor.desktop import client, session
 from processor.desktop.selfcheck import run_check
-from processor.send import LOG_DIR, LOG_NAME, SENDS_DIR, SendLog, default_base_dir
+from processor.send import LOG_DIR, LOG_NAME, SENDS_DIR, SendLog, default_base_dir, error_cause
 from processor.upload import API_ENV
 
 DEFAULT_API_URL = "https://investigacion-y1n1.onrender.com"
@@ -120,6 +120,9 @@ def open_window(base: Path, args: argparse.Namespace) -> None:
         sessions=session.SessionStore(base / "sesion.bin"),
         pending=PendingStore(base / "pendiente.json"),
     )
+    from processor.desktop import screen
+
+    screen.enable_dpi_awareness()  # antes de crear la ventana: texto nítido con la escala de Windows
     root = tk.Tk()
     DesktopApp(root, controller)
     root.mainloop()
@@ -153,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except Exception as exc:  # noqa: BLE001 - sin consola, se dice en un cuadro y se anota
         try:
-            log.write("error_programa", etapa="inicio", tipo_error=type(exc).__name__)
+            log.write("error_programa", etapa="inicio", tipo_error=type(exc).__name__, causa=error_cause(exc))
         except OSError:
             pass
         show_fatal(APP_TITLE, f"El programa no pudo abrirse (error {type(exc).__name__}). Se anotó en el registro "

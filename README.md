@@ -110,6 +110,10 @@ Desde la raíz, en PowerShell, con el entorno `.venv`:
   página oficial de descarga de Microsoft.
 - Pruebas sin ventana del programa instalado: `EnviarAMiBiblioteca.exe --comprobar` (código de salida 0 si todo
   está bien; el detalle queda en `%LOCALAPPDATA%\processor\registro\envios.log`).
+- Si Tesseract no arranca, el registro local guarda la causa sin rutas: `causa=codigo_salida_N` (con el
+  hexadecimal si no cabe en 0–255, p. ej. `_0xC0000142`) o el error de Windows (`PermissionError_winerror_5`).
+- **Guía para el cliente:** la sirve la API en `/guia-programa`, pública y fuera de los buscadores
+  (ver [docs/api.md](docs/api.md)). Capturas en `backend/src/api/web/guia/img/`, hechas en Windows Sandbox.
 
 ## Base de datos: migraciones (backend)
 

@@ -26,6 +26,10 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# La guía del programa del PC (``/guia-programa``): Render instala el backend sin modo editable.
+"api.web" = ["guia/*.html", "guia/*.css", "guia/img/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"

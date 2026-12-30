@@ -28,6 +28,7 @@ BINARY_SUFFIXES = (".dll", ".exe", ".pyd")
 # (patrón, componente); gana la primera regla que coincide. En fnmatch, «*» cruza carpetas.
 RULES: tuple[tuple[str, str], ...] = (
     ("enviaramibiblioteca.exe", "programa"),
+    ("_internal/processor/desktop/icono.ico", "icono"),
     ("_internal/pil/*.pyd", "pillow"),
     ("_internal/pypdfium2/*", "pypdfium2"),
     ("_internal/pypdfium2_raw/*", "pypdfium2"),

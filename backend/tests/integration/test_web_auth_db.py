@@ -17,7 +17,9 @@ pytestmark = pytest.mark.postgres
 
 PW = "clave de prueba larga"
 # "/" es la página de la interfaz (sin texto de documentos), si está compilada.
-OPEN_ROUTES = {("GET", "/health"), ("POST", "/auth/login"), ("POST", "/auth/desktop/login"), ("GET", "/")}
+# "/guia-programa" es la guía pública del programa del PC (sin datos).
+OPEN_ROUTES = {("GET", "/health"), ("POST", "/auth/login"), ("POST", "/auth/desktop/login"), ("GET", "/"),
+               ("GET", "/guia-programa")}
 
 
 @pytest.fixture

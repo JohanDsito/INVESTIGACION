@@ -31,7 +31,8 @@ from processor.desktop import client
 from processor.desktop.pending import Pending, PendingStore
 from processor.desktop.session import Session, SessionStore
 from processor.desktop.selfcheck import CheckReport, failed_report, run_check
-from processor.send import LOG_DIR, LOG_NAME, SENDS_DIR, SendCancelled, SendError, SendLog, clean_metadata, send
+from processor.send import (LOG_DIR, LOG_NAME, SENDS_DIR, SendCancelled, SendError, SendLog, clean_metadata, error_cause,
+                            send)
 
 DOC_ID = re.compile(r"^DOC-\d{3,}$")
 
@@ -42,7 +43,14 @@ class Screen(str, Enum):
 
 
 class FormError(Exception):
-    """Un dato del formulario no sirve; se dice antes de conectar."""
+    """Un dato del formulario no sirve; se dice antes de conectar.
+
+    ``field``: el campo que falla (``pdf``, ``doc_id`` o uno de la ficha), para llevar la vista y el foco a él.
+    """
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 def _thread(fn: Callable[[], None]) -> None:
@@ -87,7 +95,7 @@ class Controller:
     def log_error(self, stage: str, error: BaseException) -> None:
         """Anota un error inesperado: solo la etapa y el tipo (el mensaje podría llevar datos)."""
         try:
-            self._log.write("error_programa", etapa=stage, tipo_error=type(error).__name__)
+            self._log.write("error_programa", etapa=stage, tipo_error=type(error).__name__, causa=error_cause(error))
         except OSError:
             pass  # sin disco no hay registro; la ventana igual lo dice
 
@@ -155,16 +163,18 @@ class Controller:
             raise FormError("Entra con tu usuario y contraseña antes de enviar.")
         pdf_path = (pdf_path or "").strip()
         if not pdf_path:
-            raise FormError("Elige el PDF que quieres enviar.")
+            raise FormError("Elige el PDF que quieres enviar.", "pdf")
         if not Path(pdf_path).is_file():
-            raise FormError(f"No existe el archivo: {pdf_path}")
-        try:
-            form = clean_metadata(metadata)
-        except SendError as exc:
-            raise FormError(str(exc)) from None
+            raise FormError(f"No existe el archivo: {pdf_path}", "pdf")
+        for key, value in (metadata or {}).items():  # campo por campo, para decir cuál falla
+            try:
+                clean_metadata({key: value})
+            except SendError as exc:
+                raise FormError(str(exc), key) from None
+        form = clean_metadata(metadata)
         doc = (doc_id or "").strip().upper() or None
         if doc is not None and not DOC_ID.match(doc):
-            raise FormError("El DOC_ID debe ser DOC- seguido de 3 o más dígitos (por ejemplo, DOC-012).")
+            raise FormError("El DOC_ID debe ser DOC- seguido de 3 o más dígitos (por ejemplo, DOC-012).", "doc_id")
         return pdf_path, form, doc
 
     def send(self, pdf_path: str, metadata: dict, doc_id: str | None) -> None:

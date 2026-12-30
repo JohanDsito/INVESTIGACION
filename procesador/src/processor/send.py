@@ -54,8 +54,36 @@ LOG_MAX_BYTES = 1_000_000
 # Campos que el registro acepta. Cualquier otro es un error de programación (lista cerrada).
 LOG_FIELDS = frozenset({
     "archivo", "huella", "paginas", "ocr", "reutilizadas", "fallidas", "fragmentos", "segundos",
-    "estado", "doc_id", "error", "tipo_error", "etapa", "tesseract",
+    "estado", "doc_id", "error", "tipo_error", "causa", "etapa", "tesseract",
 })  # fmt: skip
+
+
+def error_cause(exc: BaseException) -> str | None:
+    """El error del sistema que hay detrás de ``exc`` (p. ej. «PermissionError_winerror_5»), o ``None``.
+
+    Para el registro local: solo el tipo y el número, nunca el mensaje ni la ruta. Mira también los
+    errores encadenados, porque algunas bibliotecas los esconden (pytesseract convierte cualquier
+    ``OSError`` al lanzar Tesseract en ``TesseractNotFoundError``).
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        code = getattr(current, "returncode", None)
+        if isinstance(code, int):  # un programa que terminó con error (Tesseract)
+            unsigned = code & 0xFFFFFFFF
+            return f"codigo_salida_{code}" + (f"_0x{unsigned:08X}" if not 0 <= code <= 255 else "")
+        if isinstance(current, OSError):
+            winerror = getattr(current, "winerror", None)
+            if winerror is not None:
+                return f"{type(current).__name__}_winerror_{winerror}"
+            if current.errno is not None:
+                return f"{type(current).__name__}_errno_{current.errno}"
+            # sin número (p. ej. TesseractNotFoundError, que también es OSError): seguir buscando
+        current = current.__cause__ or current.__context__
+    return None
+
+
 # La ficha, con los mismos límites que la API (``api.library.FORM_FIELDS``).
 FORM_FIELDS = {"title": ("título", 1000), "authors": ("autores", 500), "year_period": ("año o período", 100),
                "institution": ("institución", 500)}  # fmt: skip
@@ -270,8 +298,8 @@ def send(
                   fragmentos=result.chunks, segundos=elapsed())  # fmt: skip
         if _remove_work_dir(base, work):
             log.write("carpeta_borrada", huella=sha[:12])
-        message = (f"Subido: {result.doc_id} · {spanish_number(result.pages)} páginas · "
-                   f"{spanish_number(result.chunks)} fragmentos.")
+        message = (f"Subido: {result.doc_id} · {spanish_count(result.pages, 'página', 'páginas')} · "
+                   f"{spanish_count(result.chunks, 'fragmento', 'fragmentos')}.")
         emit(SendEvent("done", message))
         return SendResult(result.status, result.doc_id, message, result.pages, result.chunks,
                           result.warnings, process)  # fmt: skip
@@ -317,6 +345,11 @@ def _page_event(event: ProgressEvent) -> SendEvent:
 def spanish_number(value: int) -> str:
     """Un número entero con el punto de los miles, como en español (1.968)."""
     return f"{value:,}".replace(",", ".")
+
+
+def spanish_count(value: int, singular: str, plural: str) -> str:
+    """«1 fragmento», «2 páginas», «1.968 fragmentos»."""
+    return f"{spanish_number(value)} {singular if value == 1 else plural}"
 
 
 def _mb(size: int) -> str:

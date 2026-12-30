@@ -17,6 +17,7 @@ from processor.send import (
     SendError,
     SendLog,
     default_base_dir,
+    spanish_count,
     spanish_number,
     send,
     work_dir_for,
@@ -33,7 +34,7 @@ def pdf(tmp_path) -> Path:
 
 
 def test_version_is_0_7_0():
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.7.1"
 
 
 # --- Cancelar entre páginas -----------------------------------------------------------------------
@@ -42,6 +43,13 @@ def test_version_is_0_7_0():
 def test_numbers_use_the_spanish_thousands_separator():
     assert [spanish_number(n) for n in (7, 604, 1968, 1051, 66969, 1234567)] == [
         "7", "604", "1.968", "1.051", "66.969", "1.234.567"]
+
+
+def test_counts_agree_in_number():
+    # Visto en el Sandbox: «Subido: DOC-906 · 2 páginas · 1 fragmentos.»
+    assert spanish_count(1, "fragmento", "fragmentos") == "1 fragmento"
+    assert spanish_count(0, "página", "páginas") == "0 páginas"
+    assert spanish_count(1968, "fragmento", "fragmentos") == "1.968 fragmentos"
 
 
 def test_cancel_stops_between_pages_and_the_next_run_resumes(pdf, tmp_path):
@@ -146,3 +154,18 @@ def test_unreachable_api_is_logged_without_secrets(pdf, tmp_path):
     log = (tmp_path / "registro" / "envios.log").read_text(encoding="utf-8")
     assert "| inicio |" in log and "| error |" in log
     assert token not in log and "Título que no va" not in log
+
+
+def test_error_cause_names_the_os_error_without_its_message_or_path():
+    from processor.send import error_cause
+
+    try:
+        try:
+            raise FileNotFoundError(2, "C:\\Users\\alguien\\x.exe", None, 2)
+        except OSError:
+            raise RuntimeError("envoltorio")
+    except RuntimeError as exc:
+        wrapped = exc
+    assert error_cause(wrapped) == "FileNotFoundError_winerror_2"
+    assert error_cause(PermissionError(13, "x")) == "PermissionError_errno_13"
+    assert error_cause(ValueError("texto del documento")) is None

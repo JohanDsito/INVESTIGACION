@@ -155,6 +155,23 @@ def test_the_form_is_checked_before_sending(env):
     assert f.send_calls == []
 
 
+def test_a_form_error_says_which_field_fails(env):
+    # La ventana lleva la vista y el foco a ese campo (CLAUDE.md §20, tarea 6).
+    c = _logged(env)
+    cases = [(("", {}, ""), "pdf"), ((str(env["base"] / "no.pdf"), {}, ""), "pdf"),
+             ((str(env["pdf"]), {"authors": "a" * 501}, ""), "authors"),
+             ((str(env["pdf"]), {"title": "bien", "institution": "i" * 501}, ""), "institution"),
+             ((str(env["pdf"]), {}, "DOC-12"), "doc_id")]  # fmt: skip
+    for args, field in cases:
+        with pytest.raises(FormError) as caught:
+            c.send(*args)
+        assert caught.value.field == field
+    c.sending = True
+    with pytest.raises(FormError) as caught:
+        c.send(str(env["pdf"]), {}, "")
+    assert caught.value.field is None  # no es de un campo
+
+
 def test_a_failed_send_keeps_the_pending_item_and_resume_reuses_it(env):
     c, f = _logged(env), env["f"]
     f.send_error = SendError("No se pudo subir el PDF. Vuelve a intentarlo: lo ya procesado se conserva.")
