@@ -14,10 +14,12 @@ from pathlib import Path
 from tkinter import filedialog, font, messagebox, ttk
 
 from processor.desktop.controller import Controller, FormError, Screen
+from processor.desktop.selfcheck import CheckReport, report_text
 from processor.send import SendEvent, SendResult
 
-TITLE = "Enviar documentos a mi biblioteca"
+TITLE = "Enviar a mi biblioteca"
 POLL_MS = 100
+CHECK_TITLE = "Comprobar instalación"
 WRAP = 520
 MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
           "noviembre", "diciembre")  # fmt: skip
@@ -42,10 +44,15 @@ class DesktopApp:
         *,
         ask_file: Callable[..., str] = filedialog.askopenfilename,
         confirm: Callable[[str, str], bool] = messagebox.askyesno,
+        show_info: Callable[[str, str], object] = messagebox.showinfo,
+        show_error: Callable[[str, str], object] = messagebox.showerror,
         poll: bool = True,
     ) -> None:
         self.root, self.c = root, controller
         self._ask_file, self._confirm = ask_file, confirm
+        self._show_info, self._show_error = show_info, show_error
+        # Sin consola: un error en la ventana se dice con palabras y queda en el registro local.
+        root.report_callback_exception = self._on_tk_error
         self._closing = False
         root.title(TITLE)
         root.minsize(560, 420)
@@ -56,6 +63,12 @@ class DesktopApp:
         style.configure("Error.TLabel", foreground="#9B1C1C")
         style.configure("Ok.TLabel", foreground="#1F5F2B")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        menubar = tk.Menu(root)
+        self.help_menu = tk.Menu(menubar, tearoff=False)
+        self.help_menu.add_command(label="Comprobar instalación", command=self.on_check)
+        menubar.add_cascade(label="Ayuda", menu=self.help_menu, underline=0)  # Alt+A
+        root.configure(menu=menubar)
 
         self.login_frame = ttk.Frame(root, padding=24)
         self.send_frame = ttk.Frame(root, padding=24)
@@ -298,6 +311,19 @@ class DesktopApp:
             self._closing = True
             self.on_cancel()
 
+    def on_check(self) -> None:
+        try:
+            self.c.check()
+        except FormError as exc:
+            self._show_info(CHECK_TITLE, str(exc))
+            return
+        self.help_menu.entryconfigure(0, state="disabled", label="Comprobando la instalación…")
+
+    def _on_tk_error(self, exc_type, exc, tb) -> None:
+        self.c.log_error("ventana", exc if isinstance(exc, BaseException) else exc_type())
+        self._show_error(TITLE, f"Ocurrió un error inesperado ({exc_type.__name__}). Se anotó en el registro del "
+                                "programa. Si se repite, avisa al desarrollador.")  # fmt: skip
+
     # --- Lo que llega del hilo de trabajo ----------------------------------------------------------
 
     def _poll(self) -> None:
@@ -311,6 +337,10 @@ class DesktopApp:
             if self._closing and not self.c.sending:
                 self.root.destroy()
                 return
+
+    def _on_checked(self, report: CheckReport) -> None:
+        self.help_menu.entryconfigure(0, state="normal", label="Comprobar instalación")
+        (self._show_info if report.ok else self._show_error)(CHECK_TITLE, report_text(report))
 
     def _on_login_ok(self, _session) -> None:
         self.login_message.set("")

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "processor"
-version = "0.1.0"
+dynamic = ["version"]  # de processor.__version__ (una sola fuente)
 description = "Procesador local: texto por página, OCR, página impresa y fragmentos."
 requires-python = ">=3.12"
 dependencies = [
@@ -14,6 +14,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Solo para armar el instalador del programa del PC (CLAUDE.md §20, tarea 5); no va dentro del programa,
+# salvo el arranque de PyInstaller (GPL-2.0 con excepción que permite distribuirlo con cualquier licencia).
+build = ["pyinstaller==6.22.3"]
+
+[tool.setuptools.dynamic]
+version = {attr = "processor.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

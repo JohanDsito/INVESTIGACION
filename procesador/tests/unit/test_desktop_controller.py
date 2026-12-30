@@ -248,3 +248,79 @@ def test_logout_without_network_removes_the_file_anyway_and_says_so(env):
     [(kind, text)] = c.drain()
     assert kind == "logged_out" and "no se pudo avisar al servidor" in text
     assert env["sessions"].load() is None and c.screen == Screen.LOGIN
+
+
+# --- Errores inesperados y «Comprobar instalación» (tarea 5) ----------------------------------------
+
+
+def _with_log(env):
+    from processor.send import SendLog
+
+    log = SendLog(env["base"] / "registro" / "envios.log")
+    env["c"]._log = log
+    return env["base"] / "registro" / "envios.log"
+
+
+def test_unexpected_login_error_is_shown_and_logged(env):
+    c, f = env["c"], env["f"]
+    log = _with_log(env)
+    c.start()
+    f.login_result = RuntimeError("detalle interno")
+    c.login("luis.caicedo", "una contraseña larga")
+    (kind, message), = c.drain()
+    assert kind == "login_failed" and "Error inesperado del programa (RuntimeError)" in message
+    assert not c.busy
+    text = log.read_text(encoding="utf-8")
+    assert "etapa=entrar" in text and "tipo_error=RuntimeError" in text and "detalle interno" not in text
+
+
+def test_unexpected_logout_error_still_closes_on_this_pc(env):
+    c, f = env["c"], env["f"]
+    log = _with_log(env)
+    env["sessions"].save(_session())
+    c.start()
+    f.logout_error = RuntimeError("x")
+    c.logout()
+    assert kinds(c.drain()) == ["logged_out"]
+    assert c.session is None and c.screen == Screen.LOGIN
+    assert "etapa=cerrar_sesion" in log.read_text(encoding="utf-8")
+
+
+def test_unexpected_send_error_is_logged(env):
+    c, f = env["c"], env["f"]
+    log = _with_log(env)
+    env["sessions"].save(_session())
+    c.start()
+    f.send_error = KeyError("y")
+    c.send(str(env["pdf"]), {}, None)
+    assert kinds(c.drain())[-1] == "send_failed"
+    assert "etapa=envio" in log.read_text(encoding="utf-8") and "tipo_error=KeyError" in log.read_text(encoding="utf-8")
+
+
+def test_check_runs_in_the_worker_and_reports(env):
+    c = env["c"]
+    reports = []
+    c._check_fn = lambda base, log: reports.append(base) or "informe"
+    c.check()
+    assert c.drain() == [("checked", "informe")] and reports == [env["base"]]
+    assert not c.checking
+
+
+def test_check_is_refused_during_a_send(env):
+    c = env["c"]
+    c.sending = True
+    with pytest.raises(FormError, match="Espera a que termine el envío"):
+        c.check()
+
+
+def test_unexpected_check_error_is_reported(env):
+    c = env["c"]
+    _with_log(env)
+
+    def boom(base, log):
+        raise OSError("disco")
+
+    c._check_fn = boom
+    c.check()
+    (kind, report), = c.drain()
+    assert kind == "checked" and not report.ok and "OSError" in report.summary

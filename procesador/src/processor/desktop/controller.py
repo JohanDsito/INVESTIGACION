@@ -7,6 +7,10 @@ cada 100 ms a ``drain()``, que devuelve lo que pasó en el hilo de trabajo como 
 - ``progress`` (SendEvent) · ``sent`` (SendResult) · ``send_failed`` (mensaje) · ``cancelled`` (mensaje)
 - ``expired`` (mensaje): la sesión venció o se cerró; vuelve a «Entrar» y el envío queda pendiente
 - ``logged_out`` (mensaje)
+- ``checked`` (CheckReport): resultado de «Comprobar instalación»
+
+Un error inesperado del programa no se pierde: se dice en la ventana y queda en el registro local
+(solo la etapa y el tipo de error, sin mensajes que podrían llevar datos).
 
 El trabajo lento (red, procesar) corre en otro hilo (``run``); el estado se cambia solo en ``drain``,
 desde el hilo de la ventana.
@@ -26,7 +30,8 @@ from pathlib import Path
 from processor.desktop import client
 from processor.desktop.pending import Pending, PendingStore
 from processor.desktop.session import Session, SessionStore
-from processor.send import SENDS_DIR, SendCancelled, SendError, clean_metadata, send
+from processor.desktop.selfcheck import CheckReport, failed_report, run_check
+from processor.send import LOG_DIR, LOG_NAME, SENDS_DIR, SendCancelled, SendError, SendLog, clean_metadata, send
 
 DOC_ID = re.compile(r"^DOC-\d{3,}$")
 
@@ -58,6 +63,8 @@ class Controller:
         send_fn: Callable[..., object] = send,
         run: Callable[[Callable[[], None]], None] = _thread,
         device_name: str | None = None,
+        log: SendLog | None = None,
+        check_fn: Callable[..., CheckReport] = run_check,
     ) -> None:
         self.base_dir = Path(base_dir)
         self.api_url = api_url
@@ -73,6 +80,16 @@ class Controller:
         self.pending_item: Pending | None = None
         self.sending = False
         self.busy = False  # entrando o cerrando sesión
+        self.checking = False  # «Comprobar instalación» en curso
+        self._log = log or SendLog(self.base_dir / LOG_DIR / LOG_NAME)
+        self._check_fn = check_fn
+
+    def log_error(self, stage: str, error: BaseException) -> None:
+        """Anota un error inesperado: solo la etapa y el tipo (el mensaje podría llevar datos)."""
+        try:
+            self._log.write("error_programa", etapa=stage, tipo_error=type(error).__name__)
+        except OSError:
+            pass  # sin disco no hay registro; la ventana igual lo dice
 
     # --- Inicio y sesión -------------------------------------------------------------------------
 
@@ -99,6 +116,11 @@ class Controller:
             except client.LoginError as exc:
                 self._queue.put(("login_failed", str(exc)))
                 return
+            except Exception as exc:  # error del programa: se dice y se anota
+                self.log_error("entrar", exc)
+                self._queue.put(("login_failed", f"Error inesperado del programa ({type(exc).__name__}). "
+                                 "Vuelve a intentarlo; si se repite, avisa al desarrollador."))  # fmt: skip
+                return
             self._queue.put(("login_ok", session))
 
         self._run(work)
@@ -112,7 +134,9 @@ class Controller:
         def work() -> None:
             try:
                 self._logout_fn(self.api_url, token, app_version=self.app_version)
-            except client.LoginError:
+            except Exception as exc:
+                if not isinstance(exc, client.LoginError):
+                    self.log_error("cerrar_sesion", exc)
                 self._queue.put(("logged_out", "Cerraste la sesión en este PC, pero no se pudo avisar al servidor "
                                  "(sin conexión). El acceso guardado se borró de este PC."))  # fmt: skip
                 return
@@ -125,6 +149,8 @@ class Controller:
     def _check(self, pdf_path: str, metadata: dict, doc_id: str | None) -> tuple[str, dict, str | None]:
         if self.sending:
             raise FormError("Ya hay un envío en curso: espera a que termine o cancélalo.")
+        if self.checking:
+            raise FormError("Espera a que termine la comprobación de la instalación.")
         if self.session is None:
             raise FormError("Entra con tu usuario y contraseña antes de enviar.")
         pdf_path = (pdf_path or "").strip()
@@ -171,6 +197,7 @@ class Controller:
             except SendError as exc:
                 self._queue.put(("expired" if exc.status == 401 else "send_failed", str(exc)))
             except Exception as exc:  # error del programa: la ventana no se cae y lo dice
+                self.log_error("envio", exc)
                 self._queue.put(("send_failed", f"Error inesperado del programa ({type(exc).__name__}). "
                                  "Lo ya procesado se conserva; si se repite, avisa al desarrollador."))  # fmt: skip
             else:
@@ -181,6 +208,25 @@ class Controller:
     def cancel(self) -> None:
         if self.sending:
             self._stop.set()
+
+    # --- Comprobar instalación -----------------------------------------------------------------------
+
+    def check(self) -> None:
+        if self.sending:
+            raise FormError("Espera a que termine el envío para comprobar la instalación.")
+        if self.checking:
+            return
+        self.checking = True
+
+        def work() -> None:
+            try:
+                report = self._check_fn(self.base_dir, log=self._log)
+            except Exception as exc:
+                self.log_error("comprobacion", exc)
+                report = failed_report(exc)
+            self._queue.put(("checked", report))
+
+        self._run(work)
 
     def discard_pending(self) -> None:
         """Olvida el envío sin terminar y borra lo procesado (la carpeta de envíos a medias)."""
@@ -226,6 +272,8 @@ class Controller:
             self._pending.clear()
             self.pending_item = None
             self._remove_sends()  # sin envíos a medias: no queda nada procesado en el PC
+        elif kind == "checked":
+            self.checking = False
         elif kind in ("send_failed", "cancelled"):
             self.sending = False
         elif kind == "expired":

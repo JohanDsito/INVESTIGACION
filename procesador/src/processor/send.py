@@ -54,7 +54,7 @@ LOG_MAX_BYTES = 1_000_000
 # Campos que el registro acepta. Cualquier otro es un error de programación (lista cerrada).
 LOG_FIELDS = frozenset({
     "archivo", "huella", "paginas", "ocr", "reutilizadas", "fallidas", "fragmentos", "segundos",
-    "estado", "doc_id", "error", "tipo_error", "etapa",
+    "estado", "doc_id", "error", "tipo_error", "etapa", "tesseract",
 })  # fmt: skip
 # La ficha, con los mismos límites que la API (``api.library.FORM_FIELDS``).
 FORM_FIELDS = {"title": ("título", 1000), "authors": ("autores", 500), "year_period": ("año o período", 100),

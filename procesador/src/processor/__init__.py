@@ -1,3 +1,3 @@
 """Procesador local de documentos del sistema de apoyo a la investigación."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

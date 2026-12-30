@@ -89,6 +89,28 @@ $env:PROCESSOR_API_URL = "https://…"   # o en el .env de la carpeta actual
   interrumpido queda en `pendiente.json` y la ventana ofrece «Continuar» o «Descartar».
 - Usa la API publicada en Render, salvo que `PROCESSOR_API_URL` diga otra (p. ej. `http://127.0.0.1:8000` en pruebas).
 
+## Programa del PC del cliente: armar el instalador
+
+Desde la raíz, en PowerShell, con el entorno `.venv`:
+
+```powershell
+.venv\Scripts\python -m pip install -e "procesador[build]"
+.venv\Scripts\python procesador\empaquetado\construir.py            # programa e instalador
+.venv\Scripts\python procesador\empaquetado\construir.py --sin-instalador
+```
+
+- Necesita Inno Setup 6 (instalado solo para el usuario sirve) y los idiomas de Tesseract en
+  `%LOCALAPPDATA%\processor\tessdata` (o `--tessdata`). Descarga micromamba y los paquetes de conda-forge de
+  `procesador/empaquetado/tesseract.lock` y comprueba la huella de cada uno.
+- Lo generado va en `procesador/empaquetado/.trabajo/` y el instalador en `procesador/empaquetado/salida/`
+  (fuera de git).
+- El armado se detiene si un archivo no tiene licencia, si falla «Comprobar instalación» del programa armado o si
+  cambia una huella.
+- El instalador no trae Microsoft Visual C++: si al PC le falta (14.44 o más nueva), no instala nada y ofrece abrir la
+  página oficial de descarga de Microsoft.
+- Pruebas sin ventana del programa instalado: `EnviarAMiBiblioteca.exe --comprobar` (código de salida 0 si todo
+  está bien; el detalle queda en `%LOCALAPPDATA%\processor\registro\envios.log`).
+
 ## Base de datos: migraciones (backend)
 
 Tablas, correspondencia con la matriz, reglas de ID y espacio: [docs/modelo_datos.md](docs/modelo_datos.md).

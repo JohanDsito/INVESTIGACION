@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -56,13 +57,42 @@ class OcrResult:
     mean_conf: float | None = None  # confianza media de las palabras (informativa: no delata líneas perdidas)
 
 
+@dataclass(frozen=True)
+class TesseractInfo:
+    source: str  # "incluido" (la del programa instalado) o "sistema" (la del PC)
+    version: str
+    languages: frozenset[str]
+
+
+def bundled_tesseract_dir() -> Path | None:
+    """Carpeta ``tesseract`` junto al programa instalado (PyInstaller); ``None`` si se usa desde el código.
+
+    El programa instalado usa solo esta: nunca la Tesseract del PATH ni ``TESSDATA_PREFIX`` del PC,
+    que podrían ser de otra versión o no tener los idiomas.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "tesseract"
+    return None
+
+
 def find_tesseract() -> str | None:
+    bundled = bundled_tesseract_dir()
+    if bundled is not None:
+        exe = bundled / "tesseract.exe"
+        return str(exe) if exe.is_file() else None
     found = shutil.which("tesseract")
     if found:
         return found
     if _WINDOWS_DEFAULT_EXE.exists():
         return str(_WINDOWS_DEFAULT_EXE)
     return None
+
+
+def tesseract_source() -> str:
+    """«incluido», «sistema» o «ninguno» (para el registro local, sin rutas)."""
+    if find_tesseract() is None:
+        return "ninguno"
+    return "incluido" if bundled_tesseract_dir() is not None else "sistema"
 
 
 def check_ocr_available(lang: str = DEFAULT_LANG, tessdata_dir: Path | None = None) -> None:
@@ -91,7 +121,10 @@ def layer_similarity(layer_text: str, ocr_text: str) -> float:
 
 
 def default_tessdata_dir() -> Path | None:
-    """TESSDATA_PREFIX si está definido; si no, %LOCALAPPDATA%/processor/tessdata si existe."""
+    """Los idiomas del programa instalado; si no, TESSDATA_PREFIX o %LOCALAPPDATA%/processor/tessdata."""
+    bundled = bundled_tesseract_dir()
+    if bundled is not None:
+        return bundled / "tessdata"
     env = os.environ.get("TESSDATA_PREFIX")
     if env:
         return Path(env)
@@ -101,7 +134,7 @@ def default_tessdata_dir() -> Path | None:
     return None
 
 
-def _configure(lang: str, tessdata_dir: Path | None) -> None:
+def _point_to_tesseract(tessdata_dir: Path | None) -> None:
     exe = find_tesseract()
     if exe is None:
         raise OcrUnavailableError("No se encontró Tesseract. Instálelo para procesar documentos escaneados.")
@@ -109,6 +142,17 @@ def _configure(lang: str, tessdata_dir: Path | None) -> None:
     if tessdata_dir is not None:
         # Tesseract lee esta variable; evita problemas de comillas con rutas que tienen espacios.
         os.environ["TESSDATA_PREFIX"] = str(tessdata_dir)
+
+
+def tesseract_info(lang: str = DEFAULT_LANG) -> TesseractInfo:
+    """Qué Tesseract se usa, su versión y los idiomas que tiene (para «Comprobar instalación»)."""
+    _point_to_tesseract(default_tessdata_dir())
+    return TesseractInfo(source=tesseract_source(), version=str(pytesseract.get_tesseract_version()),
+                         languages=frozenset(pytesseract.get_languages(config="")))  # fmt: skip
+
+
+def _configure(lang: str, tessdata_dir: Path | None) -> None:
+    _point_to_tesseract(tessdata_dir)
     available = set(pytesseract.get_languages(config=""))
     missing = [code for code in lang.split("+") if code not in available]
     if missing:

@@ -1,0 +1,34 @@
+CONDICIONES DE USO DE «ENVIAR A MI BIBLIOTECA»
+
+Lee estas condiciones antes de instalar. Si las aceptas, el programa se instala solo para tu usuario de
+Windows.
+
+1. Qué hace el programa
+«Enviar a mi biblioteca» procesa en este PC los documentos PDF que eliges (texto por página, lectura de
+escaneos y página impresa) y los envía a tu biblioteca del sistema de apoyo a la investigación, con tu
+usuario y contraseña. Tu contraseña no se guarda; el acceso se guarda cifrado con la protección de
+Windows y puedes cerrarlo con «Cerrar sesión en este PC». El registro del programa en este PC no guarda
+el texto de tus documentos, tu contraseña ni tu acceso.
+
+2. Uso
+Puedes instalar y usar el programa en tus equipos para tu trabajo de investigación. Los documentos que
+envías siguen siendo tuyos o de sus titulares; eres responsable de tener derecho a usarlos.
+
+3. Componentes de otros autores
+El programa incluye componentes de otros autores, cada uno con su propia licencia (Python, Tcl/Tk,
+pypdfium2 y PDFium, Pillow, pytesseract, Tesseract y sus bibliotecas, entre otros). La lista y los textos
+completos están en la carpeta «licencias» del programa instalado. Estas condiciones no limitan los
+derechos que te dan esas licencias. En particular, la biblioteca GNU libiconv (iconv.dll y charset.dll)
+se distribuye bajo la licencia LGPL 2.1: puedes reemplazarla por otra versión y modificarla, y su código
+fuente completo está en «licencias\fuentes\libiconv».
+El programa necesita además Microsoft Visual C++ Redistributable (x64), que no viene incluido: si
+falta, el instalador te lo indica y te lleva a la página oficial de Microsoft para instalarlo aparte.
+
+4. Garantía
+El programa se entrega tal cual, sin más garantías que las acordadas con el desarrollador y las que
+imponga la ley aplicable.
+
+5. Desinstalar
+Al desinstalar, el programa cierra tu sesión en el servidor (si hay conexión) y borra de este PC su
+acceso guardado, los envíos sin terminar y su registro. Tus documentos y tu biblioteca en el servidor no
+se borran. Actualizar a una versión nueva no borra nada de eso.

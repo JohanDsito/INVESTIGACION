@@ -16,8 +16,7 @@ Cada fila indica dónde se verificó y cuándo. Volver a verificar al actualizar
 | pytest (solo desarrollo, no se distribuye) | 9.2.0 | MIT | Metadatos de PyPI | 2026-12-18 |
 | setuptools (solo construcción) | — | MIT | — (pendiente de anotar la versión al empaquetar) | — |
 
-**Pendiente:** al llegar al instalador, revisar el detalle de las licencias de terceros que trae el wheel de pypdfium2
-(carpeta de licencias dentro del paquete instalado) e incluirlas en el instalador.
+**Hecho (§20, tarea 5):** las licencias de terceros de pypdfium2 van en la carpeta `licencias` del programa del PC del cliente (ver más abajo).
 
 ## Adoptadas (Paso 2 — backend y herramientas de base de datos)
 
@@ -106,6 +105,27 @@ BlueOak-1.0.0 1.
 - Solo se importan Inter 400, 500 y 600 y Space Grotesk 600, en latín y latín extendido (`frontend/src/main.tsx`).
   En `dist`: latín de 13 a 23 KB por peso y latín extendido de 11 a 33 KB. El navegador descarga cada archivo solo
   si la página usa letras de ese rango: una página en español, unos 80 KB, guardados un año.
+
+## Programa del PC del cliente (§20, tarea 5; verificado el 29 dic. 2026)
+
+El instalador «Enviar a mi biblioteca» lleva la carpeta `licencias` con un índice (`LEEME.txt`), el texto de cada
+componente y el código fuente de GNU libiconv. El índice lo arma `procesador/empaquetado/construir.py`, que además
+detiene el armado si un archivo del paquete no tiene licencia o es una copia del runtime de Visual C++ o un binario GPL.
+
+| Componente | Versión | Licencia | Notas |
+|---|---|---|---|
+| PyInstaller (arranque del programa; solo construcción) | 6.22.3 | GPL-2.0 o posterior con excepción para el programa empaquetado (algunos archivos Apache-2.0) | Su texto va en `licencias/pyinstaller` |
+| Inno Setup (solo construcción) | 6.7.4 | Licencia propia: uso gratis, también comercial | Sus condiciones son para quien redistribuye Inno Setup |
+| micromamba (solo construcción) | 2.10.0-1 | BSD-3-Clause | Crea el entorno de Tesseract sin conexión |
+| Python, Tcl/Tk, Pillow, pypdfium2 + PDFium, pytesseract, packaging, typing_extensions | las del `.venv` | PSF-2.0, tipo BSD, MIT-CMU (+ FTL de FreeType), Apache-2.0 o BSD-3-Clause, Apache-2.0, Apache-2.0 o BSD-2-Clause, PSF-2.0 | Avisos de FreeType e IJG en el índice |
+| Tesseract 5.5.6 de conda-forge y 22 paquetes más (bzip2, giflib, icu, leptonica, lerc, libarchive *lgpl*, libcurl, libdeflate, libiconv, libjpeg-turbo, liblzma, libpng, libpsl, libssh2, libtiff, libwebp-base, libxml2-16, libzlib, lz4-c, openjpeg, openssl, zstd) | lista fija en `procesador/empaquetado/tesseract.lock`, con su sha256 | Apache-2.0, BSD, MIT, curl, Zlib, 0BSD, HPND, libpng, bzip2-1.0.6 y **LGPL-2.1 (libiconv)** | Sin `libjbig` (GPL) ni `lzo` (GPL); el texto de cada paquete sale de su `info/licenses` |
+| GNU libiconv (código fuente) | 1.18 | LGPL-2.1 | `ftp.gnu.org`, firma GPG verificada; va en `licencias/fuentes/libiconv` con la receta de conda-forge |
+| tessdata_fast (spa, eng, fra, osd) | huellas en `armar.TESSDATA_SHA256` | Apache-2.0 | |
+
+**Microsoft Visual C++ Redistributable:** no va en el instalador (decisión del 29 dic. 2026). Su licencia solo
+permite redistribuirlo a usuarios con licencia de Visual Studio, y el desarrollador no instala Visual Studio. El
+instalador comprueba que esté la versión 14.44 o más nueva y, si falta, no instala nada y lleva a la página oficial de
+descarga de Microsoft. Tampoco se copian `vcruntime140*.dll` ni `msvcp140.dll` (el inventario lo impide).
 
 ## Descartadas
 

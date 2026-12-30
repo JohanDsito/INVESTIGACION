@@ -16,6 +16,7 @@ from processor.desktop.client import LoginError  # noqa: E402
 from processor.desktop.controller import Controller  # noqa: E402
 from processor.desktop.pending import Pending, PendingStore  # noqa: E402
 from processor.desktop.session import Session, SessionStore  # noqa: E402
+from processor.desktop.selfcheck import CheckItem, CheckReport  # noqa: E402
 from processor.send import SendError, SendEvent, SendResult  # noqa: E402
 
 EXPIRES = datetime(2027, 3, 29, 15, 0, tzinfo=timezone.utc)
@@ -57,6 +58,12 @@ def _new_root() -> tk.Tk:
     pytest.skip(f"tkinter sin pantalla: {error}")
 
 
+CHECK_REPORT = CheckReport(ok=True, summary="Todo está listo: el programa puede procesar documentos y leer escaneos.",
+                           items=(CheckItem("programa", True, "Versión del programa: 0.7.0."),
+                                  CheckItem("lector", True, "Lector de escaneos: incluido en el programa (Tesseract 5.5.6).")),
+                           seconds=1.0)  # fmt: skip
+
+
 @pytest.fixture
 def make(tmp_path):
     roots = []
@@ -66,6 +73,7 @@ def make(tmp_path):
     pdf = tmp_path / "Informe de la secretaría.pdf"
     pdf.write_bytes(b"%PDF-1.4 prueba")
     confirms = []
+    infos, errors = [], []
 
     def build(answer=True):
         root = _new_root()
@@ -74,12 +82,16 @@ def make(tmp_path):
         controller = Controller(base_dir=tmp_path, api_url="https://api.example.org", app_version="0.6.0",
                                 sessions=sessions, pending=pending, login_fn=net.login, logout_fn=net.logout,
                                 send_fn=net.send, run=lambda fn: fn(), device_name="PC")  # fmt: skip
+        controller._check_fn = lambda base, log: CHECK_REPORT
         app = DesktopApp(root, controller, ask_file=lambda **_: str(pdf),
-                         confirm=lambda title, text: confirms.append(text) or answer, poll=False)  # fmt: skip
+                         confirm=lambda title, text: confirms.append(text) or answer, poll=False,
+                         show_info=lambda title, text: infos.append((title, text)),
+                         show_error=lambda title, text: errors.append((title, text)))  # fmt: skip
         root.update_idletasks()
         return app
 
-    yield {"build": build, "net": net, "sessions": sessions, "pending": pending, "pdf": pdf, "confirms": confirms}
+    yield {"build": build, "net": net, "sessions": sessions, "pending": pending, "pdf": pdf, "confirms": confirms,
+           "infos": infos, "errors": errors, "base": tmp_path}
     for root in roots:
         try:
             root.destroy()
@@ -211,3 +223,34 @@ def test_logout_goes_back_to_login(make):
     app.poll_once()
     assert app.login_frame.winfo_manager() == "pack" and app.login_message.get() == "Cerraste la sesión en este PC."
     assert make["sessions"].load() is None
+
+
+def test_help_menu_checks_the_installation(make):
+    app = make["build"]()
+    menu = app.help_menu
+    labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)]
+    assert labels == ["Comprobar instalación"]
+    app.on_check()
+    app.poll_once()
+    (title, text), = make["infos"]
+    assert title == "Comprobar instalación"
+    assert text.startswith("Todo está listo") and "Lector de escaneos: incluido" in text
+
+
+def test_check_during_a_send_says_to_wait(make):
+    app = make["build"]()
+    app.c.sending = True
+    app.on_check()
+    assert make["infos"] == [("Comprobar instalación", "Espera a que termine el envío para comprobar la instalación.")]
+
+
+def test_window_errors_are_shown_and_logged(make):
+    app = make["build"]()
+    try:
+        raise ZeroDivisionError("detalle interno")
+    except ZeroDivisionError as exc:
+        app.root.report_callback_exception(type(exc), exc, exc.__traceback__)
+    (title, text), = make["errors"]
+    assert "Ocurrió un error inesperado (ZeroDivisionError)" in text and "detalle interno" not in text
+    log = (make["base"] / "registro" / "envios.log").read_text(encoding="utf-8")
+    assert "error_programa" in log and "etapa=ventana" in log and "tipo_error=ZeroDivisionError" in log

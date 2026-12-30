@@ -1,0 +1,35 @@
+# Paquetes de conda-forge para la Tesseract que va dentro del instalador (CLAUDE.md §20, tarea 5).
+# Lista fija: el armado baja cada paquete de conda.anaconda.org/conda-forge, comprueba su sha256 y
+# crea el entorno sin conexión. Sin libjbig ni lzo (GPL): libarchive en su variante «lgpl».
+# Generada el 29 dic. 2026 desde el entorno probado en la tarea 0 (micromamba 2.10.0-1).
+# nombre	versión	variante	sha256	md5	url
+bzip2	1.0.8	h0ad9c76_10	04767466ee9227c9c57ab2c6503e0149177d34111c7418d2f420297acb1eb229	c3301c058362f340100d91cd8be0393f	https://conda.anaconda.org/conda-forge/win-64/bzip2-1.0.8-h0ad9c76_10.conda
+ca-certificates	2026.11.20	h4c7d964_0	9e92b9ee484d3042c22db7d6b731f57e821c96f793c05531b37fd714c6041d48	b2198f236b3c75a75814abbac27f687c	https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-h4c7d964_0.conda
+giflib	6.1.3	h918f4b6_2	a1568e6b67ba46c96be71e071b527450ea3b229e60f636133d3cba8018f1ac03	7beb20b1028c32b4ab0cd9f3fc513a83	https://conda.anaconda.org/conda-forge/win-64/giflib-6.1.3-h918f4b6_2.conda
+icu	79.1	h5112557_0	f5ffc5548ff51e7fb8949eca909b919ff465401f8d8a79f5fec1d11f9d27b832	43d97d03202776ff8cc7019ee3a90179	https://conda.anaconda.org/conda-forge/win-64/icu-79.1-h5112557_0.conda
+krb5	1.22.5	pl5321hc8d586f_2	e7aecb1a9403f17a2f9bc2fa44ce119e956ad066fc5f230f99e4be9733d2d1dd	802a792ba29bb4375251ec194037de0f	https://conda.anaconda.org/conda-forge/win-64/krb5-1.22.5-pl5321hc8d586f_2.conda
+leptonica	1.87.0	h5b5c448_2	fed6e72a8414f9af148e32685b3cc4be5a371fe99c8f180e0bbd30e454e2bc89	cfd7cf1f80244efd6717895831e2ab89	https://conda.anaconda.org/conda-forge/win-64/leptonica-1.87.0-h5b5c448_2.conda
+lerc	4.3.0	hd936e49_0	e96230bcb2e65df55c14c52ef2cbd5b688482fbb8760de59688879edcdfa3679	e9efa6120ceef3462a696241bff89673	https://conda.anaconda.org/conda-forge/win-64/lerc-4.3.0-hd936e49_0.conda
+libarchive	3.8.12	lgpl_heeb689f_0	496f6fa5e49e4c0971a98244d2649a5690d414b6095f93808e3703fa8b9f9a11	8743044e64fac86eadfe0f1ae484e307	https://conda.anaconda.org/conda-forge/win-64/libarchive-3.8.12-lgpl_heeb689f_0.conda
+libcurl	8.24.0	hbbc124c_0	f9c3bfd734192f0a85d3e9b44c57223df2c651729c147105790966bc51ad3451	f363f0a7c5c4f9f0255801e207e61c3f	https://conda.anaconda.org/conda-forge/win-64/libcurl-8.24.0-hbbc124c_0.conda
+libdeflate	1.27	h22eda64_0	818c63ac4d871eacfbe36db93d65e1cc6a9f2faff2f020c15965918a799aa01d	24fee04a12c144597061c1b6b816dba0	https://conda.anaconda.org/conda-forge/win-64/libdeflate-1.27-h22eda64_0.conda
+libiconv	1.18	hc1393d2_3	35e04e3ddac7720fc7c550a1c9f998604299d6a7bd1f3ec9b2825d825061daa2	a8a2abdf0f901bc4779d9b7be0845921	https://conda.anaconda.org/conda-forge/win-64/libiconv-1.18-hc1393d2_3.conda
+libjpeg-turbo	3.2.2	h7a3f0e1_2	9cc01c78d6aa053098b77700645da3d0630036677dc842374c0b37c4b9a721a1	565921f00d2406b19d4bf9c1b4d1e8ce	https://conda.anaconda.org/conda-forge/win-64/libjpeg-turbo-3.2.2-h7a3f0e1_2.conda
+liblzma	5.8.5	h6590445_0	c8704a72b5f515d1d952fcc0b9ded8c1b525b67443dd3968c7b382aecede0345	6aa73ade8279a17e3dd962f45da03bc5	https://conda.anaconda.org/conda-forge/win-64/liblzma-5.8.5-h6590445_0.conda
+libpng	1.6.59	hdc8cecf_0	36050852deae6edc98d7b71489b8d07254e2753c69bd524bf5784927cd1f0b2c	05145e03eb7b7f4ad2e0575454061c87	https://conda.anaconda.org/conda-forge/win-64/libpng-1.6.59-hdc8cecf_0.conda
+libpsl	0.23.3	h6a2ebfe_0	e8231d56df5c9d273e8518e9e111379eca39f39774c416d7bca18a16e9596787	a51fa708435025bde79b75d89f21011f	https://conda.anaconda.org/conda-forge/win-64/libpsl-0.23.3-h6a2ebfe_0.conda
+libssh2	1.11.1	h7d29b90_3	39fecd90ac3ba723c9ee94d39de17d67ef013c1a99cd091f921beb716167331d	78d723a4935995fd92fcbb38ab21e51f	https://conda.anaconda.org/conda-forge/win-64/libssh2-1.11.1-h7d29b90_3.conda
+libtiff	4.7.2	h6a3b6d3_4	fc42f52a57c2c246d75fe0f749bc65a90977e1cf110ff817fdd281bb0e314fbd	7e8c3372a93d27989e70b373aa61544e	https://conda.anaconda.org/conda-forge/win-64/libtiff-4.7.2-h6a3b6d3_4.conda
+libwebp-base	1.6.0	h4d5522a_1	4470d98d3178b0d45492eed4808afe421d2e7808352b8d06c2dc29166b75d94d	35a9475e4cc999d52921f57c181979fc	https://conda.anaconda.org/conda-forge/win-64/libwebp-base-1.6.0-h4d5522a_1.conda
+libxml2-16	2.15.4	hff74698_2	644c4dacc70fdeba91fb073789d9efbcdb2442d389c0489764f0dede226a8849	a461fbcddf1402c4329c068c92fd5c1b	https://conda.anaconda.org/conda-forge/win-64/libxml2-16-2.15.4-hff74698_2.conda
+libxml2	2.15.4	hf08daa0_2	0679c5b2c00c2f11ce416de0e88a4bfb5a9f8a511cff30d9d33d442b3d55cea9	63e10a4ca6a450da947027c5381f9c61	https://conda.anaconda.org/conda-forge/win-64/libxml2-2.15.4-hf08daa0_2.conda
+libzlib	1.3.2	h6590445_4	49fabae8c6e54e79121eebd0e627f564c6680ae7b7c8bf8c49a604f3002a8a42	8ac6533c1bc11ffeb68c4d821b2ff8c9	https://conda.anaconda.org/conda-forge/win-64/libzlib-1.3.2-h6590445_4.conda
+lz4-c	1.11.1	h6a83c73_0	2a24b345cf469865d5d84d6daf4cc7b02cf135af1f88041c3933ac58ca523139	f3ca617a13c94f0c16ce6ba6f305f6cb	https://conda.anaconda.org/conda-forge/win-64/lz4-c-1.11.1-h6a83c73_0.conda
+openjpeg	2.5.4	h90fa87c_2	d1c630ccd9ae0898b48d84e986f4c330f66a25e535f99efe8cbf03f042b33da5	d9b2cb1079cf59651722c09aa3a9f840	https://conda.anaconda.org/conda-forge/win-64/openjpeg-2.5.4-h90fa87c_2.conda
+openssl	3.6.5	hf411b9b_0	bc44625e0c6d83f3e02b5f6adc01e0e3ca7001d3d94e24959591a57f5a011b9a	f002ec2237836867bfd3d1299a6005da	https://conda.anaconda.org/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda
+tesseract	5.5.6	h02c1b1d_0	60a0254aa22c486f6024b7010c40d6fd42692c342ea369454a8928c5e49f6f09	3c21196f100a05e483176f13de0b6f32	https://conda.anaconda.org/conda-forge/win-64/tesseract-5.5.6-h02c1b1d_0.conda
+ucrt	10.0.28000.0	h57928b3_0	46c94185993682f9173d51757b10e4d1856b5c32bc9e4fc77f6be5bba9a14e77	f7eae9950f06afeeb0c2429efd1722f1	https://conda.anaconda.org/conda-forge/win-64/ucrt-10.0.28000.0-h57928b3_0.conda
+vc	14.5	h17caf24_46	791a1c2304b9bf130e83e9a2bf623271453d4d1ad3add64aeef573cca9664245	27d9610abc5e8d10949e49a1bf44aaaf	https://conda.anaconda.org/conda-forge/win-64/vc-14.5-h17caf24_46.conda
+vc14_runtime	14.52.37029	h0e191be_46	8291fefd950b3cab8770327ce3db243bb9c6cbe9a4fb9e635dd260bb2bb514d7	ce61e3f8276934f754a24acde106c2e2	https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.52.37029-h0e191be_46.conda
+vcomp14	14.52.37029	h54d7a3b_46	a4f93f374563607c7411bd1538e49bcfee42f82fb07bfd7891cb692937aafff8	edcb60da10393abf21ec1e0f215615d7	https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.52.37029-h54d7a3b_46.conda
+zstd	1.6.0	h49982e4_0	695ba7625e42c1daf7d8bc1182ffa323c3792c56bda054bf29a2a4536b40b039	2f901be419f3acb52116ad17469c9682	https://conda.anaconda.org/conda-forge/win-64/zstd-1.6.0-h49982e4_0.conda

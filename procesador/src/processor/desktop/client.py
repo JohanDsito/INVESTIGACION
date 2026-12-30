@@ -25,7 +25,8 @@ class LoginError(Exception):
         self.status = status
 
 
-def _request(method: str, url: str, *, body: dict | None, token: str | None, app_version: str) -> dict:
+def _request(method: str, url: str, *, body: dict | None, token: str | None, app_version: str,
+             timeout: float = LOGIN_TIMEOUT) -> dict:
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
     request.add_header("Accept", "application/json")
@@ -35,7 +36,7 @@ def _request(method: str, url: str, *, body: dict | None, token: str | None, app
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
             return json.loads(raw.decode("utf-8")) if raw else {}
     except urllib.error.HTTPError as exc:
@@ -80,10 +81,11 @@ def login(api_url: str, username: str, password: str, *, device_name: str, app_v
         raise LoginError("El servidor dio una respuesta que el programa no entiende.") from None
 
 
-def logout(api_url: str, token: str, *, app_version: str) -> None:
+def logout(api_url: str, token: str, *, app_version: str, timeout: float = LOGIN_TIMEOUT) -> None:
     """Revoca el token en el servidor. Si ya no servía (401), no hay nada que revocar."""
     try:
-        _request("POST", f"{_api_url(api_url)}/auth/logout", body=None, token=token, app_version=app_version)
+        _request("POST", f"{_api_url(api_url)}/auth/logout", body=None, token=token, app_version=app_version,
+                 timeout=timeout)
     except LoginError as exc:
         if exc.status == 401:
             return
